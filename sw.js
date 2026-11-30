@@ -1,12 +1,34 @@
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+const CACHE_NAME = 'imperio-wos-v3';
+const APP_SHELL = ['/', '/index.html', '/manifest.json', '/icon.svg'];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
+});
 
 self.addEventListener('fetch', (event) => {
-  // Não faz cache das chamadas à API do Notion nem do servidor de horário
-  if (event.request.url.includes('/api/') || event.request.url.includes('worldtimeapi.org')) {
+  const url = event.request.url;
+  if (url.includes('/api/') || event.request.method !== 'GET') {
     return;
   }
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(event.request)
+      .then((resp) => {
+        if (resp && resp.status === 200 && (url.startsWith(self.location.origin) || url.includes('fonts.googleapis.com') || url.includes('cdn.jsdelivr.net'))) {
+          const copy = resp.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
+        return resp;
+      })
+      .catch(() => caches.match(event.request))
   );
 });
