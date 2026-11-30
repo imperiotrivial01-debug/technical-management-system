@@ -4,14 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Gestão de WOs · Império Trivial</title>
-  <link rel="manifest" href="/manifest.json">
+<link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon.svg">
 <meta name="theme-color" content="#D2490A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Império WOs">
-
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@600;700&display=swap">
 <style>
   :root {
@@ -478,6 +477,7 @@
   const MOTIVOS = ['Cliente ausente', 'Acesso não autorizado', 'Fibra danificada / sem sinal', 'Equipamento em falta', 'Morada incorreta'];
   const SERIAL_RE = /^[A-Z0-9-]{6,24}$/;
   const LOCAL_KEY = 'wo-imperio-notion-cfg';
+  const SESSION_KEY = 'wo-imperio-session-nif';
 
   /* ---------- API Client (Vercel -> Notion) ---------- */
   async function apiCall(action, payload) {
@@ -645,10 +645,23 @@
       if (st) st.hidden = true;
       setSyncMsg('Sincronizado com o Notion (' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) + ').', 'ok');
       popularSelects();
-      if (S.user) {
-        const atualizado = S.users.find(u => u.nif === S.user.nif);
-        if (atualizado && atualizado.ativo) S.user = atualizado;
-        renderAll();
+
+      let savedNif = null;
+      try { savedNif = localStorage.getItem(SESSION_KEY); } catch (e) {}
+      const targetNif = S.user ? S.user.nif : savedNif;
+
+      if (targetNif) {
+        const atualizado = S.users.find(u => u.nif === targetNif && u.ativo);
+        if (atualizado) {
+          if (!S.user) {
+            entrar(atualizado);
+          } else {
+            S.user = atualizado;
+            renderAll();
+          }
+        } else {
+          sair();
+        }
       }
     } catch (err) {
       if (st) {
@@ -668,7 +681,6 @@
   const aberta = w => w.estado === 'agendada' || w.estado === 'curso';
   const porValidar = w => !aberta(w) && w.validada === false && !w.pendencia;
   const faturavel = w => w.estado === 'concluida' && w.validada !== false && !w.pendencia;
-  const instalados = w => w.equip.filter(e => e.mov === 'instalado');
   function findSerial(s, mov, excetoWo) {
     for (const w of S.wos) { if (w.id === excetoWo) continue; const e = w.equip.find(x => x.serial === s && x.mov === mov); if (e) return { w, e }; }
     return null;
@@ -834,7 +846,6 @@
       '<div class="kpi"><div class="l">Leitura não automática</div><div class="v">' + fmtPct(ratio(man, todos.length)) + '</div><div class="s">' + man + ' de ' + todos.length + ' para rever</div></div>';
 
     const q = $('#e-q').value.trim().toUpperCase(), mv = $('#e-mov').value, le = $('#e-lei').value;
-    // Se houver termo de busca, procura em todos os meses para facilitar rastreio de número de série
     const fonte = q ? S.wos : wosMes();
     const listaBusca = [];
     fonte.forEach(w => w.equip.forEach(e => listaBusca.push({ w, e })));
@@ -856,10 +867,12 @@
 
   /* ---------- Conferência e Validação Automática Excel / CSV da Empreiteira ---------- */
   async function processarTextoEmpreiteira(rawText) {
-    const linhas = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const linhas = rawText.split(/
+?
+/).map(l => l.trim()).filter(Boolean);
     const encontradas = new Map();
     linhas.forEach(l => {
-      const m = l.toUpperCase().match(/\bWO-[A-Z0-9-]{4,24}\b/);
+      const m = l.toUpperCase().match(/WO-[A-Z0-9-]{4,24}/);
       if (m) encontradas.set(m[0], { linha: l });
     });
 
@@ -879,7 +892,6 @@
       if (w.estado === 'concluida' && !encontradas.has(w.id.toUpperCase())) soTecnico.push(w);
     });
 
-    // Valida automaticamente todas as WOs com sucesso que bateram certo com o auto da empreiteira
     const paraValidarAuto = batem.filter(w => (!w.validada || w.pendencia) && !bloqueada(w));
     let autoValidCount = 0;
     if (paraValidarAuto.length) {
@@ -1375,13 +1387,16 @@
   }
   function entrar(u) {
     S.user = u; S.nova = novoFluxo(); S.sel = null; S.detMsg = null;
+    try { localStorage.setItem(SESSION_KEY, u.nif); } catch (e) {}
     $('#login').hidden = true; $('#app').hidden = false; $('#ctl-user').hidden = false;
     $('#user-nome').textContent = u.nome + (u.papel === 'escritorio' ? ' · Admin' : (' · ' + (u.empreiteira || 'Wondercom')));
     $('#mes-wrap').hidden = u.papel !== 'escritorio';
     popularSelects(); renderAll(); vista(); window.scrollTo({ top: 0 });
   }
   function sair() {
-    S.user = null; S.nova = null; $('#app').hidden = true; $('#ctl-user').hidden = true; $('#login').hidden = false;
+    S.user = null; S.nova = null;
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+    $('#app').hidden = true; $('#ctl-user').hidden = true; $('#login').hidden = false;
     $('#l-senha').value = ''; $('#l-msg').innerHTML = ''; verLogin(true);
   }
   function verLogin(on) { $('#login-form').hidden = !on; $('#pa-form').hidden = on; $('#login-titulo').textContent = on ? 'Entrar' : 'Primeiro acesso'; }
@@ -1542,7 +1557,7 @@
         w.anexoNome = file.name + ' (' + Math.max(1, Math.round(file.size / 1024)) + ' KB)';
       }
       w.justificativa = textoJust;
-      w.pendencia = true; // mantém visível até o administrador validar
+      w.pendencia = true;
 
       try {
         await apiCall('saveWo', { wo: w });
@@ -1691,13 +1706,12 @@
   sincronizarNotion(false);
 })();
 </script>
-  <script>
+<script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     });
   }
 </script>
-
 </body>
 </html>
