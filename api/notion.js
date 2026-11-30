@@ -19,7 +19,7 @@ export default async function handler(req, res) {
     'Content-Type': 'application/json'
   };
 
-  const txt = s => ({ rich_text: [{ text: { content: String(s || '') } }] });
+  const txt = s => ({ rich_text: [{ text: { content: String(s || '').slice(0, 1900) } }] });
   const title = s => ({ title: [{ text: { content: String(s || '') } }] });
   const sel = s => (s ? { select: { name: String(s) } } : { select: null });
   const num = n => ({ number: Number(n || 0) });
@@ -113,6 +113,9 @@ export default async function handler(req, res) {
           validados: getNum(pr.Validados),
           validada: getChk(pr.Validada),
           usouEquip: getChk(pr.UsouEquip),
+          pendencia: getChk(pr.Pendencia),
+          justificativa: getTxt(pr.Justificativa),
+          anexoNome: getTxt(pr.AnexoNome),
           equip: equipMap[id] || []
         };
       });
@@ -152,6 +155,20 @@ export default async function handler(req, res) {
       }
     }
 
+    /* ---------- Excluir Equipa / Utilizador (Arquivar página no Notion) ---------- */
+    if (action === 'deleteUser') {
+      const nif = body.nif;
+      const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: nif } });
+      for (const page of existing) {
+        const r = await fetch(`https://api.notion.com/v1/pages/${page.id}`, {
+          method: 'PATCH', headers, body: JSON.stringify({ archived: true })
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message);
+      }
+      return res.status(200).json({ ok: true });
+    }
+
     /* ---------- Criar ou Atualizar WO + Equipamentos ---------- */
     if (action === 'saveWo') {
       const w = body.wo;
@@ -169,7 +186,10 @@ export default async function handler(req, res) {
         Pontos: num(w.pontos),
         Validados: num(w.validados),
         Validada: chk(w.validada),
-        UsouEquip: chk(w.usouEquip)
+        UsouEquip: chk(w.usouEquip),
+        Pendencia: chk(w.pendencia),
+        Justificativa: txt(w.justificativa),
+        AnexoNome: txt(w.anexoNome)
       };
 
       const existing = await queryAll(DB_WOS, { property: 'ID', title: { equals: w.id } });
@@ -217,7 +237,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, pageId });
     }
 
-    /* ---------- Validação em lote após conferência Excel ---------- */
+    /* ---------- Validação automática em lote ---------- */
     if (action === 'batchValidateWos') {
       const ids = body.ids || [];
       for (const id of ids) {
@@ -226,7 +246,11 @@ export default async function handler(req, res) {
           const pts = getNum(existing[0].properties.Pontos);
           await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
             method: 'PATCH', headers, body: JSON.stringify({
-              properties: { Validada: chk(true), Validados: num(pts) }
+              properties: {
+                Validada: chk(true),
+                Validados: num(pts),
+                Pendencia: chk(false)
+              }
             })
           });
         }
