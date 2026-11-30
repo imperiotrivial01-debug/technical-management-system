@@ -65,9 +65,10 @@
   input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 
   .tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
-  .tabs a { padding: 9px 14px; text-decoration: none; color: var(--muted); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs a { padding: 9px 14px; text-decoration: none; color: var(--muted); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 6px; }
   .tabs a:hover { color: var(--fg); }
   .tabs a[aria-current="page"] { color: var(--accent-ink); border-bottom-color: var(--accent); }
+  .badge-cnt { background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
 
   .sync-bar {
     display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between;
@@ -75,7 +76,7 @@
   }
 
   .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
-  .panel-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+  .panel-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
   .stack { display: grid; gap: 14px; }
   .cols { display: grid; gap: 14px; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
   @media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } }
@@ -115,6 +116,7 @@
   .btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .btn.pri:hover { filter: brightness(1.08); }
   .btn.danger { color: var(--bad); }
+  .btn.danger:hover { border-color: var(--bad); background: var(--bad-soft); }
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
   .btn.sm { padding: 4px 10px; min-height: 28px; font-size: 12.5px; }
   .btn.lg { min-height: 52px; font-size: 16px; padding: 12px 18px; }
@@ -144,11 +146,11 @@
   .login { max-width: 420px; margin: 24px auto 0; width: 100%; }
   .login form { display: grid; gap: 14px; }
   .login input { min-height: 48px; font-size: 18px; }
-  .linkish { background: none; border: 0; color: var(--accent-ink); font-weight: 600; cursor: pointer; padding: 6px 0; text-decoration: underline; text-underline-offset: 3px; text-align: left; }
+  .linkish { background: none; border: 0; color: var(--accent-ink); font-weight: 600; cursor: pointer; padding: 4px 0; text-decoration: underline; text-underline-offset: 3px; text-align: left; font-size: 12.5px; }
 
   /* Fluxo do técnico */
   .tech { max-width: 640px; margin: 0 auto; width: 100%; display: grid; gap: 14px; }
-  .tech input[type="text"], .tech select { min-height: 48px; font-size: 16px; }
+  .tech input[type="text"], .tech input[type="search"], .tech select, .tech textarea { min-height: 46px; font-size: 15px; }
   .opts { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
   .opt { display: block; cursor: pointer; }
   .opt input { position: absolute; opacity: 0; pointer-events: none; }
@@ -163,7 +165,7 @@
   .steps i.on { background: var(--accent); }
   .qlabel { font: 700 15px var(--font-head); margin-bottom: 8px; display: block; color: var(--fg); }
   .qlabel em { color: var(--bad); font-style: normal; }
-  .eqitem { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .eqitem { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .eqitem:last-child { border-bottom: 0; }
   .eqitem img, .thumb { width: 54px; height: 54px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); flex-shrink: 0; }
   .eqitem .info { flex: 1; min-width: 0; }
@@ -171,6 +173,7 @@
   .capture { border: 2px dashed var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 12px; background: var(--surface-2); }
   .preview { width: 100%; max-height: 260px; object-fit: contain; border-radius: 8px; background: #000; }
   .codes { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pend-card { border: 1px solid var(--bad); background: var(--surface); border-radius: 10px; padding: 14px; display: grid; gap: 10px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
@@ -224,12 +227,13 @@
   <div id="app" hidden>
     <nav class="tabs" aria-label="Secções" style="margin-bottom:14px">
       <a id="t-painel" data-papel="escritorio" href="#painel">Painel</a>
-      <a id="t-wos" data-papel="escritorio" href="#wos">WOs</a>
+      <a id="t-wos" data-papel="escritorio" href="#wos">WOs <span id="badge-admin-pend" class="badge-cnt" hidden>0</span></a>
       <a id="t-equipamentos" data-papel="escritorio" href="#equipamentos">Equipamentos</a>
       <a id="t-autos" data-papel="escritorio" href="#autos">Autos &amp; Conferência</a>
       <a id="t-tecnicos" data-papel="escritorio" href="#tecnicos">Equipas &amp; Utilizadores</a>
       <a id="t-nova" data-papel="tecnico" href="#nova">Nova WO</a>
       <a id="t-minhas" data-papel="tecnico" href="#minhas">As minhas WOs</a>
+      <a id="t-pendencias" data-papel="tecnico" href="#pendencias">Pendências / Correções <span id="badge-tec-pend" class="badge-cnt" hidden>0</span></a>
       <a id="t-relatorio" data-papel="tecnico" href="#relatorio">Relatório mensal</a>
     </nav>
 
@@ -238,14 +242,25 @@
     </div>
 
     <main>
-      <!-- PAINEL -->
+      <!-- PAINEL (COM FILTRO POR TÉCNICO / EQUIPA) -->
       <section id="v-painel" class="stack" aria-label="Painel" hidden>
+        <div class="panel">
+          <div class="toolbar">
+            <div class="field" style="flex:1 1 240px">
+              <label for="p-fil-tec">Visualizar Equipa / Técnico</label>
+              <select id="p-fil-tec"></select>
+            </div>
+            <div class="field">
+              <label for="meta">Meta de sucesso (%)</label>
+              <input id="meta" type="number" min="0" max="100" step="1" value="90" style="width:90px">
+            </div>
+          </div>
+        </div>
         <div id="painel-kpis" class="kpis"></div>
         <div class="cols">
           <div class="panel">
             <div class="panel-head">
               <h2>Taxa de sucesso e pontos por equipa</h2>
-              <div class="row"><label for="meta">Meta</label><input id="meta" type="number" min="0" max="100" step="1" value="90" style="width:72px"> <span class="muted">%</span></div>
             </div>
             <div id="painel-equipas" class="tw"></div>
             <p class="small muted" style="margin:10px 0 0"><strong>Regra de Ouro:</strong> Contam apenas serviços validados no auto sem retorno ou retrabalho técnico.</p>
@@ -263,8 +278,13 @@
             <div class="field"><label for="f-eq">Equipa (Técnico)</label><select id="f-eq"></select></div>
             <div class="field"><label for="f-es">Estado</label>
               <select id="f-es">
-                <option value="">Todos</option><option value="validar">Por validar</option><option value="agendada">Agendada</option>
-                <option value="curso">Em curso</option><option value="concluida">Concluída</option><option value="insucesso">Insucesso</option>
+                <option value="">Todos</option>
+                <option value="pendencia">Com pendência / justificada</option>
+                <option value="validar">Por validar</option>
+                <option value="agendada">Agendada</option>
+                <option value="curso">Em curso</option>
+                <option value="concluida">Concluída</option>
+                <option value="insucesso">Insucesso</option>
               </select>
             </div>
             <button type="button" class="btn pri" data-act="nova">Nova WO</button>
@@ -286,12 +306,13 @@
         <div class="panel"><div id="wo-lista" class="tw"></div></div>
       </section>
 
-      <!-- EQUIPAMENTOS -->
+      <!-- EQUIPAMENTOS (COM BUSCADOR) -->
       <section id="v-equipamentos" class="stack" aria-label="Equipamentos" hidden>
         <div id="eq-kpis" class="kpis"></div>
         <div class="panel">
+          <div class="panel-head"><h2>Buscador de Equipamentos</h2></div>
           <div class="toolbar" style="margin-bottom:12px">
-            <div class="field" style="flex:1 1 200px"><label for="e-q">Pesquisar número de série ou WO</label><input id="e-q" type="search" autocomplete="off"></div>
+            <div class="field" style="flex:1 1 240px"><label for="e-q">Pesquisar por Nº de Série, WO, Tipo ou Equipa</label><input id="e-q" type="search" placeholder="Ex.: ONT8A9F..., WO-202611..." autocomplete="off"></div>
             <div class="field"><label for="e-mov">Movimento</label>
               <select id="e-mov"><option value="">Todos</option><option value="instalado">Instalados</option><option value="recolhido">Recolhidos</option></select></div>
             <div class="field"><label for="e-lei">Leitura</label>
@@ -301,7 +322,7 @@
         </div>
       </section>
 
-      <!-- AUTOS & CONFERÊNCIA EXCEL EMPREITEIRA -->
+      <!-- AUTOS & CONFERÊNCIA AUTOMÁTICA EXCEL EMPREITEIRA -->
       <section id="v-autos" class="stack" aria-label="Autos mensais e conferência" hidden>
         <div class="panel">
           <div class="toolbar">
@@ -312,8 +333,8 @@
 
         <div class="panel">
           <div class="panel-head">
-            <h2>Conferência com Auto da Empreiteira (Excel / CSV)</h2>
-            <span class="small muted">Compare as WOs registadas pelas equipas com o ficheiro enviado pela empreiteira</span>
+            <h2>Conferência Automática com Auto da Empreiteira (Excel / CSV)</h2>
+            <span class="small muted">As WOs com sucesso que coincidirem com o ficheiro da empreiteira são validadas automaticamente</span>
           </div>
           <div class="grid-form">
             <div class="field">
@@ -326,10 +347,10 @@
             </div>
           </div>
           <div id="colar-box" hidden style="margin-top:12px">
-            <label for="excel-txt">Cole aqui as linhas ou colunas copiadas do Excel (deve conter o número da WO, ex.: WO-202611-0001):</label>
+            <label for="excel-txt">Cole aqui as linhas ou colunas copiadas do Excel (ex.: WO-202611-0001):</label>
             <textarea id="excel-txt" class="copy" placeholder="Exemplo:&#10;WO-202611-0001;Concluída&#10;WO-202611-0002;Concluída" style="margin-top:6px"></textarea>
             <div class="row" style="margin-top:8px">
-              <button type="button" class="btn pri sm" data-act="processar-colar">Comparar WOs</button>
+              <button type="button" class="btn pri sm" data-act="processar-colar">Comparar e Validar Automaticamente</button>
             </div>
           </div>
           <div id="conf-resultado" style="margin-top:14px"></div>
@@ -338,20 +359,21 @@
         <div id="auto-tab" class="stack"></div>
       </section>
 
-      <!-- EQUIPAS & UTILIZADORES -->
+      <!-- EQUIPAS & UTILIZADORES (COM EMPREITEIRA DISCRETA E EXCLUIR EQUIPA) -->
       <section id="v-tecnicos" class="stack" aria-label="Equipas e utilizadores" hidden>
         <div class="panel">
-          <div class="panel-head"><h2>Empreiteiras</h2><span class="small muted">Wondercom, CME e outras</span></div>
-          <form id="emp-form" class="row" style="align-items:flex-end">
-            <div class="field" style="flex:1 1 240px"><label for="em-nome">Nova empreiteira</label><input id="em-nome" type="text" placeholder="Ex.: Visabeira" required></div>
-            <button type="submit" class="btn pri">Adicionar</button>
-          </form>
-          <div id="emp-msg" role="status" style="margin-top:8px"></div>
-          <div id="emp-lista" class="row" style="margin-top:12px"></div>
-        </div>
+          <div class="panel-head">
+            <h2>Autorizar NIF (Equipa / Utilizador)</h2>
+            <button type="button" class="linkish" data-act="toggle-nova-emp">+ Nova empreiteira</button>
+          </div>
 
-        <div class="panel">
-          <div class="panel-head"><h2>Autorizar NIF (Equipa / Utilizador)</h2><span class="small muted">Grava diretamente na base de dados Notion</span></div>
+          <form id="emp-form" class="row" style="margin-bottom:12px;align-items:flex-end" hidden>
+            <div class="field" style="flex:0 1 240px"><label for="em-nome">Nome da nova empreiteira</label><input id="em-nome" type="text" placeholder="Ex.: Visabeira"></div>
+            <button type="submit" class="btn sm pri">Adicionar</button>
+            <button type="button" class="btn sm" data-act="toggle-nova-emp">Fechar</button>
+            <span id="emp-msg" class="small"></span>
+          </form>
+
           <form id="tec-form" class="grid-form">
             <div class="field"><label for="tc-papel">Perfil</label>
               <select id="tc-papel">
@@ -386,9 +408,34 @@
         <input type="file" id="foto-in" accept="image/*" capture="environment" hidden>
       </section>
 
-      <!-- TÉCNICO: MINHAS WOs -->
+      <!-- TÉCNICO: AS MINHAS WOs (TODAS VISÍVEIS + BUSCADOR) -->
       <section id="v-minhas" aria-label="As minhas WOs" hidden>
-        <div class="tech"><div class="panel"><div class="panel-head"><h2>As minhas WOs</h2></div><div id="min-lista"></div></div></div>
+        <div class="tech">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>As minhas WOs</h2>
+              <span class="small muted" id="min-total-txt"></span>
+            </div>
+            <div class="field" style="margin-bottom:12px">
+              <label for="min-q">Buscar WO ou Número de Série de Equipamento</label>
+              <input id="min-q" type="search" placeholder="Pesquisar por número da WO, serviço ou nº de série…" autocomplete="off">
+            </div>
+            <div id="min-lista"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TÉCNICO: PENDÊNCIAS / CORREÇÕES -->
+      <section id="v-pendencias" aria-label="Pendências e correções" hidden>
+        <div class="tech">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Pendências &amp; Correções</h2>
+              <span class="small muted">WOs não validadas pelo administrador que precisam de justificativa ou comprovativo</span>
+            </div>
+            <div id="pend-lista" class="stack"></div>
+          </div>
+        </div>
       </section>
 
       <!-- TÉCNICO: RELATÓRIO MENSAL -->
@@ -611,15 +658,28 @@
   const bloqueada = w => !!S.fechados[chaveAuto(w.data.slice(0, 7), woEmpreiteira(w))];
   const wosMes = () => S.wos.filter(w => w.data.startsWith(S.mes));
   const aberta = w => w.estado === 'agendada' || w.estado === 'curso';
-  const porValidar = w => !aberta(w) && w.validada === false;
-  const faturavel = w => w.estado === 'concluida' && w.validada !== false;
+  const porValidar = w => !aberta(w) && w.validada === false && !w.pendencia;
+  const faturavel = w => w.estado === 'concluida' && w.validada !== false && !w.pendencia;
   const instalados = w => w.equip.filter(e => e.mov === 'instalado');
   function findSerial(s, mov, excetoWo) {
     for (const w of S.wos) { if (w.id === excetoWo) continue; const e = w.equip.find(x => x.serial === s && x.mov === mov); if (e) return { w, e }; }
     return null;
   }
 
-  /* ---------- Painel (Admin) ---------- */
+  /* ---------- Badges de Pendências ---------- */
+  function atualizarBadges() {
+    const adminPend = S.wos.filter(w => w.pendencia).length;
+    const bAdmin = $('#badge-admin-pend');
+    if (bAdmin) { bAdmin.textContent = adminPend; bAdmin.hidden = adminPend === 0; }
+
+    if (S.user && S.user.papel === 'tecnico') {
+      const tecPend = S.wos.filter(w => (w.equipa === S.user.nif || w.registadoPor === S.user.nif) && w.pendencia).length;
+      const bTec = $('#badge-tec-pend');
+      if (bTec) { bTec.textContent = tecPend; bTec.hidden = tecPend === 0; }
+    }
+  }
+
+  /* ---------- Painel (Admin - com filtro por Técnico/Equipa) ---------- */
   function estatEquipa(lista) {
     const c = lista.filter(w => w.estado === 'concluida').length, i = lista.filter(w => w.estado === 'insucesso').length;
     const fech = lista.filter(w => !aberta(w));
@@ -632,13 +692,20 @@
     };
   }
   function renderPainel() {
-    const lista = wosMes(), t = estatEquipa(lista), meta = S.meta / 100;
+    const filTec = $('#p-fil-tec').value;
+    const listaBase = wosMes();
+    const lista = filTec ? listaBase.filter(w => w.equipa === filTec) : listaBase;
+    const t = estatEquipa(lista), meta = S.meta / 100;
+
     $('#painel-kpis').innerHTML =
-      '<div class="kpi"><div class="l">WOs no mês</div><div class="v">' + t.total + '</div><div class="s">' + lista.filter(aberta).length + ' abertas · ' + t.pvd + ' por validar</div></div>' +
+      '<div class="kpi"><div class="l">WOs no mês' + (filTec ? ' (equipa selecionada)' : '') + '</div><div class="v">' + t.total + '</div><div class="s">' + lista.filter(aberta).length + ' abertas · ' + t.pvd + ' por validar</div></div>' +
       '<div class="kpi"><div class="l">Taxa de sucesso</div><div class="v">' + fmtPct(t.taxa) + '</div><div class="s">' + t.c + ' concluídas · ' + t.i + ' insucessos</div></div>' +
       '<div class="kpi"><div class="l">Pontos validados</div><div class="v">' + fmtPts(t.pv) + '</div><div class="s">de ' + fmtPts(t.pp) + ' previstos (' + fmtPct(ratio(t.pv, t.pp)) + ')</div></div>' +
       '<div class="kpi"><div class="l">Equipamentos registados</div><div class="v">' + t.eq + '</div><div class="s">instalados e recolhidos</div></div>';
-    const linhas = equipasAtivas().map(e => ({ e, s: estatEquipa(lista.filter(w => w.equipa === e.nif)) })).sort((a, b) => (b.s.pv - a.s.pv));
+
+    const eqsMostrar = filTec ? equipasAtivas().filter(e => e.nif === filTec) : equipasAtivas();
+    const linhas = eqsMostrar.map(e => ({ e, s: estatEquipa(listaBase.filter(w => w.equipa === e.nif)) })).sort((a, b) => (b.s.pv - a.s.pv));
+
     $('#painel-equipas').innerHTML = '<table><thead><tr><th>Equipa</th><th>Empreiteira</th><th>Taxa de sucesso</th><th class="n">WOs</th><th class="n">Pontos validados</th><th>Meta</th></tr></thead><tbody>' +
       linhas.map(({ e, s }) => {
         const ok = s.taxa != null && s.taxa >= meta;
@@ -659,12 +726,21 @@
     return wosMes().filter(w => (!q || w.id.toLowerCase().includes(q) || w.local.toLowerCase().includes(q)) &&
       (!emp || woEmpreiteira(w) === emp) &&
       (!eq || w.equipa === eq) &&
-      (!es || (es === 'validar' ? porValidar(w) : w.estado === es)))
+      (!es || (es === 'pendencia' ? w.pendencia : es === 'validar' ? porValidar(w) : w.estado === es)))
       .sort((a, b) => (a.data === b.data ? (a.id < b.id ? 1 : -1) : a.data < b.data ? 1 : -1));
   }
   function estadoPill(w) {
     const e = ESTADOS[w.estado] || ESTADOS.agendada;
-    return pill(e.cls, e.nome) + (porValidar(w) ? ' ' + pill('warn', 'Por validar') : '') + (bloqueada(w) ? ' <span class="small muted">· bloqueada</span>' : '');
+    let out = pill(e.cls, e.nome);
+    if (w.pendencia) {
+      out += ' ' + pill('bad', w.justificativa ? 'Pendência respondida' : 'Pendência / Não validada');
+    } else if (porValidar(w)) {
+      out += ' ' + pill('warn', 'Por validar');
+    } else if (w.validada && w.estado === 'concluida') {
+      out += ' ' + pill('ok', 'Validada');
+    }
+    if (bloqueada(w)) out += ' <span class="small muted">· bloqueada</span>';
+    return out;
   }
   function renderLista() {
     const f = filtrar(), vis = f.slice(0, S.limite);
@@ -697,7 +773,7 @@
   function renderDetalhe() {
     const el = $('#wo-detalhe'), w = byId(S.sel);
     if (!w) { el.innerHTML = ''; return; }
-    const lock = bloqueada(w), ab = aberta(w), pv = porValidar(w);
+    const lock = bloqueada(w), ab = aberta(w);
     const tsRef = w.enviadoEm || (w.data + 'T10:00');
     const calc = calcularPontosWo(w.tipo, tsRef);
 
@@ -707,14 +783,26 @@
       '<div><dt>Regra Aplicada</dt><dd>' + pill(calc.bonusPct > 0 ? 'info' : 'mut', calc.etiqueta) + '</dd></div>' +
       '<div><dt>Equipa (NIF)</dt><dd>' + esc(eqNome(w.equipa)) + '</dd></div>' +
       '<div><dt>Pontos</dt><dd><strong>' + (faturavel(w) ? fmtPts(w.validados) + ' validados de ' : '') + fmtPts(w.pontos) + '</strong></dd></div>' +
-      (w.motivo ? '<div><dt>Motivo do insucesso</dt><dd>' + esc(w.motivo) + '</dd></div>' : '') + '</dl>';
+      (w.motivo ? '<div><dt>Motivo / Observação</dt><dd>' + esc(w.motivo) + '</dd></div>' : '') + '</dl>';
+
+    if (w.pendencia || w.justificativa) {
+      h += '<div class="msg warn" style="margin-bottom:12px"><strong>Pendência / Justificativa do Técnico:</strong><br>' +
+        (w.motivo ? 'Motivo do Admin: ' + esc(w.motivo) + '<br>' : '') +
+        (w.justificativa ? 'Resposta do Técnico: <strong>' + esc(w.justificativa) + '</strong><br>' : 'Aguardando resposta do técnico.<br>') +
+        (w.anexoNome ? 'Comprovativo anexado: <span class="mono">' + esc(w.anexoNome) + '</span>' : '') + '</div>';
+    }
+
     if (lock) h += '<div class="msg warn" style="margin-bottom:12px">O auto de ' + esc(mesLabel(w.data.slice(0, 7))) + ' (' + esc(woEmpreiteira(w)) + ') está fechado. Esta WO já não pode ser alterada.</div>';
     h += '<h3 style="margin-bottom:6px">Equipamentos (' + w.equip.length + ')</h3>' + eqTabela(w);
 
-    if (pv && !lock) {
-      h += '<div class="hr"></div><h3 style="margin-bottom:8px">Validação administrativa</h3><div class="grid-form">' +
-        (w.estado === 'concluida' ? '<div class="field"><label for="d-val">Pontos a validar (calculado: ' + fmtPts(w.pontos) + ')</label><input id="d-val" type="number" step="0.05" min="0" max="50" value="' + w.pontos + '"></div>' : '') +
-        '<div class="row"><button type="button" class="btn pri" data-act="validar" data-id="' + esc(w.id) + '">Validar WO</button><button type="button" class="btn" data-act="reabrir" data-id="' + esc(w.id) + '">Devolver à equipa</button></div></div>';
+    if (!ab && !lock) {
+      h += '<div class="hr"></div><h3 style="margin-bottom:8px">Ações Administrativas</h3><div class="grid-form">' +
+        (w.estado === 'concluida' ? '<div class="field"><label for="d-val">Pontos a validar (previsto: ' + fmtPts(w.pontos) + ')</label><input id="d-val" type="number" step="0.05" min="0" max="50" value="' + w.pontos + '"></div>' : '') +
+        '<div class="field"><label for="d-pend-mot">Motivo caso não valide (envia para Pendências do técnico)</label><input id="d-pend-mot" type="text" placeholder="Ex.: Falta auto assinado ou divergência" value="' + esc(w.motivo || '') + '"></div>' +
+        '<div class="row">' +
+        '<button type="button" class="btn pri" data-act="validar" data-id="' + esc(w.id) + '">Validar WO</button>' +
+        '<button type="button" class="btn danger" data-act="marcar-pendencia" data-id="' + esc(w.id) + '">Não Validar (Enviar p/ Pendências)</button>' +
+        '</div></div>';
     } else if (ab && !lock) {
       h += '<div class="row" style="margin-top:10px">' + (w.estado === 'agendada' ? '<button type="button" class="btn" data-act="iniciar" data-id="' + esc(w.id) + '">Iniciar trabalho</button>' : '') + '</div>' +
         '<div class="hr"></div><div class="grid-form">' +
@@ -723,14 +811,12 @@
         '<div class="row"><button type="button" class="btn pri" data-act="concluir" data-id="' + esc(w.id) + '">Concluir WO</button></div>' +
         '<div class="field"><label for="d-mot">Motivo do insucesso</label><select id="d-mot">' + MOTIVOS.map(m => '<option>' + esc(m) + '</option>').join('') + '</select></div>' +
         '<div class="row"><button type="button" class="btn danger" data-act="insucesso" data-id="' + esc(w.id) + '">Registar insucesso</button></div></div>';
-    } else if (!ab && !lock) {
-      h += '<div class="row" style="margin-top:10px"><button type="button" class="btn" data-act="reabrir" data-id="' + esc(w.id) + '">Reabrir WO</button></div>';
     }
     if (S.detMsg) h += '<div class="msg ' + S.detMsg.t + '" role="status" style="margin-top:12px">' + esc(S.detMsg.m) + '</div>';
     el.innerHTML = h + '</div>';
   }
 
-  /* ---------- Equipamentos (administrador) ---------- */
+  /* ---------- Equipamentos (Buscador Administrador) ---------- */
   function renderEquip() {
     const todos = []; wosMes().forEach(w => w.equip.forEach(e => todos.push({ w, e })));
     const ins = todos.filter(x => x.e.mov === 'instalado').length, rec = todos.length - ins;
@@ -738,20 +824,30 @@
     $('#eq-kpis').innerHTML = '<div class="kpi"><div class="l">Instalados</div><div class="v">' + ins + '</div><div class="s">no mês</div></div>' +
       '<div class="kpi"><div class="l">Recolhidos</div><div class="v">' + rec + '</div><div class="s">no mês</div></div>' +
       '<div class="kpi"><div class="l">Leitura não automática</div><div class="v">' + fmtPct(ratio(man, todos.length)) + '</div><div class="s">' + man + ' de ' + todos.length + ' para rever</div></div>';
+
     const q = $('#e-q').value.trim().toUpperCase(), mv = $('#e-mov').value, le = $('#e-lei').value;
-    const f = todos.filter(x => (!q || x.e.serial.includes(q) || x.w.id.toUpperCase().includes(q)) && (!mv || x.e.mov === mv) && (!le || x.e.leitura === le))
-      .sort((a, b) => (a.e.ts < b.e.ts ? 1 : a.e.ts > b.e.ts ? -1 : 0));
+    // Se houver termo de busca, procura em todos os meses para facilitar rastreio de número de série
+    const fonte = q ? S.wos : wosMes();
+    const listaBusca = [];
+    fonte.forEach(w => w.equip.forEach(e => listaBusca.push({ w, e })));
+
+    const f = listaBusca.filter(x => {
+      const eqName = eqCurto(x.w.equipa).toUpperCase();
+      const matchQ = !q || x.e.serial.includes(q) || x.w.id.toUpperCase().includes(q) || x.e.tipo.toUpperCase().includes(q) || eqName.includes(q);
+      return matchQ && (!mv || x.e.mov === mv) && (!le || x.e.leitura === le);
+    }).sort((a, b) => (a.e.ts < b.e.ts ? 1 : a.e.ts > b.e.ts ? -1 : 0));
+
     $('#eq-lista').innerHTML = f.length ? '<table><thead><tr><th>Quando</th><th>Movimento</th><th>Número de série</th><th>Tipo</th><th>Leitura</th><th>WO</th><th>Equipa</th></tr></thead><tbody>' +
       f.slice(0, 80).map(({ w, e }) => {
         const l = LEITURAS[e.leitura] || ['mut', '—'];
-        return '<tr><td class="num">' + esc(e.ts.replace('T', ' ')) + '</td><td>' + pill(e.mov === 'instalado' ? 'ok' : 'info', e.mov === 'instalado' ? 'Instalado' : 'Recolhido') + '</td><td class="mono">' + esc(e.serial) + '</td><td>' + esc(e.tipo) + '</td><td>' + pill(l[0], l[1]) + '</td>' +
+        return '<tr><td class="num">' + esc(e.ts.replace('T', ' ')) + '</td><td>' + pill(e.mov === 'instalado' ? 'ok' : 'info', e.mov === 'instalado' ? 'Instalado' : 'Recolhido') + '</td><td class="mono"><strong>' + esc(e.serial) + '</strong></td><td>' + esc(e.tipo) + '</td><td>' + pill(l[0], l[1]) + '</td>' +
           '<td><button type="button" class="linkbtn" data-act="abrir-wo" data-id="' + esc(w.id) + '">' + esc(w.id) + '</button></td><td>' + esc(eqCurto(w.equipa)) + '</td></tr>';
       }).join('') + '</tbody></table>' +
-      (f.length > 80 ? '<p class="small muted">A mostrar 80 de ' + f.length + '. Refine a pesquisa para ver os restantes.</p>' : '') : '<p class="empty">Nenhum equipamento encontrado.</p>';
+      (f.length > 80 ? '<p class="small muted">A mostrar 80 de ' + f.length + '. Refine a pesquisa para ver os restantes.</p>' : '') : '<p class="empty">Nenhum equipamento encontrado com esse critério.</p>';
   }
 
-  /* ---------- Conferência Excel / CSV da Empreiteira ---------- */
-  function processarTextoEmpreiteira(rawText) {
+  /* ---------- Conferência e Validação Automática Excel / CSV da Empreiteira ---------- */
+  async function processarTextoEmpreiteira(rawText) {
     const linhas = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const encontradas = new Map();
     linhas.forEach(l => {
@@ -775,9 +871,28 @@
       if (w.estado === 'concluida' && !encontradas.has(w.id.toUpperCase())) soTecnico.push(w);
     });
 
-    S.conferencia = { totalExcel: encontradas.size, batem, divergencias, soEmpreiteira, soTecnico };
+    // Valida automaticamente todas as WOs com sucesso que bateram certo com o auto da empreiteira
+    const paraValidarAuto = batem.filter(w => (!w.validada || w.pendencia) && !bloqueada(w));
+    let autoValidCount = 0;
+    if (paraValidarAuto.length) {
+      setSyncMsg('A validar automaticamente ' + paraValidarAuto.length + ' WOs no Notion…');
+      try {
+        await apiCall('batchValidateWos', { ids: paraValidarAuto.map(w => w.id) });
+        paraValidarAuto.forEach(w => {
+          w.validados = w.pontos;
+          w.validada = true;
+          w.pendencia = false;
+        });
+        autoValidCount = paraValidarAuto.length;
+        setSyncMsg(autoValidCount + ' WOs validadas automaticamente no Notion.', 'ok');
+      } catch (err) {
+        setSyncMsg('Erro ao validar lote no Notion: ' + err.message, 'bad');
+      }
+    }
+
+    S.conferencia = { totalExcel: encontradas.size, batem, divergencias, soEmpreiteira, soTecnico, autoValidCount };
     $('#btn-limpar-conf').hidden = false;
-    renderConferencia();
+    renderAll();
   }
 
   function renderConferencia() {
@@ -787,18 +902,16 @@
       el.innerHTML = '<div class="msg warn">Nenhuma referência de WO (formato WO-...) foi encontrada no ficheiro ou texto carregado.</div>';
       return;
     }
-    const pendentesValidar = c.batem.filter(w => !w.validada && !bloqueada(w));
+
     let h = '<div class="kpis" style="margin-bottom:12px">' +
-      '<div class="kpi"><div class="l">Batem certo</div><div class="v" style="color:var(--ok)">' + c.batem.length + '</div><div class="s">concluídas no portal e no Excel</div></div>' +
+      '<div class="kpi"><div class="l">Batem certo (Validadas)</div><div class="v" style="color:var(--ok)">' + c.batem.length + '</div><div class="s">validadas automaticamente</div></div>' +
       '<div class="kpi"><div class="l">Divergências</div><div class="v" style="color:var(--warn)">' + c.divergencias.length + '</div><div class="s">no Excel, mas não concluídas aqui</div></div>' +
       '<div class="kpi"><div class="l">Só na equipa</div><div class="v" style="color:var(--bad)">' + c.soTecnico.length + '</div><div class="s">concluídas aqui, ausentes no Excel</div></div>' +
       '<div class="kpi"><div class="l">Só na empreiteira</div><div class="v">' + c.soEmpreiteira.length + '</div><div class="s">no Excel, sem registo neste mês</div></div>' +
       '</div>';
 
-    if (pendentesValidar.length) {
-      h += '<div class="msg ok" style="margin-bottom:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">' +
-        '<span>Existem <strong>' + pendentesValidar.length + ' WO(s)</strong> que batem certo com a empreiteira e aguardam validação no Notion.</span>' +
-        '<button type="button" class="btn pri sm" data-act="validar-lote-conf">Validar todas no Notion</button></div>';
+    if (c.autoValidCount > 0) {
+      h += '<div class="msg ok" style="margin-bottom:12px"><strong>Validação automática concluída:</strong> ' + c.autoValidCount + ' WO(s) com sucesso que coincidiram com o auto da empreiteira foram validadas automaticamente no Notion.</div>';
     }
 
     if (c.divergencias.length || c.soTecnico.length || c.soEmpreiteira.length) {
@@ -816,7 +929,7 @@
       });
       h += '</tbody></table></div>';
     } else {
-      h += '<div class="msg ok">100% das WOs do ficheiro coincidem sem divergências com os registos concluídos.</div>';
+      h += '<div class="msg ok">100% das WOs do ficheiro coincidem e estão validadas sem divergências.</div>';
     }
     el.innerHTML = h;
   }
@@ -874,9 +987,8 @@
     return 'Auto de pontos ' + mesLabel(S.mes) + (a.emp ? ' - ' + a.emp : '') + '\n' + rows.map(r => r.join('\t')).join('\n');
   }
 
-  /* ---------- Equipas, Empreiteiras e Utilizadores ---------- */
+  /* ---------- Equipas e Utilizadores (com botão Excluir) ---------- */
   function renderTecnicos() {
-    $('#emp-lista').innerHTML = S.empreiteiras.map(em => pill('info', em)).join('');
     const filEmp = $('#u-fil-emp').value;
     const lista = S.users.filter(u => !filEmp || u.empreiteira === filEmp);
 
@@ -884,13 +996,16 @@
       lista.map(u => {
         const est = !u.ativo ? pill('bad', 'Desativado') : u.hash ? pill('ok', 'Ativo') : pill('warn', 'Por ativar');
         const isAdmin = u.papel === 'escritorio';
+        const isSelf = u.nif === S.user.nif;
         return '<tr><td><strong>' + esc(u.nome) + '</strong></td><td class="mono">' + esc(u.nif) + '</td>' +
           '<td>' + (isAdmin ? pill('mut', 'Administrador') : pill('ok', 'Equipa / Técnico')) + '</td>' +
           '<td>' + (u.empreiteira ? pill('info', u.empreiteira) : '–') + '</td>' +
           '<td>' + esc(u.zona || '–') + '</td>' +
           '<td>' + est + '</td><td class="n"><div class="row" style="justify-content:flex-end">' +
-          (u.hash ? '<button type="button" class="btn sm" data-act="repor-senha" data-nif="' + esc(u.nif) + '">Repor palavra-passe</button>' : '') +
-          (u.nif !== S.user.nif ? '<button type="button" class="btn sm ' + (u.ativo ? 'danger' : '') + '" data-act="toggle-user" data-nif="' + esc(u.nif) + '">' + (u.ativo ? 'Desativar' : 'Ativar') + '</button>' : '') + '</div></td></tr>';
+          (u.hash ? '<button type="button" class="btn sm" data-act="repor-senha" data-nif="' + esc(u.nif) + '">Repor senha</button>' : '') +
+          (!isSelf ? '<button type="button" class="btn sm" data-act="toggle-user" data-nif="' + esc(u.nif) + '">' + (u.ativo ? 'Desativar' : 'Ativar') + '</button>' : '') +
+          (!isSelf ? '<button type="button" class="btn sm danger" data-act="excluir-user" data-nif="' + esc(u.nif) + '" data-nome="' + esc(u.nome) + '">Excluir</button>' : '') +
+          '</div></td></tr>';
       }).join('') + '</tbody></table>' : '<p class="empty">Nenhuma equipa encontrada para esta empreiteira.</p>';
   }
 
@@ -972,7 +1087,7 @@
       el.innerHTML = '<div class="panel" style="display:grid;gap:14px">' +
         '<div class="msg ok" role="status"><strong>WO ' + esc(ev.id) + ' gravada no Notion com sucesso.</strong>' +
         '<div class="small" style="margin-top:8px">Hora registada: <strong>' + esc(ev.ts.replace('T', ' ')) + '</strong> (' + esc(ev.fonteHora) + ') · Regra: <strong>' + esc(ev.etiqueta) + '</strong></div>' +
-        '<div class="small" style="margin-top:4px">Pontuação prevista: <strong>' + fmtPts(ev.pontos) + ' pts</strong> (sujeita a validação pelo administrador após conferência com o auto da empreiteira).</div></div>' +
+        '<div class="small" style="margin-top:4px">Pontuação prevista: <strong>' + fmtPts(ev.pontos) + ' pts</strong> (validada automaticamente após conferência com o auto da empreiteira).</div></div>' +
         '<button type="button" class="btn pri lg block" data-act="outra-wo">Registar outra WO</button></div>';
       return;
     }
@@ -1047,6 +1162,9 @@
       usouEquip: n.usou === 'sim',
       equip: n.usou === 'sim' ? n.inst.concat(n.rec).map(e => Object.assign({}, e, { ts: tsEnvio })) : [],
       validada: false,
+      pendencia: false,
+      justificativa: '',
+      anexoNome: '',
       pontos: n.resultado === 'sucesso' ? calc.total : 0,
       validados: 0,
       registadoPor: user.nif,
@@ -1107,16 +1225,62 @@
     n.pend = null; n.msg = null; renderNova();
   }
 
-  /* ---------- Técnico: As minhas WOs ---------- */
+  /* ---------- Técnico: As minhas WOs (Todas visíveis + Busca) ---------- */
   function renderMinhas() {
-    const mine = S.wos.filter(w => w.equipa === S.user.nif || w.registadoPor === S.user.nif).sort((a, b) => ((b.enviadoEm || '') > (a.enviadoEm || '') ? 1 : -1));
-    $('#min-lista').innerHTML = mine.length ? mine.map(w => {
+    const q = ($('#min-q') ? $('#min-q').value : '').trim().toUpperCase();
+    const todasMinhas = S.wos.filter(w => w.equipa === S.user.nif || w.registadoPor === S.user.nif)
+      .sort((a, b) => ((b.enviadoEm || b.data || '') > (a.enviadoEm || a.data || '') ? 1 : -1));
+
+    const filtradas = q ? todasMinhas.filter(w => {
+      const tpNome = ((TIPOS[w.tipo] || {}).nome || '').toUpperCase();
+      const temSerial = (w.equip || []).some(e => e.serial.toUpperCase().includes(q));
+      return w.id.toUpperCase().includes(q) || tpNome.includes(q) || temSerial;
+    }) : todasMinhas;
+
+    const totEl = $('#min-total-txt');
+    if (totEl) totEl.textContent = filtradas.length + ' de ' + todasMinhas.length + ' WO(s)';
+
+    $('#min-lista').innerHTML = filtradas.length ? filtradas.map(w => {
       const tsRef = w.enviadoEm || (w.data + 'T10:00');
       const regra = analisarRegrasHorario(tsRef);
-      const ptsMostrar = w.estado === 'concluida' ? (w.validada ? w.validados : w.pontos) : 0;
+      const ptsMostrar = w.estado === 'concluida' ? (w.validada && !w.pendencia ? w.validados : w.pontos) : 0;
+      const eqInfo = (w.equip && w.equip.length)
+        ? '<div class="small muted">Equip.: ' + w.equip.map(e => esc(e.serial) + ' (' + (e.mov === 'instalado' ? 'Inst.' : 'Rec.') + ')').join(', ') + '</div>'
+        : '';
       return '<div class="eqitem"><div class="info"><div class="mono">' + esc(w.id) + ' · <strong>' + fmtPts(ptsMostrar) + ' pts</strong></div>' +
-        '<div class="small muted">' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + ' · ' + esc(tsRef.replace('T', ' ')) + (w.fonteHora ? ' (' + esc(w.fonteHora) + ')' : '') + ' · ' + esc(regra.etiqueta) + '</div></div>' + estadoPill(w) + '</div>';
-    }).join('') : '<p class="empty">Ainda não enviou nenhuma WO.</p>';
+        '<div class="small muted">' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + ' · ' + esc(tsRef.replace('T', ' ')) + (w.fonteHora ? ' (' + esc(w.fonteHora) + ')' : '') + ' · ' + esc(regra.etiqueta) + '</div>' +
+        eqInfo + '</div>' + estadoPill(w) + '</div>';
+    }).join('') : '<p class="empty">' + (q ? 'Nenhuma WO ou equipamento encontrado.' : 'Ainda não enviou nenhuma WO.') + '</p>';
+  }
+
+  /* ---------- Técnico: Pendências / Correções (Justificar + Anexar PDF ou Foto) ---------- */
+  function renderPendencias() {
+    const pends = S.wos.filter(w => (w.equipa === S.user.nif || w.registadoPor === S.user.nif) && w.pendencia)
+      .sort((a, b) => ((b.enviadoEm || b.data || '') > (a.enviadoEm || a.data || '') ? 1 : -1));
+
+    const el = $('#pend-lista');
+    if (!pends.length) {
+      el.innerHTML = '<p class="empty">Não tem nenhuma WO pendente de correção ou justificativa neste momento.</p>';
+      return;
+    }
+
+    el.innerHTML = pends.map(w => {
+      const tsRef = w.enviadoEm || (w.data + 'T10:00');
+      return '<div class="pend-card">' +
+        '<div class="row" style="justify-content:space-between">' +
+        '<div><strong class="mono">' + esc(w.id) + '</strong> · ' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + '</div>' +
+        pill('bad', 'Não validada') + '</div>' +
+        '<div class="small muted">Data: ' + esc(tsRef.replace('T', ' ')) + ' · Pontos previstos: <strong>' + fmtPts(w.pontos) + ' pts</strong></div>' +
+        (w.motivo ? '<div class="msg bad"><strong>Motivo indicado pelo administrador:</strong> ' + esc(w.motivo) + '</div>' : '') +
+        '<div class="field"><label for="just-txt-' + esc(w.id) + '">Justificativa / Esclarecimento <em>*</em></label>' +
+        '<textarea id="just-txt-' + esc(w.id) + '" rows="3" placeholder="Explique o motivo ou detalhe da execução da WO…">' + esc(w.justificativa || '') + '</textarea></div>' +
+        '<div class="field"><label for="just-file-' + esc(w.id) + '">Anexar PDF da WO ou Foto comprovativa</label>' +
+        '<input id="just-file-' + esc(w.id) + '" type="file" accept=".pdf,image/*"></div>' +
+        (w.anexoNome ? '<div class="small ok">Ficheiro anexado: <strong class="mono">' + esc(w.anexoNome) + '</strong></div>' : '') +
+        '<div id="just-msg-' + esc(w.id) + '"></div>' +
+        '<button type="button" class="btn pri" data-act="enviar-justificativa" data-id="' + esc(w.id) + '">Enviar Justificativa e Comprovativo</button>' +
+        '</div>';
+    }).join('');
   }
 
   /* ---------- Técnico: Relatório Mensal ---------- */
@@ -1127,8 +1291,8 @@
     const minhasMes = S.wos.filter(w => (w.equipa === S.user.nif || w.registadoPor === S.user.nif) && w.data.startsWith(S.relMes));
     const concluidas = minhasMes.filter(w => w.estado === 'concluida');
     const insucessos = minhasMes.filter(w => w.estado === 'insucesso');
-    const validadas = concluidas.filter(w => w.validada === true);
-    const pendentes = concluidas.filter(w => w.validada === false);
+    const validadas = concluidas.filter(w => w.validada === true && !w.pendencia);
+    const pendentes = concluidas.filter(w => w.validada === false || w.pendencia);
 
     const ptsValidados = round2(validadas.reduce((a, w) => a + Number(w.validados || 0), 0));
     const ptsPendentes = round2(pendentes.reduce((a, w) => a + Number(w.pontos || 0), 0));
@@ -1138,12 +1302,12 @@
       '<div class="row"><label for="rel-mes-sel">Mês</label><select id="rel-mes-sel">' +
       meses.map(m => '<option value="' + m + '"' + (m === S.relMes ? ' selected' : '') + '>' + mesLabel(m) + '</option>').join('') +
       '</select></div></div>' +
-      '<div class="msg info" style="margin-bottom:14px"><strong>Nota sobre validação:</strong> O auto mensal e os pontos finais serão validados pelo administrador após a empreiteira (<strong>' + esc(S.user.empreiteira || 'Wondercom') + '</strong>) enviar o relatório oficial para conferência.</div>' +
+      '<div class="msg info" style="margin-bottom:14px"><strong>Nota sobre validação:</strong> Os serviços com sucesso são validados automaticamente após a empreiteira (<strong>' + esc(S.user.empreiteira || 'Wondercom') + '</strong>) enviar o relatório oficial para conferência.</div>' +
       '<div class="kpis">' +
       '<div class="kpi"><div class="l">Total de WOs</div><div class="v">' + minhasMes.length + '</div><div class="s">registadas no mês</div></div>' +
       '<div class="kpi"><div class="l">Com sucesso</div><div class="v" style="color:var(--ok)">' + concluidas.length + '</div><div class="s">taxa: ' + fmtPct(taxa) + '</div></div>' +
       '<div class="kpi"><div class="l">Sem sucesso</div><div class="v" style="color:var(--bad)">' + insucessos.length + '</div><div class="s">insucessos registados</div></div>' +
-      '<div class="kpi"><div class="l">Pontos Validados</div><div class="v">' + fmtPts(ptsValidados) + '</div><div class="s">' + (ptsPendentes > 0 ? '+ ' + fmtPts(ptsPendentes) + ' pts aguardam validação' : 'todos conferidos') + '</div></div>' +
+      '<div class="kpi"><div class="l">Pontos Validados</div><div class="v">' + fmtPts(ptsValidados) + '</div><div class="s">' + (ptsPendentes > 0 ? '+ ' + fmtPts(ptsPendentes) + ' pts aguardam auto' : 'todos conferidos') + '</div></div>' +
       '</div></div>';
 
     h += '<div class="panel"><div class="panel-head"><h3>Resumo por tipo de serviço</h3></div><div class="tw"><table><thead><tr><th>Serviço</th><th class="n">Sucesso</th><th class="n">Insucesso</th><th class="n">Pontos (prev./val.)</th></tr></thead><tbody>' +
@@ -1151,7 +1315,7 @@
         const ws = minhasMes.filter(w => w.tipo === k);
         const ok = ws.filter(w => w.estado === 'concluida');
         const nok = ws.filter(w => w.estado === 'insucesso');
-        const pts = round2(ok.reduce((a, w) => a + Number(w.validada ? w.validados : w.pontos), 0));
+        const pts = round2(ok.reduce((a, w) => a + Number(w.validada && !w.pendencia ? w.validados : w.pontos), 0));
         return '<tr><td>' + esc(TIPOS[k].nome) + '</td><td class="n">' + ok.length + '</td><td class="n">' + nok.length + '</td><td class="n"><strong>' + fmtPts(pts) + ' pts</strong></td></tr>';
       }).join('') + '</tbody></table></div></div>';
 
@@ -1162,11 +1326,12 @@
 
   /* ---------- Orquestração ---------- */
   function renderAll() {
+    atualizarBadges();
     if (!S.user) return;
     if (S.user.papel === 'escritorio') { renderPainel(); renderLista(); renderDetalhe(); renderEquip(); renderAutos(); renderConferencia(); renderTecnicos(); }
-    else { renderNova(); renderMinhas(); renderRelatorioTecnico(); }
+    else { renderNova(); renderMinhas(); renderPendencias(); renderRelatorioTecnico(); }
   }
-  const VISTAS = { escritorio: ['painel', 'wos', 'equipamentos', 'autos', 'tecnicos'], tecnico: ['nova', 'minhas', 'relatorio'] };
+  const VISTAS = { escritorio: ['painel', 'wos', 'equipamentos', 'autos', 'tecnicos'], tecnico: ['nova', 'minhas', 'pendencias', 'relatorio'] };
   function vista() {
     if (!S.user) return;
     const ok = VISTAS[S.user.papel], h = (location.hash || '').slice(1), v = ok.includes(h) ? h : ok[0];
@@ -1192,6 +1357,10 @@
     const optEq = equipasAtivas().map(e => '<option value="' + esc(e.nif) + '">' + esc(e.nome + (e.zona ? ' · ' + e.zona : '') + ' (' + e.empreiteira + ')') + '</option>').join('');
     $('#f-eq').innerHTML = '<option value="">Todas</option>' + optEq;
     $('#nw-equipa').innerHTML = optEq;
+
+    const curPainelTec = $('#p-fil-tec').value;
+    $('#p-fil-tec').innerHTML = '<option value="">Todas as equipas / técnicos</option>' + optEq;
+    if (equipasAtivas().some(e => e.nif === curPainelTec)) $('#p-fil-tec').value = curPainelTec;
 
     $('#nw-tipo').innerHTML = Object.keys(TIPOS).map(k => '<option value="' + k + '">' + esc(TIPOS[k].nome) + '</option>').join('');
     if (!$('#nw-data').value) $('#nw-data').value = agoraTs().slice(0, 10);
@@ -1254,6 +1423,7 @@
     if (act === 'ver-login') return verLogin(true);
     if (act === 'sair') return sair();
     if (act === 'sync-notion') return sincronizarNotion(false);
+    if (act === 'toggle-nova-emp') { const f = $('#emp-form'); f.hidden = !f.hidden; $('#emp-msg').textContent = ''; if (!f.hidden) $('#em-nome').focus(); return; }
 
     /* administrador */
     if (act === 'nova') { const f = $('#nova-form'); f.hidden = !f.hidden; $('#nova-msg').innerHTML = ''; if (!f.hidden) $('#nw-local').focus(); return; }
@@ -1266,33 +1436,36 @@
       w.estado = 'curso'; S.detMsg = { t: 'info', m: 'A atualizar no Notion…' }; renderDetalhe();
       await apiCall('saveWo', { wo: w }); S.detMsg = null; renderAll(); return;
     }
-    if (act === 'reabrir' && w && !bloqueada(w)) {
-      w.estado = 'curso'; w.validados = 0; w.motivo = ''; w.validada = true;
-      S.detMsg = { t: 'info', m: 'A reabrir no Notion…' }; renderDetalhe();
-      await apiCall('saveWo', { wo: w });
-      S.detMsg = { t: 'ok', m: 'WO reaberta.' }; renderAll(); return;
-    }
     if (act === 'validar' && w && !bloqueada(w)) {
       let v = 0;
       if (w.estado === 'concluida') {
-        v = parseFloat($('#d-val').value);
+        const inp = $('#d-val');
+        v = inp ? parseFloat(inp.value) : w.pontos;
         if (isNaN(v) || v <= 0) { S.detMsg = { t: 'bad', m: 'Indique uma pontuação válida superior a 0.' }; return renderDetalhe(); }
       }
-      w.validados = round2(v); w.validada = true;
+      w.validados = round2(v); w.validada = true; w.pendencia = false;
       S.detMsg = { t: 'info', m: 'A gravar validação no Notion…' }; renderDetalhe();
       await apiCall('saveWo', { wo: w });
       S.detMsg = { t: 'ok', m: 'WO validada com ' + fmtPts(w.validados) + ' pts.' }; renderAll(); return;
     }
+    if (act === 'marcar-pendencia' && w && !bloqueada(w)) {
+      const mot = ($('#d-pend-mot') ? $('#d-pend-mot').value : '').trim();
+      if (!mot) { S.detMsg = { t: 'bad', m: 'Indique o motivo para enviar para as pendências do técnico.' }; return renderDetalhe(); }
+      w.validada = false; w.validados = 0; w.pendencia = true; w.motivo = mot;
+      S.detMsg = { t: 'info', m: 'A enviar pendência para o técnico…' }; renderDetalhe();
+      await apiCall('saveWo', { wo: w });
+      S.detMsg = { t: 'warn', m: 'WO marcada como não validada e enviada para Pendências do técnico.' }; renderAll(); return;
+    }
     if (act === 'concluir' && w) {
       const v = parseFloat($('#d-val').value);
       if (isNaN(v) || v <= 0) { S.detMsg = { t: 'bad', m: 'Nenhum ponto validado. Registe a WO como insucesso.' }; return renderDetalhe(); }
-      w.estado = 'concluida'; w.validados = round2(v); w.motivo = ''; w.validada = true;
+      w.estado = 'concluida'; w.validados = round2(v); w.motivo = ''; w.validada = true; w.pendencia = false;
       S.detMsg = { t: 'info', m: 'A gravar no Notion…' }; renderDetalhe();
       await apiCall('saveWo', { wo: w });
       S.detMsg = { t: 'ok', m: 'WO concluída com ' + fmtPts(w.validados) + ' pts validados.' }; renderAll(); return;
     }
     if (act === 'insucesso' && w) {
-      w.estado = 'insucesso'; w.validados = 0; w.validada = true; w.motivo = $('#d-mot').value;
+      w.estado = 'insucesso'; w.validados = 0; w.validada = true; w.pendencia = false; w.motivo = $('#d-mot').value;
       S.detMsg = { t: 'info', m: 'A gravar no Notion…' }; renderDetalhe();
       await apiCall('saveWo', { wo: w });
       S.detMsg = { t: 'warn', m: 'Insucesso registado: ' + w.motivo + '.' }; renderAll(); return;
@@ -1307,15 +1480,6 @@
     if (act === 'toggle-colar') { const b = $('#colar-box'); b.hidden = !b.hidden; if (!b.hidden) $('#excel-txt').focus(); return; }
     if (act === 'processar-colar') { return processarTextoEmpreiteira($('#excel-txt').value); }
     if (act === 'limpar-conf') { S.conferencia = null; $('#excel-in').value = ''; $('#excel-txt').value = ''; $('#btn-limpar-conf').hidden = true; return renderConferencia(); }
-    if (act === 'validar-lote-conf' && S.conferencia) {
-      const pendentes = S.conferencia.batem.filter(w => !w.validada && !bloqueada(w));
-      if (!pendentes.length) return;
-      setSyncMsg('A validar ' + pendentes.length + ' WOs no Notion…');
-      await apiCall('batchValidateWos', { ids: pendentes.map(w => w.id) });
-      pendentes.forEach(w => { w.validados = w.pontos; w.validada = true; });
-      setSyncMsg('WOs validadas no Notion com sucesso.', 'ok');
-      renderAll(); return;
-    }
     if (act === 'repor-senha') {
       const u = S.users.find(x => x.nif === el.dataset.nif);
       if (u) {
@@ -1335,7 +1499,55 @@
       }
       return;
     }
-    /* técnico */
+    if (act === 'excluir-user') {
+      const nif = el.dataset.nif, nome = el.dataset.nome || nif;
+      if (!confirm('Tem a certeza que pretende excluir a equipa "' + nome + '" (NIF ' + nif + ')?')) return;
+      el.disabled = true;
+      try {
+        await apiCall('deleteUser', { nif });
+        S.users = S.users.filter(u => u.nif !== nif);
+        popularSelects(); renderAll();
+        msgTxt($('#tec-msg'), 'ok', 'Equipa "' + nome + '" excluída do Notion.');
+      } catch (err) {
+        el.disabled = false;
+        msgTxt($('#tec-msg'), 'bad', 'Erro ao excluir: ' + err.message);
+      }
+      return;
+    }
+
+    /* técnico: justificativa de pendência */
+    if (act === 'enviar-justificativa' && w) {
+      const justEl = $('#just-txt-' + w.id);
+      const fileEl = $('#just-file-' + w.id);
+      const msgEl = $('#just-msg-' + w.id);
+      const textoJust = (justEl ? justEl.value : '').trim();
+      const file = fileEl && fileEl.files && fileEl.files[0];
+
+      if (!textoJust && !file && !w.anexoNome) {
+        msgTxt(msgEl, 'bad', 'Escreva a justificativa ou anexe o PDF/foto da WO.');
+        return;
+      }
+      el.disabled = true;
+      msgTxt(msgEl, 'info', 'A enviar justificativa para o administrador…');
+
+      if (file) {
+        w.anexoNome = file.name + ' (' + Math.max(1, Math.round(file.size / 1024)) + ' KB)';
+      }
+      w.justificativa = textoJust;
+      w.pendencia = true; // mantém visível até o administrador validar
+
+      try {
+        await apiCall('saveWo', { wo: w });
+        msgTxt(msgEl, 'ok', 'Justificativa e comprovativo enviados com sucesso! O administrador irá rever.');
+        renderAll();
+      } catch (err) {
+        el.disabled = false;
+        msgTxt(msgEl, 'bad', 'Erro ao enviar: ' + err.message);
+      }
+      return;
+    }
+
+    /* técnico: nova WO */
     const n = S.nova;
     if (act === 'n-continuar') return continuar();
     if (act === 'n-voltar') { n.msg = null; n.pend = null; n.step = n.step === 3 && n.usou !== 'sim' ? 1 : n.step - 1; return renderNova(); }
@@ -1353,6 +1565,7 @@
   document.addEventListener('click', ev => { const el = ev.target.closest('[data-act]'); if (el) agir(el.dataset.act, el); });
   document.addEventListener('input', ev => {
     const t = ev.target;
+    if (t.id === 'min-q') renderMinhas();
     if (t.dataset.bind && S.nova && t.type !== 'radio' && t.tagName !== 'SELECT') S.nova[t.dataset.bind] = t.value;
     if (t.dataset.bindpend && S.nova && S.nova.pend && t.tagName !== 'SELECT') S.nova.pend[t.dataset.bindpend] = t.dataset.bindpend === 'serial' ? t.value.toUpperCase() : t.value;
   });
@@ -1376,6 +1589,7 @@
     $('#tc-zona-wrap').hidden = !isTec;
   });
   $('#u-fil-emp').addEventListener('change', renderTecnicos);
+  $('#p-fil-tec').addEventListener('change', renderPainel);
 
   $('#excel-in').addEventListener('change', e => {
     const file = e.target.files && e.target.files[0];
@@ -1397,11 +1611,13 @@
   $('#emp-form').addEventListener('submit', e => {
     e.preventDefault();
     const nome = $('#em-nome').value.trim(), out = $('#emp-msg');
-    if (!nome) return msgTxt(out, 'bad', 'Indique o nome da empreiteira.');
-    if (S.empreiteiras.some(x => x.toLowerCase() === nome.toLowerCase())) return msgTxt(out, 'bad', 'Esta empreiteira já existe.');
+    if (!nome) { out.textContent = 'Indique o nome.'; return; }
+    if (S.empreiteiras.some(x => x.toLowerCase() === nome.toLowerCase())) { out.textContent = 'Já existe.'; return; }
     S.empreiteiras.push(nome);
-    saveLocalPrefs(); $('#em-nome').value = ''; popularSelects(); renderTecnicos();
-    msgTxt(out, 'ok', 'Empreiteira "' + nome + '" adicionada.');
+    saveLocalPrefs(); $('#em-nome').value = ''; popularSelects();
+    $('#tc-emp').value = nome;
+    $('#emp-form').hidden = true;
+    msgTxt($('#tec-msg'), 'ok', 'Empreiteira "' + nome + '" adicionada.');
   });
 
   $('#tec-form').addEventListener('submit', async e => {
@@ -1448,7 +1664,7 @@
       data, enviadoEm, fonteHora: 'Administrador',
       empreiteira: emp, local, tipo,
       equipa: equipaNif, pontos: calc.total,
-      validados: 0, estado: 'agendada', motivo: '', usouEquip: false, equip: [], validada: true, registadoPor: equipaNif
+      validados: 0, estado: 'agendada', motivo: '', usouEquip: false, equip: [], validada: true, pendencia: false, justificativa: '', anexoNome: '', registadoPor: equipaNif
     };
     if (bloqueada(w)) { $('#nova-msg').innerHTML = '<div class="msg bad">O auto desse mês (' + emp + ') está fechado.</div>'; return; }
     $('#nova-msg').innerHTML = '<div class="msg info">A criar WO no Notion…</div>';
