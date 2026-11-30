@@ -69,7 +69,7 @@
   .tabs a:hover { color: var(--fg); }
   .tabs a[aria-current="page"] { color: var(--accent-ink); border-bottom-color: var(--accent); }
 
-  .demo {
+  .sync-bar {
     display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between;
     background: var(--surface-2); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 12.5px;
   }
@@ -188,12 +188,13 @@
       </svg>
       <div>
         <div class="name">Gestão de WOs</div>
-        <div class="sub">Império Trivial · Equipas no terreno</div>
+        <div class="sub">Império Trivial · Ligado ao Notion</div>
       </div>
     </div>
     <div class="ctl" id="ctl-user" hidden>
       <span id="user-nome" class="small muted"></span>
       <span id="mes-wrap" class="row" style="gap:6px"><label for="mes">Mês</label><select id="mes"></select></span>
+      <button type="button" class="btn sm" data-act="sync-notion" title="Atualizar dados do Notion">Atualizar</button>
       <button type="button" class="btn sm" data-act="sair">Sair</button>
     </div>
   </header>
@@ -201,15 +202,16 @@
   <!-- LOGIN -->
   <section id="login" class="login panel" aria-label="Acesso">
     <h2 style="margin-bottom:14px" id="login-titulo">Entrar</h2>
+    <div id="boot-status" class="msg info" style="margin-bottom:12px">A ligar à base de dados Notion…</div>
     <form id="login-form" autocomplete="on">
       <div class="field"><label for="l-nif">NIF</label><input id="l-nif" type="text" inputmode="numeric" maxlength="9" autocomplete="username" placeholder="9 dígitos"></div>
       <div class="field"><label for="l-senha">Palavra-passe</label><input id="l-senha" type="password" autocomplete="current-password"></div>
-      <button type="submit" class="btn pri lg block">Entrar</button>
+      <button type="submit" class="btn pri lg block" id="btn-entrar">Entrar</button>
       <div id="l-msg" role="status" aria-live="polite"></div>
       <button type="button" class="linkish" data-act="ver-primeiro">Primeiro acesso? Criar palavra-passe</button>
     </form>
     <form id="pa-form" autocomplete="off" hidden>
-      <p class="muted" style="margin:0">O administrador tem de ter registado o seu NIF. Depois escolhe aqui a sua palavra-passe.</p>
+      <p class="muted" style="margin:0">O administrador tem de ter registado o seu NIF no Notion. Depois escolhe aqui a sua palavra-passe.</p>
       <div class="field"><label for="p-nif">NIF</label><input id="p-nif" type="text" inputmode="numeric" maxlength="9" placeholder="9 dígitos"></div>
       <div class="field"><label for="p-s1">Nova palavra-passe (mínimo 8 caracteres, com letras e números)</label><input id="p-s1" type="password" autocomplete="new-password"></div>
       <div class="field"><label for="p-s2">Repetir palavra-passe</label><input id="p-s2" type="password" autocomplete="new-password"></div>
@@ -231,9 +233,8 @@
       <a id="t-relatorio" data-papel="tecnico" href="#relatorio">Relatório mensal</a>
     </nav>
 
-    <div class="demo" id="admin-banner" role="note" style="margin-bottom:14px" hidden>
-      <span>Modo de gestão Império Trivial · Cada NIF de técnico autorizado representa uma Equipa.</span>
-      <button type="button" class="btn sm" data-act="reset" id="btn-reset">Repor dados iniciais</button>
+    <div class="sync-bar" id="sync-banner" role="status" style="margin-bottom:14px" hidden>
+      <span id="sync-txt">Sincronizado com o Notion.</span>
     </div>
 
     <main>
@@ -350,7 +351,7 @@
         </div>
 
         <div class="panel">
-          <div class="panel-head"><h2>Autorizar NIF (Equipa / Utilizador)</h2><span class="small muted">Ao autorizar um NIF de Técnico, a equipa é criada automaticamente vinculada à empreiteira</span></div>
+          <div class="panel-head"><h2>Autorizar NIF (Equipa / Utilizador)</h2><span class="small muted">Grava diretamente na base de dados Notion</span></div>
           <form id="tec-form" class="grid-form">
             <div class="field"><label for="tc-papel">Perfil</label>
               <select id="tc-papel">
@@ -362,7 +363,7 @@
             <div class="field"><label for="tc-nif">NIF</label><input id="tc-nif" type="text" inputmode="numeric" maxlength="9" placeholder="9 dígitos" required></div>
             <div class="field" id="tc-emp-wrap"><label for="tc-emp">Empreiteira</label><select id="tc-emp"></select></div>
             <div class="field" id="tc-zona-wrap"><label for="tc-zona">Zona</label><input id="tc-zona" type="text" placeholder="Ex.: Porto"></div>
-            <div class="row"><button type="submit" class="btn pri">Autorizar NIF</button></div>
+            <div class="row"><button type="submit" class="btn pri" id="btn-auth-nif">Autorizar NIF</button></div>
           </form>
           <div id="tec-msg" role="status" style="margin-top:10px"></div>
         </div>
@@ -404,7 +405,7 @@
 
   /* ---------- Tabela de Pontos Império Trivial ---------- */
   const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-  const EMPREITEIRAS_INICIAIS = ['Wondercom', 'CME'];
+  const EMPREITEIRAS_BASE = ['Wondercom', 'CME'];
 
   const TIPOS = {
     inst_padrao: { nome: 'Instalação Padrão', pts: 5.0, desc: 'Ligação padrão' },
@@ -420,21 +421,20 @@
   const LEITURAS = { auto: ['ok', 'Automática'], confirmada: ['warn', 'Confirmada pelo técnico'], manual: ['warn', 'Escrita à mão'] };
   const TIPOS_EQ = ['ONT', 'Router', 'Box TV', 'Repetidor Wi-Fi', 'Outro'];
   const MOTIVOS = ['Cliente ausente', 'Acesso não autorizado', 'Fibra danificada / sem sinal', 'Equipamento em falta', 'Morada incorreta'];
-  const LOCAIS = ['Porto', 'Matosinhos', 'Maia', 'Gaia', 'Gondomar', 'Braga', 'Guimarães', 'Famalicão', 'Vila do Conde', 'Póvoa de Varzim', 'Penafiel'];
-  const KEY = 'wo-imperio-trivial-v8';
   const SERIAL_RE = /^[A-Z0-9-]{6,24}$/;
+  const LOCAL_KEY = 'wo-imperio-notion-cfg';
 
-  /* ---------- Armazenamento resiliente (localStorage -> sessionStorage -> memória) ---------- */
-  const memStore = {};
-  function storeSet(k, v) {
-    try { localStorage.setItem(k, v); return; } catch (e) {}
-    try { sessionStorage.setItem(k, v); return; } catch (e) {}
-    memStore[k] = v;
-  }
-  function storeGet(k) {
-    try { const v = localStorage.getItem(k); if (v) return v; } catch (e) {}
-    try { const v = sessionStorage.getItem(k); if (v) return v; } catch (e) {}
-    return memStore[k] || null;
+  /* ---------- API Client (Vercel -> Notion) ---------- */
+  async function apiCall(action, payload) {
+    const isGet = !payload;
+    const url = isGet ? `/api/notion?action=${encodeURIComponent(action)}` : '/api/notion';
+    const opts = isGet
+      ? { method: 'GET' }
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action }, payload)) };
+    const r = await fetch(url, opts);
+    const j = await r.json();
+    if (!r.ok || !j.ok) throw new Error(j.error || 'Erro de comunicação com o servidor.');
+    return j;
   }
 
   /* ---------- NIF português (módulo 11) ---------- */
@@ -444,18 +444,6 @@
     for (let i = 0; i < 8; i++) s += d[i] * (9 - i);
     let c = 11 - (s % 11); if (c >= 10) c = 0;
     return c === d[8];
-  }
-  function nifDe(base8) { let s = 0; for (let i = 0; i < 8; i++) s += Number(base8[i]) * (9 - i); let c = 11 - (s % 11); if (c >= 10) c = 0; return base8 + c; }
-
-  /* ---------- Utilizadores / Equipas (Utilizador Técnico = Equipa) ---------- */
-  function utilizadoresIniciais() {
-    return [
-      { nif: '518664627', nome: 'Emerson Oliveira', zona: '', empreiteira: '', papel: 'escritorio', ativo: true, salt: '', hash: '' },
-      { nif: nifDe('20000001'), nome: 'Equipa 01', zona: 'Porto', empreiteira: 'Wondercom', papel: 'tecnico', ativo: true, salt: '', hash: '' },
-      { nif: nifDe('20000002'), nome: 'Equipa 02', zona: 'Gaia', empreiteira: 'Wondercom', papel: 'tecnico', ativo: true, salt: '', hash: '' },
-      { nif: nifDe('20000003'), nome: 'Equipa 03', zona: 'Braga', empreiteira: 'CME', papel: 'tecnico', ativo: true, salt: '', hash: '' },
-      { nif: nifDe('20000004'), nome: 'Equipa 04', zona: 'Famalicão', empreiteira: 'CME', papel: 'tecnico', ativo: true, salt: '', hash: '' }
-    ];
   }
 
   /* ---------- Utilitários ---------- */
@@ -492,8 +480,7 @@
     const timer = setTimeout(() => ctrl.abort(), 3000);
     try {
       const resp = await fetch('https://worldtimeapi.org/api/timezone/Europe/Lisbon', {
-        signal: ctrl.signal,
-        cache: 'no-store'
+        signal: ctrl.signal, cache: 'no-store'
       });
       clearTimeout(timer);
       if (resp.ok) {
@@ -502,9 +489,7 @@
           return { ts: json.datetime.slice(0, 16), fonte: 'Servidor' };
         }
       }
-    } catch (e) {
-      clearTimeout(timer);
-    }
+    } catch (e) { clearTimeout(timer); }
     return { ts: agoraTs(), fonte: 'Telemóvel' };
   }
 
@@ -521,24 +506,11 @@
 
     let bonusPct = 0;
     const etiquetas = [];
-
-    if (isSabado) {
-      bonusPct += 50;
-      etiquetas.push('Sábado +50%');
-    }
-    if (isPosHorario) {
-      bonusPct += 25;
-      etiquetas.push('Pós-Horário ≥18h +25%');
-    }
+    if (isSabado) { bonusPct += 50; etiquetas.push('Sábado +50%'); }
+    if (isPosHorario) { bonusPct += 25; etiquetas.push('Pós-Horário ≥18h +25%'); }
 
     const mult = round2(1 + bonusPct / 100);
-    return {
-      isSabado,
-      isPosHorario,
-      bonusPct,
-      mult,
-      etiqueta: etiquetas.length ? etiquetas.join(' + ') : 'Horário normal'
-    };
+    return { isSabado, isPosHorario, bonusPct, mult, etiqueta: etiquetas.length ? etiquetas.join(' + ') : 'Horário normal' };
   }
 
   function calcularPontosWo(tipoKey, tsIso) {
@@ -548,7 +520,7 @@
     return { base, mult: regra.mult, bonusPct: regra.bonusPct, total, etiqueta: regra.etiqueta };
   }
 
-  /* ---------- Hash de Palavra-passe síncrono ---------- */
+  /* ---------- Hash de Palavra-passe ---------- */
   function hashSimples(str) {
     let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
     for (let i = 0; i < str.length; i++) {
@@ -570,109 +542,69 @@
     return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   }
 
-  /* ---------- Dados de exemplo ---------- */
-  function rng(seed) { let s = seed; return () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296; }
-  function gerar(usersLista) {
-    const eqs = (usersLista || utilizadoresIniciais()).filter(u => u.papel === 'tecnico');
-    const r = rng(20261130); const wos = []; const usados = new Set();
-    const serial = pre => { let s; do { s = pre + Math.floor(r() * 0xffffffff).toString(16).toUpperCase().padStart(8, '0'); } while (usados.has(s)); usados.add(s); return s; };
-    const leit = () => { const x = r(); return x < 0.88 ? 'auto' : x < 0.95 ? 'confirmada' : 'manual'; };
-    [[2026, 9], [2026, 10]].forEach(([y, m]) => {
-      const ym = y + '-' + pad(m + 1, 2); let seq = 0;
-      const dias = new Date(y, m + 1, 0).getDate();
-      for (let d = 1; d <= dias; d++) {
-        const dow = new Date(y, m, d).getDay();
-        if (dow === 0) continue;
-        if (dow === 6 && r() < 0.45) continue;
-
-        eqs.forEach((eq, idx) => {
-          const prob = idx === 0 ? 0.94 : idx === 1 ? 0.90 : idx === 2 ? 0.85 : 0.92;
-          const n = dow === 6 ? (r() < 0.6 ? 1 : 0) : (1 + Math.floor(r() * 2.2));
-          for (let i = 0; i < n; i++) {
-            const x = r();
-            const tipo = x < 0.45 ? 'inst_padrao' : x < 0.65 ? 'troca_drop' : x < 0.82 ? 'inst_1p' : 'sup_add';
-            const data = ym + '-' + pad(d, 2);
-            const hora = r() < 0.22 ? (18 + Math.floor(r() * 3)) : (9 + Math.floor(r() * 9));
-            const min = Math.floor(r() * 59);
-            const enviadoEm = data + 'T' + pad(hora, 2) + ':' + pad(min, 2);
-            const calc = calcularPontosWo(tipo, enviadoEm);
-
-            const w = {
-              id: 'WO-' + y + pad(m + 1, 2) + '-' + pad(++seq, 4),
-              data,
-              enviadoEm,
-              fonteHora: 'Servidor',
-              empreiteira: eq.empreiteira,
-              local: eq.zona || LOCAIS[Math.floor(r() * LOCAIS.length)],
-              tipo,
-              equipa: eq.nif,
-              pontos: calc.total,
-              validados: 0,
-              estado: 'concluida',
-              motivo: '',
-              usouEquip: false,
-              equip: [],
-              validada: true,
-              registadoPor: eq.nif
-            };
-
-            const hoje = ym === '2026-11' && d === 30;
-            if (hoje) {
-              w.estado = r() < 0.5 ? 'curso' : 'agendada';
-              w.validada = true;
-            } else if (r() > prob) {
-              w.estado = 'insucesso';
-              w.motivo = MOTIVOS[Math.floor(r() * MOTIVOS.length)];
-            } else {
-              w.validados = calc.total;
-              const add = (pre, tp, mov) => w.equip.push({ serial: serial(pre), tipo: tp, mov, ts: enviadoEm, leitura: leit(), fotoOk: true });
-              if (tipo === 'inst_padrao' || tipo === 'inst_1p') {
-                add('ONT', 'ONT', 'instalado');
-                if (tipo === 'inst_padrao' && r() < 0.6) add('RTR', 'Router', 'instalado');
-              } else if (tipo === 'troca_drop' && r() < 0.25) {
-                add('ONT', 'ONT', 'recolhido'); add('ONT', 'ONT', 'instalado');
-              } else if (tipo === 'sup_add' && r() < 0.5) {
-                add('REP', 'Repetidor Wi-Fi', 'instalado');
-              }
-              w.usouEquip = w.equip.length > 0;
-            }
-            wos.push(w);
-          }
-        });
-      }
-    });
-    return wos;
-  }
-
-  /* ---------- Estado e persistência ---------- */
+  /* ---------- Estado ---------- */
   const S = {
-    empreiteiras: [], wos: [], users: [], fechados: {}, mes: '2026-11', relMes: '2026-11',
+    empreiteiras: EMPREITEIRAS_BASE.slice(),
+    wos: [], users: [], fechados: {},
+    mes: agoraTs().slice(0, 7), relMes: agoraTs().slice(0, 7),
     meta: 90, user: null, sel: null, detMsg: null, limite: 40, copiaTxt: null, falhas: {}, nova: null,
     conferencia: null
   };
-  function save() {
-    storeSet(KEY, JSON.stringify({
-      empreiteiras: S.empreiteiras,
-      wos: S.wos,
-      users: S.users,
-      fechados: S.fechados
-    }, (k, v) => (k === 'foto' ? undefined : v)));
-  }
-  function load() {
+
+  function saveLocalPrefs() {
     try {
-      const d = JSON.parse(storeGet(KEY) || 'null');
-      if (d && Array.isArray(d.wos) && d.wos.length && Array.isArray(d.users) && d.users.length) {
-        S.empreiteiras = Array.isArray(d.empreiteiras) && d.empreiteiras.length ? d.empreiteiras : EMPREITEIRAS_INICIAIS.slice();
-        S.wos = d.wos;
-        S.users = d.users;
-        S.fechados = d.fechados || {};
-        return;
+      localStorage.setItem(LOCAL_KEY, JSON.stringify({ empreiteiras: S.empreiteiras, fechados: S.fechados }));
+    } catch (e) {}
+  }
+  function loadLocalPrefs() {
+    try {
+      const d = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null');
+      if (d) {
+        if (Array.isArray(d.empreiteiras) && d.empreiteiras.length) S.empreiteiras = d.empreiteiras;
+        if (d.fechados) S.fechados = d.fechados;
       }
     } catch (e) {}
-    S.empreiteiras = EMPREITEIRAS_INICIAIS.slice();
-    S.users = utilizadoresIniciais();
-    S.wos = gerar(S.users);
   }
+
+  function setSyncMsg(txt, cls) {
+    const b = $('#sync-banner'), t = $('#sync-txt');
+    if (!b || !t) return;
+    b.hidden = false;
+    t.textContent = txt;
+    b.style.borderColor = cls === 'bad' ? 'var(--bad)' : cls === 'ok' ? 'var(--ok)' : 'var(--line)';
+  }
+
+  async function sincronizarNotion(silencioso) {
+    const st = $('#boot-status');
+    if (!silencioso && st) { st.hidden = false; st.className = 'msg info'; st.textContent = 'A sincronizar com o Notion…'; }
+    setSyncMsg('A sincronizar com o Notion…');
+    try {
+      const res = await apiCall('bootstrap');
+      S.users = res.users || [];
+      S.wos = res.wos || [];
+      const empsNotion = Array.from(new Set(
+        EMPREITEIRAS_BASE.concat(S.empreiteiras, S.users.map(u => u.empreiteira), S.wos.map(w => w.empreiteira)).filter(Boolean)
+      ));
+      S.empreiteiras = empsNotion;
+      saveLocalPrefs();
+      if (st) st.hidden = true;
+      setSyncMsg('Sincronizado com o Notion (' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) + ').', 'ok');
+      popularSelects();
+      if (S.user) {
+        const atualizado = S.users.find(u => u.nif === S.user.nif);
+        if (atualizado && atualizado.ativo) S.user = atualizado;
+        renderAll();
+      }
+    } catch (err) {
+      if (st) {
+        st.hidden = false;
+        st.className = 'msg bad';
+        st.textContent = 'Erro ao ligar ao Notion: ' + err.message;
+      }
+      setSyncMsg('Erro de ligação ao Notion: ' + err.message, 'bad');
+    }
+  }
+
   const byId = id => S.wos.find(w => w.id === id);
   const woEmpreiteira = w => w.empreiteira || eqEmp(w.equipa);
   const chaveAuto = (ym, emp) => ym + '|' + emp;
@@ -711,7 +643,7 @@
       linhas.map(({ e, s }) => {
         const ok = s.taxa != null && s.taxa >= meta;
         return '<tr><td><strong>' + esc(e.nome) + '</strong><div class="small muted">' + esc(e.zona || e.nif) + '</div></td>' +
-          '<td>' + pill('info', e.empreiteira) + '</td>' +
+          '<td>' + pill('info', e.empreiteira || '–') + '</td>' +
           '<td><div class="bar"><div class="track"><div class="fill' + (ok ? '' : ' bad') + '" style="width:' + (s.taxa == null ? 0 : Math.round(s.taxa * 100)) + '%"></div></div><span class="t">' + fmtPct(s.taxa) + '</span></div></td>' +
           '<td class="n">' + s.total + '</td><td class="n"><strong>' + fmtPts(s.pv) + '</strong> / ' + fmtPts(s.pp) + '</td>' +
           '<td>' + (s.taxa == null ? pill('mut', 'Sem dados') : ok ? pill('ok', 'Na meta') : pill('bad', 'Abaixo da meta')) + '</td></tr>';
@@ -731,7 +663,7 @@
       .sort((a, b) => (a.data === b.data ? (a.id < b.id ? 1 : -1) : a.data < b.data ? 1 : -1));
   }
   function estadoPill(w) {
-    const e = ESTADOS[w.estado];
+    const e = ESTADOS[w.estado] || ESTADOS.agendada;
     return pill(e.cls, e.nome) + (porValidar(w) ? ' ' + pill('warn', 'Por validar') : '') + (bloqueada(w) ? ' <span class="small muted">· bloqueada</span>' : '');
   }
   function renderLista() {
@@ -745,7 +677,7 @@
         return '<tr class="' + (S.sel === w.id ? 'sel' : '') + '"><td><button type="button" class="linkbtn" data-act="abrir" data-id="' + esc(w.id) + '">' + esc(w.id) + '</button></td>' +
           '<td class="num">' + fmtData(w.data) + ' <span class="muted small">' + esc(horaStr) + '</span></td>' +
           '<td>' + esc(woEmpreiteira(w)) + '<div class="small muted">' + esc(w.local) + '</div></td>' +
-          '<td>' + esc(TIPOS[w.tipo].nome) + '</td>' +
+          '<td>' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + '</td>' +
           '<td>' + esc(eqCurto(w.equipa)) + '</td>' +
           '<td class="n"><strong>' + (faturavel(w) ? fmtPts(w.validados) : '–') + '</strong> / ' + fmtPts(w.pontos) + '</td>' +
           '<td>' + (regra.bonusPct > 0 ? pill('info', regra.etiqueta) : '<span class="small muted">Normal</span>') + '</td>' +
@@ -753,14 +685,13 @@
       }).join('') + '</tbody></table>' +
       '<div class="row" style="justify-content:space-between;margin-top:10px"><span class="small muted">A mostrar ' + vis.length + ' de ' + f.length + ' WOs</span>' + (f.length > vis.length ? '<button type="button" class="btn sm" data-act="mais">Mostrar mais</button>' : '') + '</div>';
   }
-  function eqTabela(w, acoes) {
+  function eqTabela(w) {
     if (!w.equip.length) return '<p class="empty" style="padding:6px 0">' + (w.usouEquip === false && !aberta(w) ? 'Esta WO não usou equipamento.' : 'Sem equipamentos registados.') + '</p>';
-    return '<div class="tw"><table><thead><tr><th>Movimento</th><th>Número de série</th><th>Tipo</th><th>Leitura</th><th>Foto</th><th></th></tr></thead><tbody>' +
+    return '<div class="tw"><table><thead><tr><th>Movimento</th><th>Número de série</th><th>Tipo</th><th>Leitura</th><th>Foto</th></tr></thead><tbody>' +
       w.equip.map(x => {
         const l = LEITURAS[x.leitura] || ['mut', '—'];
         return '<tr><td>' + pill(x.mov === 'instalado' ? 'ok' : 'info', x.mov === 'instalado' ? 'Instalado' : 'Recolhido') + '</td><td class="mono">' + esc(x.serial) + '</td><td>' + esc(x.tipo) + '</td><td>' + pill(l[0], l[1]) + '</td>' +
-          '<td>' + (x.foto ? '<img class="thumb" style="width:40px;height:40px" alt="Foto da etiqueta" src="' + esc(x.foto) + '">' : x.fotoOk ? '<span class="small muted">Anexada</span>' : '–') + '</td>' +
-          '<td class="n">' + (acoes ? '<button type="button" class="btn sm danger" data-act="rem-eq" data-id="' + esc(w.id) + '" data-serial="' + esc(x.serial) + '" data-mov="' + x.mov + '">Remover</button>' : '') + '</td></tr>';
+          '<td>' + (x.foto ? '<img class="thumb" style="width:40px;height:40px" alt="Foto da etiqueta" src="' + esc(x.foto) + '">' : x.fotoOk ? '<span class="small muted">Anexada</span>' : '–') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
   function renderDetalhe() {
@@ -771,14 +702,14 @@
     const calc = calcularPontosWo(w.tipo, tsRef);
 
     let h = '<div class="panel" id="det-panel"><div class="panel-head"><h2><span class="mono">' + esc(w.id) + '</span> ' + estadoPill(w) + '</h2><button type="button" class="btn sm" data-act="fechar-det">Fechar</button></div>' +
-      '<dl class="facts"><div><dt>Empreiteira</dt><dd>' + esc(woEmpreiteira(w)) + '</dd></div><div><dt>Serviço</dt><dd>' + esc(TIPOS[w.tipo].nome) + ' (' + fmtPts(calc.base) + ' pts base)</dd></div><div><dt>Local</dt><dd>' + esc(w.local) + '</dd></div>' +
+      '<dl class="facts"><div><dt>Empreiteira</dt><dd>' + esc(woEmpreiteira(w)) + '</dd></div><div><dt>Serviço</dt><dd>' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + ' (' + fmtPts(calc.base) + ' pts base)</dd></div><div><dt>Local</dt><dd>' + esc(w.local) + '</dd></div>' +
       '<div><dt>Data e Hora</dt><dd>' + esc(w.data.split('-').reverse().join('/')) + ' às ' + esc(tsRef.slice(11, 16)) + (w.fonteHora ? ' <span class="small muted">(' + esc(w.fonteHora) + ')</span>' : '') + '</dd></div>' +
       '<div><dt>Regra Aplicada</dt><dd>' + pill(calc.bonusPct > 0 ? 'info' : 'mut', calc.etiqueta) + '</dd></div>' +
       '<div><dt>Equipa (NIF)</dt><dd>' + esc(eqNome(w.equipa)) + '</dd></div>' +
       '<div><dt>Pontos</dt><dd><strong>' + (faturavel(w) ? fmtPts(w.validados) + ' validados de ' : '') + fmtPts(w.pontos) + '</strong></dd></div>' +
       (w.motivo ? '<div><dt>Motivo do insucesso</dt><dd>' + esc(w.motivo) + '</dd></div>' : '') + '</dl>';
     if (lock) h += '<div class="msg warn" style="margin-bottom:12px">O auto de ' + esc(mesLabel(w.data.slice(0, 7))) + ' (' + esc(woEmpreiteira(w)) + ') está fechado. Esta WO já não pode ser alterada.</div>';
-    h += '<h3 style="margin-bottom:6px">Equipamentos (' + w.equip.length + ')</h3>' + eqTabela(w, ab && !lock);
+    h += '<h3 style="margin-bottom:6px">Equipamentos (' + w.equip.length + ')</h3>' + eqTabela(w);
 
     if (pv && !lock) {
       h += '<div class="hr"></div><h3 style="margin-bottom:8px">Validação administrativa</h3><div class="grid-form">' +
@@ -825,9 +756,7 @@
     const encontradas = new Map();
     linhas.forEach(l => {
       const m = l.toUpperCase().match(/\bWO-[A-Z0-9-]{4,24}\b/);
-      if (m) {
-        encontradas.set(m[0], { linha: l });
-      }
+      if (m) encontradas.set(m[0], { linha: l });
     });
 
     const emp = $('#a-emp').value;
@@ -835,26 +764,15 @@
     const mapInterno = new Map();
     listaMes.forEach(w => mapInterno.set(w.id.toUpperCase(), w));
 
-    const batem = [];
-    const divergencias = [];
-    const soEmpreiteira = [];
-    const soTecnico = [];
-
+    const batem = [], divergencias = [], soEmpreiteira = [], soTecnico = [];
     encontradas.forEach((info, id) => {
       const w = mapInterno.get(id);
-      if (!w) {
-        soEmpreiteira.push({ id, linha: info.linha });
-      } else if (w.estado === 'concluida') {
-        batem.push(w);
-      } else {
-        divergencias.push({ w, linha: info.linha });
-      }
+      if (!w) soEmpreiteira.push({ id, linha: info.linha });
+      else if (w.estado === 'concluida') batem.push(w);
+      else divergencias.push({ w, linha: info.linha });
     });
-
     listaMes.forEach(w => {
-      if (w.estado === 'concluida' && !encontradas.has(w.id.toUpperCase())) {
-        soTecnico.push(w);
-      }
+      if (w.estado === 'concluida' && !encontradas.has(w.id.toUpperCase())) soTecnico.push(w);
     });
 
     S.conferencia = { totalExcel: encontradas.size, batem, divergencias, soEmpreiteira, soTecnico };
@@ -869,7 +787,6 @@
       el.innerHTML = '<div class="msg warn">Nenhuma referência de WO (formato WO-...) foi encontrada no ficheiro ou texto carregado.</div>';
       return;
     }
-
     const pendentesValidar = c.batem.filter(w => !w.validada && !bloqueada(w));
     let h = '<div class="kpis" style="margin-bottom:12px">' +
       '<div class="kpi"><div class="l">Batem certo</div><div class="v" style="color:var(--ok)">' + c.batem.length + '</div><div class="s">concluídas no portal e no Excel</div></div>' +
@@ -880,8 +797,8 @@
 
     if (pendentesValidar.length) {
       h += '<div class="msg ok" style="margin-bottom:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">' +
-        '<span>Existem <strong>' + pendentesValidar.length + ' WO(s)</strong> que batem certo com a empreiteira e aguardam validação.</span>' +
-        '<button type="button" class="btn pri sm" data-act="validar-lote-conf">Validar todas as que batem certo</button></div>';
+        '<span>Existem <strong>' + pendentesValidar.length + ' WO(s)</strong> que batem certo com a empreiteira e aguardam validação no Notion.</span>' +
+        '<button type="button" class="btn pri sm" data-act="validar-lote-conf">Validar todas no Notion</button></div>';
     }
 
     if (c.divergencias.length || c.soTecnico.length || c.soEmpreiteira.length) {
@@ -904,7 +821,7 @@
     el.innerHTML = h;
   }
 
-  /* ---------- Autos mensais (sem valores monetários) ---------- */
+  /* ---------- Autos mensais ---------- */
   function calcAuto() {
     const emp = $('#a-emp').value, lista = wosMes().filter(w => !emp || woEmpreiteira(w) === emp);
     const linhas = Object.keys(TIPOS).map(k => {
@@ -957,10 +874,9 @@
     return 'Auto de pontos ' + mesLabel(S.mes) + (a.emp ? ' - ' + a.emp : '') + '\n' + rows.map(r => r.join('\t')).join('\n');
   }
 
-  /* ---------- Equipas, Empreiteiras e Utilizadores (Unificado) ---------- */
+  /* ---------- Equipas, Empreiteiras e Utilizadores ---------- */
   function renderTecnicos() {
     $('#emp-lista').innerHTML = S.empreiteiras.map(em => pill('info', em)).join('');
-
     const filEmp = $('#u-fil-emp').value;
     const lista = S.users.filter(u => !filEmp || u.empreiteira === filEmp);
 
@@ -1054,7 +970,7 @@
     if (n.enviada) {
       const ev = n.enviada;
       el.innerHTML = '<div class="panel" style="display:grid;gap:14px">' +
-        '<div class="msg ok" role="status"><strong>WO ' + esc(ev.id) + ' enviada com sucesso.</strong>' +
+        '<div class="msg ok" role="status"><strong>WO ' + esc(ev.id) + ' gravada no Notion com sucesso.</strong>' +
         '<div class="small" style="margin-top:8px">Hora registada: <strong>' + esc(ev.ts.replace('T', ' ')) + '</strong> (' + esc(ev.fonteHora) + ') · Regra: <strong>' + esc(ev.etiqueta) + '</strong></div>' +
         '<div class="small" style="margin-top:4px">Pontuação prevista: <strong>' + fmtPts(ev.pontos) + ' pts</strong> (sujeita a validação pelo administrador após conferência com o auto da empreiteira).</div></div>' +
         '<button type="button" class="btn pri lg block" data-act="outra-wo">Registar outra WO</button></div>';
@@ -1086,7 +1002,7 @@
         (n.resultado === 'insucesso' ? '<div><dt>Motivo</dt><dd>' + esc(n.motivo) + '</dd></div>' : '') +
         '<div><dt>Equipamento</dt><dd>' + (n.usou === 'sim' ? n.inst.length + ' instalado(s), ' + n.rec.length + ' recolhido(s)' : 'Não usou') + '</dd></div></dl>' +
         (n.msg ? '<div class="msg bad" role="alert">' + esc(n.msg) + '</div>' : '') +
-        '<div class="row"><button type="button" class="btn lg" data-act="n-voltar"' + (n.enviando ? ' disabled' : '') + '>Voltar</button><button type="button" class="btn pri lg" style="flex:1" data-act="n-enviar"' + (n.enviando ? ' disabled' : '') + '>' + (n.enviando ? 'A sincronizar hora e enviar…' : 'Enviar WO') + '</button></div></div>';
+        '<div class="row"><button type="button" class="btn lg" data-act="n-voltar"' + (n.enviando ? ' disabled' : '') + '>Voltar</button><button type="button" class="btn pri lg" style="flex:1" data-act="n-enviar"' + (n.enviando ? ' disabled' : '') + '>' + (n.enviando ? 'A gravar no Notion…' : 'Enviar WO') + '</button></div></div>';
     }
     el.innerHTML = h;
   }
@@ -1145,7 +1061,6 @@
     } else {
       w = Object.assign({ id: n.wo, data: hoje, local: user.zona || '—', equipa: user.nif }, base);
       if (bloqueada(w)) { n.enviando = false; n.msg = 'O auto deste mês (' + emp + ') já está fechado. Fale com o administrador.'; return renderNova(); }
-      S.wos.push(w);
     }
 
     for (const e of w.equip) {
@@ -1153,15 +1068,20 @@
       if (dup) { n.enviando = false; n.msg = 'O número ' + e.serial + ' já foi registado na WO ' + dup.w.id + '.'; return renderNova(); }
     }
 
-    n.enviando = false;
-    n.enviada = {
-      id: w.id,
-      ts: tsEnvio,
-      fonteHora: horaOficial.fonte,
-      etiqueta: calc.etiqueta,
-      pontos: w.pontos
-    };
-    save(); renderNova();
+    try {
+      await apiCall('saveWo', { wo: w });
+      if (!byId(w.id)) S.wos.push(w);
+      n.enviando = false;
+      n.enviada = {
+        id: w.id, ts: tsEnvio, fonteHora: horaOficial.fonte,
+        etiqueta: calc.etiqueta, pontos: w.pontos
+      };
+      renderNova();
+    } catch (err) {
+      n.enviando = false;
+      n.msg = 'Falha ao gravar no Notion: ' + err.message;
+      renderNova();
+    }
   }
   async function processarFoto(file) {
     const p = S.nova && S.nova.pend; if (!p || !file) return;
@@ -1187,7 +1107,7 @@
     n.pend = null; n.msg = null; renderNova();
   }
 
-  /* ---------- Técnico: As minhas WOs (Resumo com pontuação) ---------- */
+  /* ---------- Técnico: As minhas WOs ---------- */
   function renderMinhas() {
     const mine = S.wos.filter(w => w.equipa === S.user.nif || w.registadoPor === S.user.nif).sort((a, b) => ((b.enviadoEm || '') > (a.enviadoEm || '') ? 1 : -1));
     $('#min-lista').innerHTML = mine.length ? mine.map(w => {
@@ -1195,7 +1115,7 @@
       const regra = analisarRegrasHorario(tsRef);
       const ptsMostrar = w.estado === 'concluida' ? (w.validada ? w.validados : w.pontos) : 0;
       return '<div class="eqitem"><div class="info"><div class="mono">' + esc(w.id) + ' · <strong>' + fmtPts(ptsMostrar) + ' pts</strong></div>' +
-        '<div class="small muted">' + esc(TIPOS[w.tipo].nome) + ' · ' + esc(tsRef.replace('T', ' ')) + (w.fonteHora ? ' (' + esc(w.fonteHora) + ')' : '') + ' · ' + esc(regra.etiqueta) + '</div></div>' + estadoPill(w) + '</div>';
+        '<div class="small muted">' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + ' · ' + esc(tsRef.replace('T', ' ')) + (w.fonteHora ? ' (' + esc(w.fonteHora) + ')' : '') + ' · ' + esc(regra.etiqueta) + '</div></div>' + estadoPill(w) + '</div>';
     }).join('') : '<p class="empty">Ainda não enviou nenhuma WO.</p>';
   }
 
@@ -1281,7 +1201,6 @@
     $('#login').hidden = true; $('#app').hidden = false; $('#ctl-user').hidden = false;
     $('#user-nome').textContent = u.nome + (u.papel === 'escritorio' ? ' · Admin' : (' · ' + (u.empreiteira || 'Wondercom')));
     $('#mes-wrap').hidden = u.papel !== 'escritorio';
-    $('#admin-banner').hidden = u.papel !== 'escritorio';
     popularSelects(); renderAll(); vista(); window.scrollTo({ top: 0 });
   }
   function sair() {
@@ -1297,7 +1216,7 @@
     const nif = $('#l-nif').value.replace(/\D/g, ''), senha = $('#l-senha').value.trim(), out = $('#l-msg'), f = S.falhas[nif];
     if (f && f.ate > Date.now()) return msgTxt(out, 'bad', 'Demasiadas tentativas. Tente novamente dentro de ' + Math.ceil((f.ate - Date.now()) / 1000) + ' segundos.');
     const u = S.users.find(x => x.nif === nif);
-    if (!u || !u.ativo) return msgTxt(out, 'bad', 'NIF não autorizado neste dispositivo. Verifique os 9 dígitos.');
+    if (!u || !u.ativo) return msgTxt(out, 'bad', 'NIF não autorizado no Notion. Verifique os 9 dígitos.');
     if (!u.hash) return msgTxt(out, 'warn', 'Este NIF ainda não tem palavra-passe criada. Toque abaixo em "Primeiro acesso? Criar palavra-passe".');
     const calcHash = gerarHashSenha(senha, u.salt);
     if (calcHash !== u.hash) {
@@ -1306,60 +1225,80 @@
     }
     delete S.falhas[nif]; entrar(u);
   }
-  function primeiroAcesso(ev) {
+
+  async function primeiroAcesso(ev) {
     ev.preventDefault();
     const nif = $('#p-nif').value.replace(/\D/g, ''), s1 = $('#p-s1').value.trim(), s2 = $('#p-s2').value.trim(), out = $('#p-msg');
     if (!nifValido(nif)) return msgTxt(out, 'bad', 'NIF inválido. Confirme os 9 dígitos.');
     if (!SENHA_OK(s1)) return msgTxt(out, 'bad', 'A palavra-passe precisa de 8 ou mais caracteres, com letras e números.');
     if (s1 !== s2) return msgTxt(out, 'bad', 'As palavras-passe não coincidem.');
     const u = S.users.find(x => x.nif === nif);
-    if (!u || !u.ativo) return msgTxt(out, 'bad', 'NIF não autorizado neste dispositivo. Peça ao administrador para registar o seu NIF.');
+    if (!u || !u.ativo) return msgTxt(out, 'bad', 'NIF não autorizado no Notion. Peça ao administrador para registar o seu NIF.');
     if (u.hash) return msgTxt(out, 'warn', 'Este NIF já possui palavra-passe criada. Volte e use "Entrar".');
+
+    msgTxt(out, 'info', 'A gravar palavra-passe no Notion…');
     u.salt = novoSal();
     u.hash = gerarHashSenha(s1, u.salt);
-    save(); $('#p-s1').value = ''; $('#p-s2').value = ''; entrar(u);
+    try {
+      await apiCall('saveUser', { user: u });
+      $('#p-s1').value = ''; $('#p-s2').value = ''; entrar(u);
+    } catch (err) {
+      u.salt = ''; u.hash = '';
+      msgTxt(out, 'bad', 'Erro ao guardar no Notion: ' + err.message);
+    }
   }
 
-  function agir(act, el) {
+  async function agir(act, el) {
     const id = el.dataset.id, w = id ? byId(id) : null;
     if (act === 'ver-primeiro') return verLogin(false);
     if (act === 'ver-login') return verLogin(true);
     if (act === 'sair') return sair();
-    if (act === 'reset') {
-      S.empreiteiras = EMPREITEIRAS_INICIAIS.slice();
-      S.users = utilizadoresIniciais();
-      S.wos = gerar(S.users);
-      S.fechados = {}; S.sel = null; S.detMsg = null; S.copiaTxt = null; S.conferencia = null; S.limite = 40;
-      save(); sair(); return;
-    }
+    if (act === 'sync-notion') return sincronizarNotion(false);
+
     /* administrador */
     if (act === 'nova') { const f = $('#nova-form'); f.hidden = !f.hidden; $('#nova-msg').innerHTML = ''; if (!f.hidden) $('#nw-local').focus(); return; }
     if (act === 'mais') { S.limite += 40; return renderLista(); }
     if (act === 'abrir-wo') { S.sel = id; S.detMsg = null; location.hash = 'wos'; renderAll(); const p = $('#det-panel'); if (p) p.scrollIntoView({ block: 'start' }); return; }
     if (act === 'abrir') { S.sel = id; S.detMsg = null; renderLista(); renderDetalhe(); const p = $('#det-panel'); if (p) p.scrollIntoView({ block: 'start' }); return; }
     if (act === 'fechar-det') { S.sel = null; renderLista(); return renderDetalhe(); }
-    if (act === 'rem-eq' && w && !bloqueada(w) && aberta(w)) { w.equip = w.equip.filter(x => !(x.serial === el.dataset.serial && x.mov === el.dataset.mov)); save(); return renderAll(); }
-    if (act === 'iniciar' && w) { w.estado = 'curso'; S.detMsg = null; save(); return renderAll(); }
-    if (act === 'reabrir' && w && !bloqueada(w)) { w.estado = 'curso'; w.validados = 0; w.motivo = ''; w.validada = true; S.detMsg = { t: 'ok', m: 'WO reaberta.' }; save(); return renderAll(); }
+
+    if (act === 'iniciar' && w) {
+      w.estado = 'curso'; S.detMsg = { t: 'info', m: 'A atualizar no Notion…' }; renderDetalhe();
+      await apiCall('saveWo', { wo: w }); S.detMsg = null; renderAll(); return;
+    }
+    if (act === 'reabrir' && w && !bloqueada(w)) {
+      w.estado = 'curso'; w.validados = 0; w.motivo = ''; w.validada = true;
+      S.detMsg = { t: 'info', m: 'A reabrir no Notion…' }; renderDetalhe();
+      await apiCall('saveWo', { wo: w });
+      S.detMsg = { t: 'ok', m: 'WO reaberta.' }; renderAll(); return;
+    }
     if (act === 'validar' && w && !bloqueada(w)) {
       let v = 0;
       if (w.estado === 'concluida') {
         v = parseFloat($('#d-val').value);
         if (isNaN(v) || v <= 0) { S.detMsg = { t: 'bad', m: 'Indique uma pontuação válida superior a 0.' }; return renderDetalhe(); }
       }
-      w.validados = round2(v); w.validada = true; S.detMsg = { t: 'ok', m: 'WO validada com ' + fmtPts(w.validados) + ' pts.' }; save(); return renderAll();
+      w.validados = round2(v); w.validada = true;
+      S.detMsg = { t: 'info', m: 'A gravar validação no Notion…' }; renderDetalhe();
+      await apiCall('saveWo', { wo: w });
+      S.detMsg = { t: 'ok', m: 'WO validada com ' + fmtPts(w.validados) + ' pts.' }; renderAll(); return;
     }
     if (act === 'concluir' && w) {
       const v = parseFloat($('#d-val').value);
       if (isNaN(v) || v <= 0) { S.detMsg = { t: 'bad', m: 'Nenhum ponto validado. Registe a WO como insucesso.' }; return renderDetalhe(); }
-      if ((w.tipo === 'inst_padrao' || w.tipo === 'inst_1p') && !instalados(w).length) {
-        S.detMsg = { t: 'bad', m: 'Uma instalação precisa de pelo menos 1 equipamento instalado.' }; return renderDetalhe();
-      }
-      w.estado = 'concluida'; w.validados = round2(v); w.motivo = ''; w.validada = true; S.detMsg = { t: 'ok', m: 'WO concluída com ' + fmtPts(w.validados) + ' pts validados.' }; save(); return renderAll();
+      w.estado = 'concluida'; w.validados = round2(v); w.motivo = ''; w.validada = true;
+      S.detMsg = { t: 'info', m: 'A gravar no Notion…' }; renderDetalhe();
+      await apiCall('saveWo', { wo: w });
+      S.detMsg = { t: 'ok', m: 'WO concluída com ' + fmtPts(w.validados) + ' pts validados.' }; renderAll(); return;
     }
-    if (act === 'insucesso' && w) { w.estado = 'insucesso'; w.validados = 0; w.validada = true; w.motivo = $('#d-mot').value; S.detMsg = { t: 'warn', m: 'Insucesso registado: ' + w.motivo + '.' }; save(); return renderAll(); }
-    if (act === 'fechar-auto') { const c = $('#a-emp').value; if (c) { S.fechados[chaveAuto(S.mes, c)] = true; S.copiaTxt = null; save(); renderAll(); } return; }
-    if (act === 'reabrir-auto') { const c = $('#a-emp').value; if (c) { delete S.fechados[chaveAuto(S.mes, c)]; save(); renderAll(); } return; }
+    if (act === 'insucesso' && w) {
+      w.estado = 'insucesso'; w.validados = 0; w.validada = true; w.motivo = $('#d-mot').value;
+      S.detMsg = { t: 'info', m: 'A gravar no Notion…' }; renderDetalhe();
+      await apiCall('saveWo', { wo: w });
+      S.detMsg = { t: 'warn', m: 'Insucesso registado: ' + w.motivo + '.' }; renderAll(); return;
+    }
+    if (act === 'fechar-auto') { const c = $('#a-emp').value; if (c) { S.fechados[chaveAuto(S.mes, c)] = true; S.copiaTxt = null; saveLocalPrefs(); renderAll(); } return; }
+    if (act === 'reabrir-auto') { const c = $('#a-emp').value; if (c) { delete S.fechados[chaveAuto(S.mes, c)]; saveLocalPrefs(); renderAll(); } return; }
     if (act === 'copiar-auto') {
       const t = textoAuto(), mostrar = () => { S.copiaTxt = t; renderAutos(); };
       try { navigator.clipboard.writeText(t).then(() => { S.copiaTxt = null; renderAutos(); const b = $('[data-act="copiar-auto"]'); if (b) b.textContent = 'Copiado'; }, mostrar); } catch (e) { mostrar(); }
@@ -1369,16 +1308,33 @@
     if (act === 'processar-colar') { return processarTextoEmpreiteira($('#excel-txt').value); }
     if (act === 'limpar-conf') { S.conferencia = null; $('#excel-in').value = ''; $('#excel-txt').value = ''; $('#btn-limpar-conf').hidden = true; return renderConferencia(); }
     if (act === 'validar-lote-conf' && S.conferencia) {
-      S.conferencia.batem.forEach(w => {
-        if (!w.validada && !bloqueada(w)) {
-          w.validados = w.pontos;
-          w.validada = true;
-        }
-      });
-      save(); renderAll(); return;
+      const pendentes = S.conferencia.batem.filter(w => !w.validada && !bloqueada(w));
+      if (!pendentes.length) return;
+      setSyncMsg('A validar ' + pendentes.length + ' WOs no Notion…');
+      await apiCall('batchValidateWos', { ids: pendentes.map(w => w.id) });
+      pendentes.forEach(w => { w.validados = w.pontos; w.validada = true; });
+      setSyncMsg('WOs validadas no Notion com sucesso.', 'ok');
+      renderAll(); return;
     }
-    if (act === 'repor-senha') { const u = S.users.find(x => x.nif === el.dataset.nif); if (u) { u.hash = ''; u.salt = ''; save(); renderTecnicos(); msgTxt($('#tec-msg'), 'ok', 'Palavra-passe de ' + u.nome + ' reposta. O utilizador cria uma nova no primeiro acesso.'); } return; }
-    if (act === 'toggle-user') { const u = S.users.find(x => x.nif === el.dataset.nif); if (u && u.nif !== S.user.nif) { u.ativo = !u.ativo; save(); popularSelects(); renderAll(); } return; }
+    if (act === 'repor-senha') {
+      const u = S.users.find(x => x.nif === el.dataset.nif);
+      if (u) {
+        u.hash = ''; u.salt = '';
+        await apiCall('saveUser', { user: u });
+        renderTecnicos();
+        msgTxt($('#tec-msg'), 'ok', 'Palavra-passe de ' + u.nome + ' reposta no Notion.');
+      }
+      return;
+    }
+    if (act === 'toggle-user') {
+      const u = S.users.find(x => x.nif === el.dataset.nif);
+      if (u && u.nif !== S.user.nif) {
+        u.ativo = !u.ativo;
+        await apiCall('saveUser', { user: u });
+        popularSelects(); renderAll();
+      }
+      return;
+    }
     /* técnico */
     const n = S.nova;
     if (act === 'n-continuar') return continuar();
@@ -1407,7 +1363,7 @@
       if (w && t.value) {
         w.enviadoEm = w.data + 'T' + t.value;
         w.pontos = calcularPontosWo(w.tipo, w.enviadoEm).total;
-        save(); renderDetalhe(); renderLista();
+        renderDetalhe(); renderLista();
       }
     }
     if (t.dataset.bind && S.nova) { S.nova[t.dataset.bind] = t.value; if (t.type === 'radio') { if (t.dataset.bind === 'resultado' && t.value === 'sucesso') S.nova.motivo = ''; renderNova(); } }
@@ -1444,40 +1400,45 @@
     if (!nome) return msgTxt(out, 'bad', 'Indique o nome da empreiteira.');
     if (S.empreiteiras.some(x => x.toLowerCase() === nome.toLowerCase())) return msgTxt(out, 'bad', 'Esta empreiteira já existe.');
     S.empreiteiras.push(nome);
-    save(); $('#em-nome').value = ''; popularSelects(); renderTecnicos();
+    saveLocalPrefs(); $('#em-nome').value = ''; popularSelects(); renderTecnicos();
     msgTxt(out, 'ok', 'Empreiteira "' + nome + '" adicionada.');
   });
 
-  /* Autorizar NIF = Criar Equipa / Utilizador */
-  $('#tec-form').addEventListener('submit', e => {
+  $('#tec-form').addEventListener('submit', async e => {
     e.preventDefault();
     const nome = $('#tc-nome').value.trim();
     const nif = $('#tc-nif').value.replace(/\D/g, '');
     const papel = $('#tc-papel').value;
     const empreiteira = papel === 'tecnico' ? $('#tc-emp').value : '';
     const zona = papel === 'tecnico' ? $('#tc-zona').value.trim() : '';
-    const out = $('#tec-msg');
+    const out = $('#tec-msg'), btn = $('#btn-auth-nif');
 
     if (!nome) return msgTxt(out, 'bad', 'Indique o nome da equipa ou utilizador.');
     if (!nifValido(nif)) return msgTxt(out, 'bad', 'NIF inválido. Confirme os 9 dígitos.');
     if (S.users.some(u => u.nif === nif)) return msgTxt(out, 'bad', 'Este NIF já está registado.');
     if (papel === 'tecnico' && !empreiteira) return msgTxt(out, 'bad', 'Selecione a empreiteira desta equipa.');
 
-    S.users.push({ nif, nome, zona, empreiteira, papel, ativo: true, salt: '', hash: '' });
-    save();
-    $('#tc-nome').value = '';
-    $('#tc-nif').value = '';
-    $('#tc-zona').value = '';
-    popularSelects();
-    renderAll();
-    msgTxt(out, 'ok', nome + ' (NIF ' + nif + ') autorizado' + (papel === 'tecnico' ? ' como equipa da ' + empreiteira : ' como Administrador') + '.');
+    btn.disabled = true;
+    msgTxt(out, 'info', 'A gravar no Notion…');
+    const novoUser = { nif, nome, zona, empreiteira, papel, ativo: true, salt: '', hash: '' };
+    try {
+      const res = await apiCall('saveUser', { user: novoUser });
+      novoUser.pageId = res.pageId;
+      S.users.push(novoUser);
+      $('#tc-nome').value = ''; $('#tc-nif').value = ''; $('#tc-zona').value = '';
+      popularSelects(); renderAll();
+      msgTxt(out, 'ok', nome + ' (NIF ' + nif + ') autorizado no Notion.');
+    } catch (err) {
+      msgTxt(out, 'bad', 'Erro ao gravar no Notion: ' + err.message);
+    } finally {
+      btn.disabled = false;
+    }
   });
 
-  /* Criar WO pelo Administrador */
-  $('#nova-form').addEventListener('submit', e => {
+  $('#nova-form').addEventListener('submit', async e => {
     e.preventDefault();
     const local = $('#nw-local').value.trim(), data = $('#nw-data').value, hora = $('#nw-hora').value || '10:00', tipo = $('#nw-tipo').value, equipaNif = $('#nw-equipa').value;
-    if (!local || !data) { $('#nova-msg').innerHTML = '<div class="msg bad">Preencha a localidade e a data.</div>'; return; }
+    if (!local || !data || !equipaNif) { $('#nova-msg').innerHTML = '<div class="msg bad">Preencha a equipa, localidade e data.</div>'; return; }
     const ym = data.slice(0, 7), n = S.wos.filter(w => w.id.startsWith('WO-' + ym.replace('-', '') + '-')).length + 1;
     const enviadoEm = data + 'T' + hora;
     const calc = calcularPontosWo(tipo, enviadoEm);
@@ -1490,13 +1451,20 @@
       validados: 0, estado: 'agendada', motivo: '', usouEquip: false, equip: [], validada: true, registadoPor: equipaNif
     };
     if (bloqueada(w)) { $('#nova-msg').innerHTML = '<div class="msg bad">O auto desse mês (' + emp + ') está fechado.</div>'; return; }
-    S.wos.push(w); S.mes = ym; S.sel = w.id; S.detMsg = { t: 'ok', m: 'WO criada (' + fmtPts(calc.total) + ' pts previstos · ' + calc.etiqueta + ').' };
-    $('#nova-form').hidden = true; $('#nw-local').value = ''; popularSelects(); save(); renderAll();
+    $('#nova-msg').innerHTML = '<div class="msg info">A criar WO no Notion…</div>';
+    try {
+      await apiCall('saveWo', { wo: w });
+      S.wos.push(w); S.mes = ym; S.sel = w.id; S.detMsg = { t: 'ok', m: 'WO criada no Notion.' };
+      $('#nova-form').hidden = true; $('#nw-local').value = ''; popularSelects(); renderAll();
+    } catch (err) {
+      $('#nova-msg').innerHTML = '<div class="msg bad">Erro ao criar WO: ' + esc(err.message) + '</div>';
+    }
   });
 
   window.addEventListener('hashchange', vista);
 
-  load(); popularSelects();
+  loadLocalPrefs();
+  sincronizarNotion(false);
 })();
 </script>
 </body>
