@@ -133,6 +133,7 @@ module.exports = async function handler(req, res) {
   const DB_USERS = process.env.DB_USERS_ID;
   const DB_WOS = process.env.DB_WOS_ID;
   const DB_EQUIP = process.env.DB_EQUIP_ID;
+  const DB_FECHOS = process.env.DB_FECHOS_ID;
   const AUTH_SECRET = process.env.AUTH_SECRET || process.env.NOTION_TOKEN;
 
   if (!TOKEN || !DB_USERS || !DB_WOS || !DB_EQUIP) {
@@ -187,24 +188,29 @@ module.exports = async function handler(req, res) {
     };
   }
 
+  /* ---------- Gestão de Autos Fechados (DB_FECHOS_ID) ---------- */
   async function getClosedAutosMap() {
-    const pages = await queryAll(DB_USERS, { property: 'Perfil', select: { equals: 'config_auto' } });
+    if (!DB_FECHOS) return {};
+    const pages = await queryAll(DB_FECHOS, { property: 'Fechado', checkbox: { equals: true } });
     const map = {};
     pages.forEach(p => {
-      const key = getTxt(p.properties.NIF);
-      if (key && getChk(p.properties.Ativo)) map[key] = p.id;
+      const pr = p.properties;
+      const mes = getTxt(pr['Mês']) || getTxt(pr.Mes);
+      const emp = getSel(pr.Empreiteira);
+      const id = getTitle(pr.ID);
+      if (mes && emp) map[`${mes}|${emp}`] = true;
+      else if (id && id.includes('|')) map[id] = true;
     });
     return map;
   }
 
   async function isAutoClosed(ym, empreiteira) {
-    if (!ym || !empreiteira) return false;
+    if (!DB_FECHOS || !ym || !empreiteira) return false;
     const key = `${ym}|${empreiteira}`;
-    const pages = await queryAll(DB_USERS, {
+    const pages = await queryAll(DB_FECHOS, {
       and: [
-        { property: 'Perfil', select: { equals: 'config_auto' } },
-        { property: 'NIF', rich_text: { equals: key } },
-        { property: 'Ativo', checkbox: { equals: true } }
+        { property: 'ID', title: { equals: key } },
+        { property: 'Fechado', checkbox: { equals: true } }
       ]
     });
     return pages.length > 0;
@@ -340,26 +346,15 @@ module.exports = async function handler(req, res) {
 
     /* ---------- 3. AÇÕES AUTENTICADAS ---------- */
     if (action === 'bootstrap') {
-      const [uPages, wPages, ePages] = await Promise.all([
+      const [uPages, wPages, ePages, fechados] = await Promise.all([
         queryAll(DB_USERS),
         isAdmin ? queryAll(DB_WOS) : queryAll(DB_WOS, { property: 'EquipaNIF', rich_text: { equals: currentUser.nif } }),
-        queryAll(DB_EQUIP)
+        queryAll(DB_EQUIP),
+        getClosedAutosMap()
       ]);
 
-      const fechados = {};
-      const realUserPages = [];
-      uPages.forEach(p => {
-        const perfil = getSel(p.properties.Perfil);
-        if (perfil === 'config_auto') {
-          const k = getTxt(p.properties.NIF);
-          if (k && getChk(p.properties.Ativo)) fechados[k] = true;
-        } else {
-          realUserPages.push(p);
-        }
-      });
-
       const users = isAdmin
-        ? realUserPages.map(p => {
+        ? uPages.map(p => {
             const pr = p.properties;
             return sanitizeUser({
               pageId: p.id,
@@ -424,6 +419,8 @@ module.exports = async function handler(req, res) {
 
     if (action === 'toggleAutoClose') {
       if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem fechar ou reabrir autos.' });
+      if (!DB_FECHOS) return res.status(500).json({ error: 'Variável DB_FECHOS_ID não configurada na Vercel.' });
+
       const ym = String(body.ym || '').trim();
       const emp = String(body.empreiteira || '').trim();
       const close = Boolean(body.close);
@@ -431,28 +428,37 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'Mês ou empreiteira inválidos.' });
       }
       const key = `${ym}|${emp}`;
-      const existing = await queryAll(DB_USERS, {
-        and: [
-          { property: 'Perfil', select: { equals: 'config_auto' } },
-          { property: 'NIF', rich_text: { equals: key } }
-        ]
-      });
+      const existing = await queryAll(DB_FECHOS, { property: 'ID', title: { equals: key } });
       if (existing.length) {
-        await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
-          method: 'PATCH', headers, body: JSON.stringify({ properties: { Ativo: chk(close) } })
-        });
-      } else if (close) {
-        await fetch('https://api.notion.com/v1/pages', {
-          method: 'POST', headers, body: JSON.stringify({
-            parent: { database_id: DB_USERS },
+        const r = await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({
             properties: {
-              Nome: title(`Auto Fechado ${key}`),
-              NIF: txt(key),
-              Perfil: sel('config_auto'),
-              Ativo: chk(true)
+              'Mês': txt(ym),
+              Empreiteira: sel(emp),
+              Fechado: chk(close)
             }
           })
         });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message);
+      } else if (close) {
+        const r = await fetch('https://api.notion.com/v1/pages', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            parent: { database_id: DB_FECHOS },
+            properties: {
+              ID: title(key),
+              'Mês': txt(ym),
+              Empreiteira: sel(emp),
+              Fechado: chk(true)
+            }
+          })
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message);
       }
       return res.status(200).json({ ok: true, closed: close });
     }
