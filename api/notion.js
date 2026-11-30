@@ -1,13 +1,139 @@
+import crypto from 'crypto';
+
+const TIPOS_SERVER = {
+  inst_padrao: 5.0,
+  troca_drop: 3.5,
+  inst_1p: 3.2,
+  sup_add: 1.5
+};
+
+const ALLOWED_ORIGINS = [
+  'https://portal.imperiotrivial.com',
+  'https://www.portal.imperiotrivial.com',
+  'http://localhost:3000'
+];
+
+/* ---------- Criptografia & Tokens HMAC ---------- */
+function hashPassword(password, saltHex) {
+  const derived = crypto.scryptSync(String(password).trim(), saltHex, 64);
+  return 'scrypt:' + derived.toString('hex');
+}
+
+function verifyPassword(password, saltHex, storedHash) {
+  if (!storedHash || !saltHex || !storedHash.startsWith('scrypt:')) return false;
+  const expected = Buffer.from(storedHash.slice(7), 'hex');
+  const actual = crypto.scryptSync(String(password).trim(), saltHex, 64);
+  if (expected.length !== actual.length) return false;
+  return crypto.timingSafeEqual(expected, actual);
+}
+
+function signToken(payload, secret) {
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(body).digest('base64url');
+  return `${body}.${sig}`;
+}
+
+function verifyToken(token, secret) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [body, sig] = token.split('.');
+  const expectedSig = crypto.createHmac('sha256', secret).update(body).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    if (data.exp && Date.now() > data.exp) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+/* ---------- Hora Oficial Europe/Lisbon & Cálculo de Pontos ---------- */
+function getLisbonTimestamp() {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Lisbon',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    weekday: 'short',
+    hour12: false
+  }).formatToParts(now);
+
+  const map = {};
+  for (const p of parts) map[p.type] = p.value;
+  const hh = map.hour === '24' ? '00' : map.hour;
+  const ts = `${map.year}-${map.month}-${map.day}T${hh}:${map.minute}`;
+  const isSabado = map.weekday === 'Sat';
+  const isPosHorario = Number(hh) >= 18;
+  return { ts, isSabado, isPosHorario };
+}
+
+function calcularPontosServidor(tipoKey, tsIso) {
+  const base = TIPOS_SERVER[tipoKey] || 0;
+  let bonusPct = 0;
+
+  if (tsIso && tsIso.length >= 16) {
+    const [dPart, hPart] = tsIso.split('T');
+    const [y, m, d] = dPart.split('-').map(Number);
+    const [hh] = hPart.split(':').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+    if (dt.getUTCDay() === 6) bonusPct += 50;
+    if (hh >= 18) bonusPct += 25;
+  }
+
+  const mult = Math.round((1 + bonusPct / 100) * 100) / 100;
+  return Math.round(base * mult * 100) / 100;
+}
+
+/* ---------- Rate Limiting em Memória por IP/NIF ---------- */
+const loginAttempts = new Map();
+function checkRateLimit(key) {
+  const now = Date.now();
+  const entry = loginAttempts.get(key);
+  if (entry && entry.blockedUntil > now) {
+    return Math.ceil((entry.blockedUntil - now) / 1000);
+  }
+  return 0;
+}
+function recordFailedAttempt(key) {
+  const now = Date.now();
+  const entry = loginAttempts.get(key) || { count: 0, blockedUntil: 0 };
+  if (entry.blockedUntil && entry.blockedUntil <= now) {
+    entry.count = 0;
+    entry.blockedUntil = 0;
+  }
+  entry.count += 1;
+  if (entry.count >= 5) {
+    entry.blockedUntil = now + 60 * 1000;
+    entry.count = 0;
+  }
+  loginAttempts.set(key, entry);
+}
+function clearAttempts(key) {
+  loginAttempts.delete(key);
+}
+
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const origin = req.headers.origin || '';
+  if (ALLOWED_ORIGINS.includes(origin) || origin.endsWith('.vercel.app')) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', 'https://portal.imperiotrivial.com');
+  }
+  res.setHeader('Vary', 'Origin');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   const TOKEN = process.env.NOTION_TOKEN;
   const DB_USERS = process.env.DB_USERS_ID;
   const DB_WOS = process.env.DB_WOS_ID;
   const DB_EQUIP = process.env.DB_EQUIP_ID;
+  const AUTH_SECRET = process.env.AUTH_SECRET || process.env.NOTION_TOKEN;
 
   if (!TOKEN || !DB_USERS || !DB_WOS || !DB_EQUIP) {
     return res.status(500).json({ error: 'Variáveis de ambiente do Notion não configuradas na Vercel.' });
@@ -48,38 +174,178 @@ export default async function handler(req, res) {
     return results;
   }
 
+  function sanitizeUser(u) {
+    return {
+      pageId: u.pageId,
+      nome: u.nome,
+      nif: u.nif,
+      papel: u.papel,
+      empreiteira: u.empreiteira,
+      zona: u.zona,
+      ativo: u.ativo,
+      hasPassword: Boolean(u.hash && u.hash.startsWith('scrypt:'))
+    };
+  }
+
+  async function getUserByNif(nif) {
+    const pages = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: String(nif) } });
+    if (!pages.length) return null;
+    const p = pages[0];
+    const pr = p.properties;
+    return {
+      pageId: p.id,
+      nome: getTitle(pr.Nome),
+      nif: getTxt(pr.NIF),
+      papel: getSel(pr.Perfil) || 'tecnico',
+      empreiteira: getSel(pr.Empreiteira),
+      zona: getTxt(pr.Zona),
+      ativo: getChk(pr.Ativo),
+      salt: getTxt(pr.Salt),
+      hash: getTxt(pr.Hash)
+    };
+  }
+
   try {
     const body = req.method === 'POST' ? (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) : {};
     const action = req.query.action || body.action;
 
     if (action === 'ping') return res.status(200).json({ ok: true });
 
+    /* ---------- 1. AÇÕES PÚBLICAS DE AUTENTICAÇÃO ---------- */
+    if (action === 'login') {
+      const nif = String(body.nif || '').replace(/\D/g, '');
+      const senha = String(body.senha || '').trim();
+      const ip = String(req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
+      const rlKey = `${ip}:${nif}`;
+
+      const waitSec = checkRateLimit(rlKey);
+      if (waitSec > 0) {
+        return res.status(429).json({ error: `Demasiadas tentativas. Aguarde ${waitSec} segundos.` });
+      }
+
+      if (!/^\d{9}$/.test(nif) || !senha) {
+        recordFailedAttempt(rlKey);
+        return res.status(401).json({ error: 'NIF ou palavra-passe inválidos.' });
+      }
+
+      const u = await getUserByNif(nif);
+      if (!u || !u.ativo) {
+        recordFailedAttempt(rlKey);
+        return res.status(401).json({ error: 'NIF ou palavra-passe inválidos.' });
+      }
+
+      if (!u.hash || !u.hash.startsWith('scrypt:')) {
+        return res.status(403).json({
+          code: 'NEEDS_PASSWORD',
+          error: 'Acesso ainda não ativado ou palavra-passe expirada. Utilize "Primeiro acesso? Criar palavra-passe".'
+        });
+      }
+
+      if (!verifyPassword(senha, u.salt, u.hash)) {
+        recordFailedAttempt(rlKey);
+        return res.status(401).json({ error: 'NIF ou palavra-passe inválidos.' });
+      }
+
+      clearAttempts(rlKey);
+      const token = signToken(
+        { nif: u.nif, papel: u.papel, exp: Date.now() + 30 * 24 * 60 * 60 * 1000 },
+        AUTH_SECRET
+      );
+      return res.status(200).json({ ok: true, token, user: sanitizeUser(u) });
+    }
+
+    if (action === 'firstAccess') {
+      const nif = String(body.nif || '').replace(/\D/g, '');
+      const senha = String(body.senha || '').trim();
+      const ip = String(req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
+      const rlKey = `pa:${ip}:${nif}`;
+
+      const waitSec = checkRateLimit(rlKey);
+      if (waitSec > 0) {
+        return res.status(429).json({ error: `Demasiadas tentativas. Aguarde ${waitSec} segundos.` });
+      }
+
+      if (!/^\d{9}$/.test(nif) || senha.length < 8 || !/[A-Za-z]/.test(senha) || !/\d/.test(senha)) {
+        recordFailedAttempt(rlKey);
+        return res.status(400).json({ error: 'NIF inválido ou palavra-passe fraca (mínimo 8 caracteres com letras e números).' });
+      }
+
+      const u = await getUserByNif(nif);
+      if (!u || !u.ativo) {
+        recordFailedAttempt(rlKey);
+        return res.status(403).json({ error: 'Não foi possível ativar o acesso. Confirme o NIF com o administrador.' });
+      }
+
+      // Permite ativar se não tem senha ou se tem hash antigo (h3:) comprometido
+      if (u.hash && u.hash.startsWith('scrypt:')) {
+        return res.status(409).json({ error: 'Este NIF já tem palavra-passe ativa. Utilize "Entrar".' });
+      }
+
+      const salt = crypto.randomBytes(16).toString('hex');
+      const hash = hashPassword(senha, salt);
+
+      const r = await fetch(`https://api.notion.com/v1/pages/${u.pageId}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ properties: { Salt: txt(salt), Hash: txt(hash) } })
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.message);
+
+      clearAttempts(rlKey);
+      u.hash = hash;
+      const token = signToken(
+        { nif: u.nif, papel: u.papel, exp: Date.now() + 30 * 24 * 60 * 60 * 1000 },
+        AUTH_SECRET
+      );
+      return res.status(200).json({ ok: true, token, user: sanitizeUser(u) });
+    }
+
+    /* ---------- 2. VERIFICAÇÃO OBRIGATÓRIA DE SESSÃO (BEARER TOKEN) ---------- */
+    const authHeader = req.headers.authorization || '';
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const session = verifyToken(bearer, AUTH_SECRET);
+    if (!session || !session.nif) {
+      return res.status(401).json({ error: 'Sessão inválida ou expirada. Inicie sessão novamente.' });
+    }
+
+    const currentUser = await getUserByNif(session.nif);
+    if (!currentUser || !currentUser.ativo) {
+      return res.status(401).json({ error: 'Utilizador desativado ou não encontrado.' });
+    }
+
+    const isAdmin = currentUser.papel === 'escritorio';
+
+    /* ---------- 3. AÇÕES AUTENTICADAS ---------- */
     if (action === 'bootstrap') {
       const [uPages, wPages, ePages] = await Promise.all([
         queryAll(DB_USERS),
-        queryAll(DB_WOS),
+        isAdmin ? queryAll(DB_WOS) : queryAll(DB_WOS, { property: 'EquipaNIF', rich_text: { equals: currentUser.nif } }),
         queryAll(DB_EQUIP)
       ]);
 
-      const users = uPages.map(p => {
-        const pr = p.properties;
-        return {
-          pageId: p.id,
-          nome: getTitle(pr.Nome),
-          nif: getTxt(pr.NIF),
-          papel: getSel(pr.Perfil) || 'tecnico',
-          empreiteira: getSel(pr.Empreiteira),
-          zona: getTxt(pr.Zona),
-          ativo: getChk(pr.Ativo),
-          salt: getTxt(pr.Salt),
-          hash: getTxt(pr.Hash)
-        };
-      });
+      const users = isAdmin
+        ? uPages.map(p => {
+            const pr = p.properties;
+            return sanitizeUser({
+              pageId: p.id,
+              nome: getTitle(pr.Nome),
+              nif: getTxt(pr.NIF),
+              papel: getSel(pr.Perfil) || 'tecnico',
+              empreiteira: getSel(pr.Empreiteira),
+              zona: getTxt(pr.Zona),
+              ativo: getChk(pr.Ativo),
+              hash: getTxt(pr.Hash)
+            });
+          })
+        : [sanitizeUser(currentUser)];
 
+      const allowedWoIds = new Set(wPages.map(p => getTitle(p.properties.ID)));
       const equipMap = {};
       ePages.forEach(p => {
         const pr = p.properties;
         const woId = getTxt(pr.WO);
+        if (!isAdmin && !allowedWoIds.has(woId)) return;
         if (!equipMap[woId]) equipMap[woId] = [];
         equipMap[woId].push({
           pageId: p.id,
@@ -119,23 +385,33 @@ export default async function handler(req, res) {
         };
       });
 
-      return res.status(200).json({ ok: true, users, wos });
+      return res.status(200).json({ ok: true, me: sanitizeUser(currentUser), users, wos });
     }
 
     if (action === 'saveUser') {
-      const u = body.user;
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem gerir utilizadores.' });
+      const u = body.user || {};
+      const nif = String(u.nif || '').replace(/\D/g, '');
+      if (!/^\d{9}$/.test(nif) || !u.nome) {
+        return res.status(400).json({ error: 'Nome e NIF válido são obrigatórios.' });
+      }
+
       const props = {
         Nome: title(u.nome),
-        NIF: txt(u.nif),
-        Perfil: sel(u.papel),
-        Empreiteira: sel(u.empreiteira),
-        Zona: txt(u.zona),
-        Ativo: chk(u.ativo),
-        Salt: txt(u.salt),
-        Hash: txt(u.hash)
+        NIF: txt(nif),
+        Perfil: sel(u.papel === 'escritorio' ? 'escritorio' : 'tecnico'),
+        Empreiteira: sel(u.papel === 'tecnico' ? u.empreiteira : ''),
+        Zona: txt(u.papel === 'tecnico' ? u.zona : ''),
+        Ativo: chk(u.ativo !== false)
       };
 
-      const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: u.nif } });
+      // Permite apenas ao admin limpar a senha (repor senha)
+      if (u.resetPassword === true) {
+        props.Salt = txt('');
+        props.Hash = txt('');
+      }
+
+      const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: nif } });
       if (existing.length) {
         const r = await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
           method: 'PATCH', headers, body: JSON.stringify({ properties: props })
@@ -144,6 +420,8 @@ export default async function handler(req, res) {
         if (!r.ok) throw new Error(j.message);
         return res.status(200).json({ ok: true, pageId: j.id });
       } else {
+        props.Salt = txt('');
+        props.Hash = txt('');
         const r = await fetch('https://api.notion.com/v1/pages', {
           method: 'POST', headers, body: JSON.stringify({ parent: { database_id: DB_USERS }, properties: props })
         });
@@ -154,7 +432,11 @@ export default async function handler(req, res) {
     }
 
     if (action === 'deleteUser') {
-      const nif = body.nif;
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem excluir utilizadores.' });
+      const nif = String(body.nif || '').replace(/\D/g, '');
+      if (nif === currentUser.nif) {
+        return res.status(400).json({ error: 'Não pode excluir o seu próprio utilizador.' });
+      }
       const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: nif } });
       for (const page of existing) {
         const r = await fetch(`https://api.notion.com/v1/pages/${page.id}`, {
@@ -167,28 +449,108 @@ export default async function handler(req, res) {
     }
 
     if (action === 'saveWo') {
-      const w = body.wo;
-      const props = {
-        ID: title(w.id),
-        Data: txt(w.data),
-        EnviadoEm: txt(w.enviadoEm),
-        FonteHora: sel(w.fonteHora),
-        Empreiteira: sel(w.empreiteira),
-        EquipaNIF: txt(w.equipa),
-        Local: txt(w.local),
-        Tipo: sel(w.tipo),
-        Estado: sel(w.estado),
-        Motivo: txt(w.motivo),
-        Pontos: num(w.pontos),
-        Validados: num(w.validados),
-        Validada: chk(w.validada),
-        UsouEquip: chk(w.usouEquip),
-        Pendencia: chk(w.pendencia),
-        Justificativa: txt(w.justificativa),
-        AnexoNome: txt(w.anexoNome)
-      };
+      const w = body.wo || {};
+      const woId = String(w.id || '').trim().toUpperCase();
+      if (!/^[A-Z0-9-]{4,24}$/.test(woId)) {
+        return res.status(400).json({ error: 'Número de WO inválido.' });
+      }
 
-      const existing = await queryAll(DB_WOS, { property: 'ID', title: { equals: w.id } });
+      const existing = await queryAll(DB_WOS, { property: 'ID', title: { equals: woId } });
+      const serverTime = getLisbonTimestamp();
+      let props;
+      let tsEquip = serverTime.ts;
+
+      if (!isAdmin) {
+        // Regras estritas para técnicos: hora, empreiteira, equipa e pontos calculados exclusivamente no servidor
+        if (existing.length) {
+          const exPr = existing[0].properties;
+          const exOwner = getTxt(exPr.EquipaNIF);
+          const exEstado = getSel(exPr.Estado);
+          const exPendencia = getChk(exPr.Pendencia);
+
+          if (exOwner !== currentUser.nif) {
+            return res.status(403).json({ error: 'Esta WO pertence a outra equipa.' });
+          }
+
+          // Se a WO está em pendência, o técnico só pode atualizar justificativa e anexo
+          if (exPendencia) {
+            props = {
+              Justificativa: txt(w.justificativa),
+              AnexoNome: txt(w.anexoNome),
+              Pendencia: chk(true)
+            };
+          } else if (exEstado === 'agendada' || exEstado === 'curso') {
+            const tipo = TIPOS_SERVER[w.tipo] ? w.tipo : 'inst_padrao';
+            const estado = w.estado === 'concluida' ? 'concluida' : 'insucesso';
+            const pontosCalc = estado === 'concluida' ? calcularPontosServidor(tipo, serverTime.ts) : 0;
+            props = {
+              Data: txt(serverTime.ts.slice(0, 10)),
+              EnviadoEm: txt(serverTime.ts),
+              FonteHora: sel('Servidor'),
+              Empreiteira: sel(currentUser.empreiteira || 'Wondercom'),
+              Tipo: sel(tipo),
+              Estado: sel(estado),
+              Motivo: txt(estado === 'insucesso' ? w.motivo : ''),
+              Pontos: num(pontosCalc),
+              Validados: num(0),
+              Validada: chk(false),
+              UsouEquip: chk(Boolean(w.usouEquip)),
+              Pendencia: chk(false)
+            };
+          } else {
+            return res.status(403).json({ error: 'Esta WO já foi submetida e não pode ser alterada pelo técnico.' });
+          }
+        } else {
+          const tipo = TIPOS_SERVER[w.tipo] ? w.tipo : 'inst_padrao';
+          const estado = w.estado === 'concluida' ? 'concluida' : 'insucesso';
+          const pontosCalc = estado === 'concluida' ? calcularPontosServidor(tipo, serverTime.ts) : 0;
+          props = {
+            ID: title(woId),
+            Data: txt(serverTime.ts.slice(0, 10)),
+            EnviadoEm: txt(serverTime.ts),
+            FonteHora: sel('Servidor'),
+            Empreiteira: sel(currentUser.empreiteira || 'Wondercom'),
+            EquipaNIF: txt(currentUser.nif),
+            Local: txt(currentUser.zona || '—'),
+            Tipo: sel(tipo),
+            Estado: sel(estado),
+            Motivo: txt(estado === 'insucesso' ? w.motivo : ''),
+            Pontos: num(pontosCalc),
+            Validados: num(0),
+            Validada: chk(false),
+            UsouEquip: chk(Boolean(w.usouEquip)),
+            Pendencia: chk(false),
+            Justificativa: txt(''),
+            AnexoNome: txt('')
+          };
+        }
+      } else {
+        // Administrador pode criar, editar, validar e enviar para pendências
+        const tipo = TIPOS_SERVER[w.tipo] ? w.tipo : 'inst_padrao';
+        const enviadoEm = w.enviadoEm || `${w.data || serverTime.ts.slice(0, 10)}T10:00`;
+        const pontosCalc = w.estado === 'insucesso' ? 0 : calcularPontosServidor(tipo, enviadoEm);
+        tsEquip = enviadoEm;
+        props = {
+          ID: title(woId),
+          Data: txt(w.data || enviadoEm.slice(0, 10)),
+          EnviadoEm: txt(enviadoEm),
+          FonteHora: sel(w.fonteHora || 'Administrador'),
+          Empreiteira: sel(w.empreiteira),
+          EquipaNIF: txt(w.equipa),
+          Local: txt(w.local),
+          Tipo: sel(tipo),
+          Estado: sel(w.estado),
+          Motivo: txt(w.motivo),
+          Pontos: num(pontosCalc),
+          Validados: num(w.validados),
+          Validada: chk(w.validada),
+          UsouEquip: chk(w.usouEquip),
+          Pendencia: chk(w.pendencia),
+          Justificativa: txt(w.justificativa),
+          AnexoNome: txt(w.anexoNome)
+        };
+      }
+
       let pageId;
       if (existing.length) {
         const r = await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
@@ -207,22 +569,25 @@ export default async function handler(req, res) {
       }
 
       if (Array.isArray(w.equip) && w.equip.length) {
-        const oldEq = await queryAll(DB_EQUIP, { property: 'WO', rich_text: { equals: w.id } });
+        const oldEq = await queryAll(DB_EQUIP, { property: 'WO', rich_text: { equals: woId } });
         const existingSerials = new Set(oldEq.map(p => getTitle(p.properties.Serial) + '|' + getSel(p.properties.Movimento)));
         for (const eq of w.equip) {
-          const key = eq.serial + '|' + eq.mov;
+          const serial = String(eq.serial || '').trim().toUpperCase();
+          const mov = eq.mov === 'recolhido' ? 'recolhido' : 'instalado';
+          if (!/^[A-Z0-9-]{6,24}$/.test(serial)) continue;
+          const key = serial + '|' + mov;
           if (!existingSerials.has(key)) {
             await fetch('https://api.notion.com/v1/pages', {
               method: 'POST', headers, body: JSON.stringify({
                 parent: { database_id: DB_EQUIP },
                 properties: {
-                  Serial: title(eq.serial),
-                  WO: txt(w.id),
-                  Movimento: sel(eq.mov),
-                  Tipo: sel(eq.tipo),
-                  Leitura: sel(eq.leitura),
-                  Timestamp: txt(eq.ts),
-                  FotoOk: chk(eq.fotoOk)
+                  Serial: title(serial),
+                  WO: txt(woId),
+                  Movimento: sel(mov),
+                  Tipo: sel(eq.tipo || 'ONT'),
+                  Leitura: sel(eq.leitura || 'manual'),
+                  Timestamp: txt(tsEquip),
+                  FotoOk: chk(Boolean(eq.fotoOk))
                 }
               })
             });
@@ -230,12 +595,19 @@ export default async function handler(req, res) {
         }
       }
 
-      return res.status(200).json({ ok: true, pageId });
+      return res.status(200).json({
+        ok: true,
+        pageId,
+        serverTs: serverTime.ts,
+        pontos: props.Pontos ? props.Pontos.number : undefined
+      });
     }
 
     if (action === 'batchValidateWos') {
-      const ids = body.ids || [];
-      for (const id of ids) {
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem validar WOs.' });
+      const ids = Array.isArray(body.ids) ? body.ids : [];
+      for (const rawId of ids) {
+        const id = String(rawId || '').trim().toUpperCase();
         const existing = await queryAll(DB_WOS, { property: 'ID', title: { equals: id } });
         if (existing.length) {
           const pts = getNum(existing[0].properties.Pontos);
