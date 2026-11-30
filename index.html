@@ -866,18 +866,13 @@
   }
 
   /* ---------- Conferência e Validação Automática Excel / CSV da Empreiteira ---------- */
-   async function processarTextoEmpreiteira(rawText) {
-    const linhas = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    async function processarTextoEmpreiteira(rawText) {
+    const rxLinha = new RegExp('\\r?\\n');
+    const rxWo = new RegExp('\\bWO-[A-Z0-9-]{4,24}\\b');
+    const linhas = rawText.split(rxLinha).map(l => l.trim()).filter(Boolean);
     const encontradas = new Map();
     linhas.forEach(l => {
-      const m = l.toUpperCase().match(/\bWO-[A-Z0-9-]{4,24}\b/);
-      if (m) encontradas.set(m[0], { linha: l });
-    });
-     
-/).map(l => l.trim()).filter(Boolean);
-    const encontradas = new Map();
-    linhas.forEach(l => {
-      const m = l.toUpperCase().match(/WO-[A-Z0-9-]{4,24}/);
+      const m = l.toUpperCase().match(rxWo);
       if (m) encontradas.set(m[0], { linha: l });
     });
 
@@ -1011,7 +1006,6 @@
       .concat(a.linhas.map(l => [TIPOS[l.k].nome, fmtPts(l.base), l.wos, fmtPts(l.pts)]), [['Total', '', a.linhas.reduce((x, l) => x + l.wos, 0), fmtPts(a.totalPts)]]);
     return 'Auto de pontos ' + mesLabel(S.mes) + (a.emp ? ' - ' + a.emp : '') + '\n' + rows.map(r => r.join('\t')).join('\n');
   }
-
 
   /* ---------- Equipas e Utilizadores (com botão Excluir) ---------- */
   function renderTecnicos() {
