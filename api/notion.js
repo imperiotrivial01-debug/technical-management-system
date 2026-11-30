@@ -187,6 +187,29 @@ export default async function handler(req, res) {
     };
   }
 
+  async function getClosedAutosMap() {
+    const pages = await queryAll(DB_USERS, { property: 'Perfil', select: { equals: 'config_auto' } });
+    const map = {};
+    pages.forEach(p => {
+      const key = getTxt(p.properties.NIF);
+      if (key && getChk(p.properties.Ativo)) map[key] = p.id;
+    });
+    return map;
+  }
+
+  async function isAutoClosed(ym, empreiteira) {
+    if (!ym || !empreiteira) return false;
+    const key = `${ym}|${empreiteira}`;
+    const pages = await queryAll(DB_USERS, {
+      and: [
+        { property: 'Perfil', select: { equals: 'config_auto' } },
+        { property: 'NIF', rich_text: { equals: key } },
+        { property: 'Ativo', checkbox: { equals: true } }
+      ]
+    });
+    return pages.length > 0;
+  }
+
   async function getUserByNif(nif) {
     const pages = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: String(nif) } });
     if (!pages.length) return null;
@@ -324,8 +347,20 @@ export default async function handler(req, res) {
         queryAll(DB_EQUIP)
       ]);
 
+      const fechados = {};
+      const realUserPages = [];
+      uPages.forEach(p => {
+        const perfil = getSel(p.properties.Perfil);
+        if (perfil === 'config_auto') {
+          const k = getTxt(p.properties.NIF);
+          if (k && getChk(p.properties.Ativo)) fechados[k] = true;
+        } else {
+          realUserPages.push(p);
+        }
+      });
+
       const users = isAdmin
-        ? uPages.map(p => {
+        ? realUserPages.map(p => {
             const pr = p.properties;
             return sanitizeUser({
               pageId: p.id,
@@ -385,7 +420,42 @@ export default async function handler(req, res) {
         };
       });
 
-      return res.status(200).json({ ok: true, me: sanitizeUser(currentUser), users, wos });
+      return res.status(200).json({ ok: true, me: sanitizeUser(currentUser), users, wos, fechados });
+    }
+
+    if (action === 'toggleAutoClose') {
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem fechar ou reabrir autos.' });
+      const ym = String(body.ym || '').trim();
+      const emp = String(body.empreiteira || '').trim();
+      const close = Boolean(body.close);
+      if (!/^\d{4}-\d{2}$/.test(ym) || !emp) {
+        return res.status(400).json({ error: 'Mês ou empreiteira inválidos.' });
+      }
+      const key = `${ym}|${emp}`;
+      const existing = await queryAll(DB_USERS, {
+        and: [
+          { property: 'Perfil', select: { equals: 'config_auto' } },
+          { property: 'NIF', rich_text: { equals: key } }
+        ]
+      });
+      if (existing.length) {
+        await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+          method: 'PATCH', headers, body: JSON.stringify({ properties: { Ativo: chk(close) } })
+        });
+      } else if (close) {
+        await fetch('https://api.notion.com/v1/pages', {
+          method: 'POST', headers, body: JSON.stringify({
+            parent: { database_id: DB_USERS },
+            properties: {
+              Nome: title(`Auto Fechado ${key}`),
+              NIF: txt(key),
+              Perfil: sel('config_auto'),
+              Ativo: chk(true)
+            }
+          })
+        });
+      }
+      return res.status(200).json({ ok: true, closed: close });
     }
 
     if (action === 'saveUser') {
@@ -460,8 +530,40 @@ export default async function handler(req, res) {
       let props;
       let tsEquip = serverTime.ts;
 
+      // Verificar duplicação de números de série no servidor antes de gravar
+      if (Array.isArray(w.equip) && w.equip.length) {
+        for (const eq of w.equip) {
+          const serial = String(eq.serial || '').trim().toUpperCase();
+          const mov = eq.mov === 'recolhido' ? 'recolhido' : 'instalado';
+          if (!/^[A-Z0-9-]{6,24}$/.test(serial)) {
+            return res.status(400).json({ error: `Número de série inválido: ${serial}` });
+          }
+          const dupPages = await queryAll(DB_EQUIP, {
+            and: [
+              { property: 'Serial', title: { equals: serial } },
+              { property: 'Movimento', select: { equals: mov } }
+            ]
+          });
+          const dupOtherWo = dupPages.find(p => getTxt(p.properties.WO) !== woId);
+          if (dupOtherWo) {
+            return res.status(409).json({
+              error: `O equipamento ${serial} (${mov}) já está registado na WO ${getTxt(dupOtherWo.properties.WO)}.`
+            });
+          }
+        }
+      }
+
       if (!isAdmin) {
-        // Regras estritas para técnicos: hora, empreiteira, equipa e pontos calculados exclusivamente no servidor
+        const empTec = currentUser.empreiteira || 'Wondercom';
+        const isOfflineQueued = Boolean(w.offlineQueued && typeof w.offlineTs === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(w.offlineTs));
+        const effectiveTs = isOfflineQueued ? w.offlineTs : serverTime.ts;
+        const fonteHora = isOfflineQueued ? 'Telemóvel' : 'Servidor';
+        const ymCheck = effectiveTs.slice(0, 7);
+
+        if (await isAutoClosed(ymCheck, empTec)) {
+          return res.status(403).json({ error: `O auto de ${ymCheck} (${empTec}) já está fechado no servidor.` });
+        }
+
         if (existing.length) {
           const exPr = existing[0].properties;
           const exOwner = getTxt(exPr.EquipaNIF);
@@ -472,7 +574,6 @@ export default async function handler(req, res) {
             return res.status(403).json({ error: 'Esta WO pertence a outra equipa.' });
           }
 
-          // Se a WO está em pendência, o técnico só pode atualizar justificativa e anexo
           if (exPendencia) {
             props = {
               Justificativa: txt(w.justificativa),
@@ -482,12 +583,13 @@ export default async function handler(req, res) {
           } else if (exEstado === 'agendada' || exEstado === 'curso') {
             const tipo = TIPOS_SERVER[w.tipo] ? w.tipo : 'inst_padrao';
             const estado = w.estado === 'concluida' ? 'concluida' : 'insucesso';
-            const pontosCalc = estado === 'concluida' ? calcularPontosServidor(tipo, serverTime.ts) : 0;
+            const pontosCalc = estado === 'concluida' ? calcularPontosServidor(tipo, effectiveTs) : 0;
+            tsEquip = effectiveTs;
             props = {
-              Data: txt(serverTime.ts.slice(0, 10)),
-              EnviadoEm: txt(serverTime.ts),
-              FonteHora: sel('Servidor'),
-              Empreiteira: sel(currentUser.empreiteira || 'Wondercom'),
+              Data: txt(effectiveTs.slice(0, 10)),
+              EnviadoEm: txt(effectiveTs),
+              FonteHora: sel(fonteHora),
+              Empreiteira: sel(empTec),
               Tipo: sel(tipo),
               Estado: sel(estado),
               Motivo: txt(estado === 'insucesso' ? w.motivo : ''),
@@ -495,39 +597,46 @@ export default async function handler(req, res) {
               Validados: num(0),
               Validada: chk(false),
               UsouEquip: chk(Boolean(w.usouEquip)),
-              Pendencia: chk(false)
+              Pendencia: chk(isOfflineQueued)
             };
+            if (isOfflineQueued) {
+              props.Motivo = txt((estado === 'insucesso' ? w.motivo + ' · ' : '') + 'Enviada em modo offline (rever hora do telemóvel)');
+            }
           } else {
             return res.status(403).json({ error: 'Esta WO já foi submetida e não pode ser alterada pelo técnico.' });
           }
         } else {
           const tipo = TIPOS_SERVER[w.tipo] ? w.tipo : 'inst_padrao';
           const estado = w.estado === 'concluida' ? 'concluida' : 'insucesso';
-          const pontosCalc = estado === 'concluida' ? calcularPontosServidor(tipo, serverTime.ts) : 0;
+          const pontosCalc = estado === 'concluida' ? calcularPontosServidor(tipo, effectiveTs) : 0;
+          tsEquip = effectiveTs;
           props = {
             ID: title(woId),
-            Data: txt(serverTime.ts.slice(0, 10)),
-            EnviadoEm: txt(serverTime.ts),
-            FonteHora: sel('Servidor'),
-            Empreiteira: sel(currentUser.empreiteira || 'Wondercom'),
+            Data: txt(effectiveTs.slice(0, 10)),
+            EnviadoEm: txt(effectiveTs),
+            FonteHora: sel(fonteHora),
+            Empreiteira: sel(empTec),
             EquipaNIF: txt(currentUser.nif),
             Local: txt(currentUser.zona || '—'),
             Tipo: sel(tipo),
             Estado: sel(estado),
-            Motivo: txt(estado === 'insucesso' ? w.motivo : ''),
+            Motivo: txt(isOfflineQueued ? ((estado === 'insucesso' ? w.motivo + ' · ' : '') + 'Enviada em modo offline (rever hora do telemóvel)') : (estado === 'insucesso' ? w.motivo : '')),
             Pontos: num(pontosCalc),
             Validados: num(0),
             Validada: chk(false),
             UsouEquip: chk(Boolean(w.usouEquip)),
-            Pendencia: chk(false),
+            Pendencia: chk(isOfflineQueued),
             Justificativa: txt(''),
             AnexoNome: txt('')
           };
         }
       } else {
-        // Administrador pode criar, editar, validar e enviar para pendências
         const tipo = TIPOS_SERVER[w.tipo] ? w.tipo : 'inst_padrao';
         const enviadoEm = w.enviadoEm || `${w.data || serverTime.ts.slice(0, 10)}T10:00`;
+        const ymAdmin = (w.data || enviadoEm.slice(0, 10)).slice(0, 7);
+        if (await isAutoClosed(ymAdmin, w.empreiteira)) {
+          return res.status(403).json({ error: `O auto de ${ymAdmin} (${w.empreiteira}) está fechado. Reabra o auto antes de alterar.` });
+        }
         const pontosCalc = w.estado === 'insucesso' ? 0 : calcularPontosServidor(tipo, enviadoEm);
         tsEquip = enviadoEm;
         props = {
@@ -598,19 +707,24 @@ export default async function handler(req, res) {
       return res.status(200).json({
         ok: true,
         pageId,
-        serverTs: serverTime.ts,
+        serverTs: tsEquip, fonteHora: props.FonteHora ? props.FonteHora.select.name : 'Servidor',
         pontos: props.Pontos ? props.Pontos.number : undefined
       });
     }
 
     if (action === 'batchValidateWos') {
       if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem validar WOs.' });
+      const closedMap = await getClosedAutosMap();
       const ids = Array.isArray(body.ids) ? body.ids : [];
       for (const rawId of ids) {
         const id = String(rawId || '').trim().toUpperCase();
         const existing = await queryAll(DB_WOS, { property: 'ID', title: { equals: id } });
         if (existing.length) {
-          const pts = getNum(existing[0].properties.Pontos);
+          const pr = existing[0].properties;
+          const ym = getTxt(pr.Data).slice(0, 7);
+          const emp = getSel(pr.Empreiteira);
+          if (closedMap[`${ym}|${emp}`]) continue;
+          const pts = getNum(pr.Pontos);
           await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
             method: 'PATCH', headers, body: JSON.stringify({
               properties: {
