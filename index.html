@@ -212,7 +212,7 @@
   <!-- LOGIN -->
   <section id="login" class="login panel" aria-label="Acesso">
     <h2 style="margin-bottom:14px" id="login-titulo">Entrar</h2>
-    <div id="boot-status" class="msg info" style="margin-bottom:12px">A ligar à base de dados Notion…</div>
+    <div id="boot-status" class="msg info" style="margin-bottom:12px" hidden>A verificar sessão…</div>
     <form id="login-form" autocomplete="on">
       <div class="field"><label for="l-nif">NIF</label><input id="l-nif" type="text" inputmode="numeric" maxlength="9" autocomplete="username" placeholder="9 dígitos"></div>
       <div class="field"><label for="l-senha">Palavra-passe</label><input id="l-senha" type="password" autocomplete="current-password"></div>
@@ -477,18 +477,41 @@
   const MOTIVOS = ['Cliente ausente', 'Acesso não autorizado', 'Fibra danificada / sem sinal', 'Equipamento em falta', 'Morada incorreta'];
   const SERIAL_RE = /^[A-Z0-9-]{6,24}$/;
   const LOCAL_KEY = 'wo-imperio-notion-cfg';
-  const SESSION_KEY = 'wo-imperio-session-nif';
+  const TOKEN_KEY = 'wo-imperio-auth-token';
 
-  /* ---------- API Client (Vercel -> Notion) ---------- */
+  function getAuthToken() {
+    try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
+  }
+  function setAuthToken(tok) {
+    try {
+      if (tok) localStorage.setItem(TOKEN_KEY, tok);
+      else localStorage.removeItem(TOKEN_KEY);
+    } catch (e) {}
+  }
+
+  /* ---------- API Client (Vercel -> Notion com Bearer Token) ---------- */
   async function apiCall(action, payload) {
     const isGet = !payload;
     const url = isGet ? `/api/notion?action=${encodeURIComponent(action)}` : '/api/notion';
+    const hdrs = {};
+    const tok = getAuthToken();
+    if (tok) hdrs['Authorization'] = 'Bearer ' + tok;
+    if (!isGet) hdrs['Content-Type'] = 'application/json';
+
     const opts = isGet
-      ? { method: 'GET' }
-      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action }, payload)) };
+      ? { method: 'GET', headers: hdrs }
+      : { method: 'POST', headers: hdrs, body: JSON.stringify(Object.assign({ action }, payload)) };
     const r = await fetch(url, opts);
     const j = await r.json();
-    if (!r.ok || !j.ok) throw new Error(j.error || 'Erro de comunicação com o servidor.');
+    if (r.status === 401 && action !== 'login' && action !== 'firstAccess') {
+      sair();
+      throw new Error(j.error || 'Sessão expirada. Inicie sessão novamente.');
+    }
+    if (!r.ok || !j.ok) {
+      const err = new Error(j.error || 'Erro de comunicação com o servidor.');
+      err.code = j.code;
+      throw err;
+    }
     return j;
   }
 
@@ -575,27 +598,7 @@
     return { base, mult: regra.mult, bonusPct: regra.bonusPct, total, etiqueta: regra.etiqueta };
   }
 
-  /* ---------- Hash de Palavra-passe ---------- */
-  function hashSimples(str) {
-    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-    for (let i = 0; i < str.length; i++) {
-      const ch = str.charCodeAt(i);
-      h1 = Math.imul(h1 ^ ch, 2654435761);
-      h2 = Math.imul(h2 ^ ch, 1597334677);
-    }
-    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-    return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
-  }
-  function gerarHashSenha(senha, salt) {
-    const clean = String(senha || '').trim();
-    let acc = salt + ':' + clean;
-    for (let i = 0; i < 50; i++) acc = hashSimples(acc + salt + i);
-    return 'h3:' + acc;
-  }
-  function novoSal() {
-    return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-  }
+
 
   /* ---------- Estado ---------- */
   const S = {
@@ -631,7 +634,12 @@
 
   async function sincronizarNotion(silencioso) {
     const st = $('#boot-status');
-    if (!silencioso && st) { st.hidden = false; st.className = 'msg info'; st.textContent = 'A sincronizar com o Notion…'; }
+    const tok = getAuthToken();
+    if (!tok) {
+      if (st) st.hidden = true;
+      return;
+    }
+    if (!silencioso && st) { st.hidden = false; st.className = 'msg info'; st.textContent = 'A carregar dados da sessão…'; }
     setSyncMsg('A sincronizar com o Notion…');
     try {
       const res = await apiCall('bootstrap');
@@ -646,29 +654,18 @@
       setSyncMsg('Sincronizado com o Notion (' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) + ').', 'ok');
       popularSelects();
 
-      let savedNif = null;
-      try { savedNif = localStorage.getItem(SESSION_KEY); } catch (e) {}
-      const targetNif = S.user ? S.user.nif : savedNif;
-
-      if (targetNif) {
-        const atualizado = S.users.find(u => u.nif === targetNif && u.ativo);
-        if (atualizado) {
-          if (!S.user) {
-            entrar(atualizado);
-          } else {
-            S.user = atualizado;
-            renderAll();
-          }
+      if (res.me && res.me.ativo) {
+        if (!S.user) {
+          entrar(res.me);
         } else {
-          sair();
+          S.user = res.me;
+          renderAll();
         }
+      } else {
+        sair();
       }
     } catch (err) {
-      if (st) {
-        st.hidden = false;
-        st.className = 'msg bad';
-        st.textContent = 'Erro ao ligar ao Notion: ' + err.message;
-      }
+      if (st) st.hidden = true;
       setSyncMsg('Erro de ligação ao Notion: ' + err.message, 'bad');
     }
   }
@@ -1014,7 +1011,7 @@
 
     $('#tec-lista').innerHTML = lista.length ? '<table><thead><tr><th>Equipa / Utilizador</th><th>NIF</th><th>Perfil</th><th>Empreiteira</th><th>Zona</th><th>Acesso</th><th></th></tr></thead><tbody>' +
       lista.map(u => {
-        const est = !u.ativo ? pill('bad', 'Desativado') : u.hash ? pill('ok', 'Ativo') : pill('warn', 'Por ativar');
+        const est = !u.ativo ? pill('bad', 'Desativado') : u.hasPassword ? pill('ok', 'Ativo') : pill('warn', 'Por ativar');
         const isAdmin = u.papel === 'escritorio';
         const isSelf = u.nif === S.user.nif;
         return '<tr><td><strong>' + esc(u.nome) + '</strong></td><td class="mono">' + esc(u.nif) + '</td>' +
@@ -1022,7 +1019,7 @@
           '<td>' + (u.empreiteira ? pill('info', u.empreiteira) : '–') + '</td>' +
           '<td>' + esc(u.zona || '–') + '</td>' +
           '<td>' + est + '</td><td class="n"><div class="row" style="justify-content:flex-end">' +
-          (u.hash ? '<button type="button" class="btn sm" data-act="repor-senha" data-nif="' + esc(u.nif) + '">Repor senha</button>' : '') +
+          (u.hasPassword ? '<button type="button" class="btn sm" data-act="repor-senha" data-nif="' + esc(u.nif) + '">Repor senha</button>' : '') +
           (!isSelf ? '<button type="button" class="btn sm" data-act="toggle-user" data-nif="' + esc(u.nif) + '">' + (u.ativo ? 'Desativar' : 'Ativar') + '</button>' : '') +
           (!isSelf ? '<button type="button" class="btn sm danger" data-act="excluir-user" data-nif="' + esc(u.nif) + '" data-nome="' + esc(u.nome) + '">Excluir</button>' : '') +
           '</div></td></tr>';
@@ -1207,12 +1204,18 @@
     }
 
     try {
-      await apiCall('saveWo', { wo: w });
+      const saved = await apiCall('saveWo', { wo: w });
+      const finalTs = saved.serverTs || tsEnvio;
+      const finalCalc = calcularPontosWo(n.tipo, finalTs);
+      w.enviadoEm = finalTs;
+      w.data = finalTs.slice(0, 10);
+      w.fonteHora = 'Servidor';
+      if (typeof saved.pontos === 'number') w.pontos = saved.pontos;
       if (!byId(w.id)) S.wos.push(w);
       n.enviando = false;
       n.enviada = {
-        id: w.id, ts: tsEnvio, fonteHora: horaOficial.fonte,
-        etiqueta: calc.etiqueta, pontos: w.pontos
+        id: w.id, ts: finalTs, fonteHora: 'Servidor',
+        etiqueta: finalCalc.etiqueta, pontos: w.pontos
       };
       renderNova();
     } catch (err) {
@@ -1387,15 +1390,14 @@
   }
   function entrar(u) {
     S.user = u; S.nova = novoFluxo(); S.sel = null; S.detMsg = null;
-    try { localStorage.setItem(SESSION_KEY, u.nif); } catch (e) {}
     $('#login').hidden = true; $('#app').hidden = false; $('#ctl-user').hidden = false;
     $('#user-nome').textContent = u.nome + (u.papel === 'escritorio' ? ' · Admin' : (' · ' + (u.empreiteira || 'Wondercom')));
     $('#mes-wrap').hidden = u.papel !== 'escritorio';
     popularSelects(); renderAll(); vista(); window.scrollTo({ top: 0 });
   }
   function sair() {
-    S.user = null; S.nova = null;
-    try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+    S.user = null; S.nova = null; S.users = []; S.wos = [];
+    setAuthToken('');
     $('#app').hidden = true; $('#ctl-user').hidden = true; $('#login').hidden = false;
     $('#l-senha').value = ''; $('#l-msg').innerHTML = ''; verLogin(true);
   }
@@ -1403,19 +1405,25 @@
   const msgTxt = (el, t, m) => { el.innerHTML = '<div class="msg ' + t + '">' + esc(m) + '</div>'; };
   const SENHA_OK = s => s.length >= 8 && /[A-Za-z]/.test(s) && /\d/.test(s);
 
-  function fazerLogin(ev) {
+  async function fazerLogin(ev) {
     ev.preventDefault();
-    const nif = $('#l-nif').value.replace(/\D/g, ''), senha = $('#l-senha').value.trim(), out = $('#l-msg'), f = S.falhas[nif];
-    if (f && f.ate > Date.now()) return msgTxt(out, 'bad', 'Demasiadas tentativas. Tente novamente dentro de ' + Math.ceil((f.ate - Date.now()) / 1000) + ' segundos.');
-    const u = S.users.find(x => x.nif === nif);
-    if (!u || !u.ativo) return msgTxt(out, 'bad', 'NIF não autorizado no Notion. Verifique os 9 dígitos.');
-    if (!u.hash) return msgTxt(out, 'warn', 'Este NIF ainda não tem palavra-passe criada. Toque abaixo em "Primeiro acesso? Criar palavra-passe".');
-    const calcHash = gerarHashSenha(senha, u.salt);
-    if (calcHash !== u.hash) {
-      const x = S.falhas[nif] || { n: 0, ate: 0 }; x.n++; if (x.n >= 5) { x.ate = Date.now() + 60000; x.n = 0; } S.falhas[nif] = x;
-      return msgTxt(out, 'bad', 'Palavra-passe incorreta.');
+    const nif = $('#l-nif').value.replace(/\D/g, ''), senha = $('#l-senha').value.trim(), out = $('#l-msg'), btn = $('#btn-entrar');
+    if (!nifValido(nif) || !senha) return msgTxt(out, 'bad', 'Indique um NIF válido e a palavra-passe.');
+
+    btn.disabled = true;
+    msgTxt(out, 'info', 'A autenticar no servidor…');
+    try {
+      const res = await apiCall('login', { nif, senha });
+      setAuthToken(res.token);
+      $('#l-senha').value = '';
+      out.innerHTML = '';
+      entrar(res.user);
+      await sincronizarNotion(true);
+    } catch (err) {
+      msgTxt(out, err.code === 'NEEDS_PASSWORD' ? 'warn' : 'bad', err.message);
+    } finally {
+      btn.disabled = false;
     }
-    delete S.falhas[nif]; entrar(u);
   }
 
   async function primeiroAcesso(ev) {
@@ -1424,19 +1432,17 @@
     if (!nifValido(nif)) return msgTxt(out, 'bad', 'NIF inválido. Confirme os 9 dígitos.');
     if (!SENHA_OK(s1)) return msgTxt(out, 'bad', 'A palavra-passe precisa de 8 ou mais caracteres, com letras e números.');
     if (s1 !== s2) return msgTxt(out, 'bad', 'As palavras-passe não coincidem.');
-    const u = S.users.find(x => x.nif === nif);
-    if (!u || !u.ativo) return msgTxt(out, 'bad', 'NIF não autorizado no Notion. Peça ao administrador para registar o seu NIF.');
-    if (u.hash) return msgTxt(out, 'warn', 'Este NIF já possui palavra-passe criada. Volte e use "Entrar".');
 
-    msgTxt(out, 'info', 'A gravar palavra-passe no Notion…');
-    u.salt = novoSal();
-    u.hash = gerarHashSenha(s1, u.salt);
+    msgTxt(out, 'info', 'A criar acesso seguro no Notion…');
     try {
-      await apiCall('saveUser', { user: u });
-      $('#p-s1').value = ''; $('#p-s2').value = ''; entrar(u);
+      const res = await apiCall('firstAccess', { nif, senha: s1 });
+      setAuthToken(res.token);
+      $('#p-s1').value = ''; $('#p-s2').value = '';
+      out.innerHTML = '';
+      entrar(res.user);
+      await sincronizarNotion(true);
     } catch (err) {
-      u.salt = ''; u.hash = '';
-      msgTxt(out, 'bad', 'Erro ao guardar no Notion: ' + err.message);
+      msgTxt(out, 'bad', err.message);
     }
   }
 
@@ -1506,10 +1512,10 @@
     if (act === 'repor-senha') {
       const u = S.users.find(x => x.nif === el.dataset.nif);
       if (u) {
-        u.hash = ''; u.salt = '';
-        await apiCall('saveUser', { user: u });
+        await apiCall('saveUser', { user: Object.assign({}, u, { resetPassword: true }) });
+        u.hasPassword = false;
         renderTecnicos();
-        msgTxt($('#tec-msg'), 'ok', 'Palavra-passe de ' + u.nome + ' reposta no Notion.');
+        msgTxt($('#tec-msg'), 'ok', 'Palavra-passe de ' + u.nome + ' reposta no Notion. O utilizador deve usar "Primeiro acesso".');
       }
       return;
     }
