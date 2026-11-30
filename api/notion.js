@@ -54,7 +54,6 @@ export default async function handler(req, res) {
 
     if (action === 'ping') return res.status(200).json({ ok: true });
 
-    /* ---------- Carregar dados iniciais ---------- */
     if (action === 'bootstrap') {
       const [uPages, wPages, ePages] = await Promise.all([
         queryAll(DB_USERS),
@@ -123,7 +122,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, users, wos });
     }
 
-    /* ---------- Criar ou Atualizar Utilizador / Equipa ---------- */
     if (action === 'saveUser') {
       const u = body.user;
       const props = {
@@ -155,7 +153,6 @@ export default async function handler(req, res) {
       }
     }
 
-    /* ---------- Excluir Equipa / Utilizador (Arquivar página no Notion) ---------- */
     if (action === 'deleteUser') {
       const nif = body.nif;
       const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: nif } });
@@ -169,7 +166,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    /* ---------- Criar ou Atualizar WO + Equipamentos ---------- */
     if (action === 'saveWo') {
       const w = body.wo;
       const props = {
@@ -237,7 +233,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, pageId });
     }
 
-    /* ---------- Validação automática em lote ---------- */
     if (action === 'batchValidateWos') {
       const ids = body.ids || [];
       for (const id of ids) {
