@@ -867,7 +867,13 @@
 
   /* ---------- Conferência e Validação Automática Excel / CSV da Empreiteira ---------- */
   async function processarTextoEmpreiteira(rawText) {
-    const linhas = rawText.split(/
+    const linhas = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const encontradas = new Map();
+    linhas.forEach(l => {
+      const m = l.toUpperCase().match(/\bWO-[A-Z0-9-]{4,24}\b/);
+      if (m) encontradas.set(m[0], { linha: l });
+    });
+
 ?
 /).map(l => l.trim()).filter(Boolean);
     const encontradas = new Map();
