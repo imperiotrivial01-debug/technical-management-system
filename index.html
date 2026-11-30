@@ -1,10 +1,11 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>Gestão de WOs</title>
-<meta name="claude:viewport-fit-sides" content="cover">
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gestão de WOs · Império Trivial</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@600;700&display=swap">
 <style>
-  /* Direção: ferramenta operacional densa, fundo neutro quente, laranja da marca só em ações e estado ativo.
-     Layout: cabeçalho + separadores por perfil (escritório / técnico); técnico em ecrãs largos de toque. */
   :root {
     --bg: #F5F4F2; --surface: #FFFFFF; --surface-2: #EEECE8; --line: #DAD6CF;
     --fg: #1C1A17; --muted: #66615A;
@@ -14,6 +15,10 @@
     --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
     --font-head: "Space Grotesk", "Inter", system-ui, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    color-scheme: light;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -25,18 +30,10 @@
       color-scheme: dark;
     }
   }
-  :root[data-theme="dark"] {
-    --bg: #121110; --surface: #1B1A18; --surface-2: #262421; --line: #373430;
-    --fg: #F1EFEC; --muted: #A5A097;
-    --accent: #FF7A3D; --accent-ink: #FF9A66; --accent-soft: #3A2417; --on-accent: #1A0D05;
-    --ok: #5CCB92; --ok-soft: #153325; --warn: #E8B650; --warn-soft: #3A2F12;
-    --bad: #FF8F84; --bad-soft: #3E1D19; --info: #7DB6F0; --info-soft: #17283A;
-    color-scheme: dark;
-  }
-
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body {
+    margin: 0;
     background: var(--bg); color: var(--fg);
     font: 400 14px/1.5 var(--font-body);
     padding-left: max(16px, env(safe-area-inset-left, 0px));
@@ -141,6 +138,8 @@
   .empty { color: var(--muted); padding: 14px 4px; }
   textarea.copy { width: 100%; min-height: 120px; font: 12px var(--font-mono); background: var(--surface-2); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
 
+  .rules-box { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; display: grid; gap: 4px; }
+
   /* Login */
   .login { max-width: 420px; margin: 24px auto 0; width: 100%; }
   .login form { display: grid; gap: 14px; }
@@ -153,8 +152,8 @@
   .opts { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
   .opt { display: block; cursor: pointer; }
   .opt input { position: absolute; opacity: 0; pointer-events: none; }
-  .opt span { display: block; padding: 14px 12px; border: 2px solid var(--line); border-radius: 10px; font: 600 16px var(--font-body); color: var(--fg); background: var(--surface); text-align: center; min-height: 54px; }
-  .opt small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+  .opt span { display: block; padding: 14px 12px; border: 2px solid var(--line); border-radius: 10px; font: 600 15px var(--font-body); color: var(--fg); background: var(--surface); text-align: center; min-height: 54px; }
+  .opt small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); margin-top: 2px; }
   .opt input:checked + span { border-color: var(--accent); background: var(--accent-soft); }
   .opt input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
   .opt.good input:checked + span { border-color: var(--ok); background: var(--ok-soft); }
@@ -175,6 +174,8 @@
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+</head>
+<body>
 
 <div class="wrap">
   <header class="top">
@@ -187,7 +188,7 @@
       </svg>
       <div>
         <div class="name">Gestão de WOs</div>
-        <div class="sub">Império Trivial · equipas no terreno</div>
+        <div class="sub">Império Trivial · Tabela de Pontos &amp; Equipas</div>
       </div>
     </div>
     <div class="ctl" id="ctl-user" hidden>
@@ -208,7 +209,7 @@
       <button type="button" class="linkish" data-act="ver-primeiro">Primeiro acesso? Criar palavra-passe</button>
     </form>
     <form id="pa-form" autocomplete="off" hidden>
-      <p class="muted" style="margin:0">O escritório tem de ter registado o seu NIF. Depois escolhe aqui a sua palavra-passe.</p>
+      <p class="muted" style="margin:0">O administrador tem de ter registado o seu NIF. Depois escolhe aqui a sua palavra-passe.</p>
       <div class="field"><label for="p-nif">NIF</label><input id="p-nif" type="text" inputmode="numeric" maxlength="9" placeholder="9 dígitos"></div>
       <div class="field"><label for="p-s1">Nova palavra-passe (mínimo 8 caracteres, com letras e números)</label><input id="p-s1" type="password" autocomplete="new-password"></div>
       <div class="field"><label for="p-s2">Repetir palavra-passe</label><input id="p-s2" type="password" autocomplete="new-password"></div>
@@ -226,14 +227,14 @@
       <a id="t-wos" data-papel="escritorio" href="#wos">WOs</a>
       <a id="t-equipamentos" data-papel="escritorio" href="#equipamentos">Equipamentos</a>
       <a id="t-autos" data-papel="escritorio" href="#autos">Autos mensais</a>
-      <a id="t-tecnicos" data-papel="escritorio" href="#tecnicos">Técnicos</a>
+      <a id="t-tecnicos" data-papel="escritorio" href="#tecnicos">Utilizadores &amp; Técnicos</a>
       <a id="t-nova" data-papel="tecnico" href="#nova">Nova WO</a>
       <a id="t-minhas" data-papel="tecnico" href="#minhas">As minhas WOs</a>
     </nav>
 
     <div class="demo" role="note" style="margin-bottom:14px">
-      <span>Protótipo com dados de exemplo. Tudo fica só neste navegador e não chega ao sistema da empresa. A segurança real (login, fotos, leitura de códigos) faz-se no servidor.</span>
-      <button type="button" class="btn sm" data-act="reset" id="btn-reset">Repor dados de exemplo</button>
+      <span><strong>Regras ativas:</strong> Inst. Padrão (5,0 pts) · Troca de Drop (3,5 pts) · Inst. 1P (3,2 pts) · Suporte/Adicional (1,5 pts) | Pós-Horário ≥18h (+25%) · Sábado (+50%) · Sábado ≥18h (+75%).</span>
+      <button type="button" class="btn sm" data-act="reset" id="btn-reset">Repor dados iniciais</button>
     </div>
 
     <main>
@@ -243,11 +244,11 @@
         <div class="cols">
           <div class="panel">
             <div class="panel-head">
-              <h2>Taxa de sucesso por equipa</h2>
+              <h2>Taxa de sucesso e pontos por equipa</h2>
               <div class="row"><label for="meta">Meta</label><input id="meta" type="number" min="0" max="100" step="1" value="90" style="width:72px"> <span class="muted">%</span></div>
             </div>
             <div id="painel-equipas" class="tw"></div>
-            <p class="small muted" style="margin:10px 0 0">Taxa de sucesso = WOs concluídas ÷ (concluídas + insucessos). WOs agendadas ou em curso não contam.</p>
+            <p class="small muted" style="margin:10px 0 0"><strong>Regra de Ouro:</strong> Contam apenas serviços validados no auto sem retorno ou retrabalho técnico.</p>
           </div>
           <div class="panel"><div class="panel-head"><h2>Motivos de insucesso</h2></div><div id="painel-motivos"></div></div>
         </div>
@@ -271,11 +272,11 @@
             <div class="hr" style="margin-top:0"></div>
             <div class="grid-form">
               <div class="field"><label for="nw-cliente">Cliente</label><select id="nw-cliente"></select></div>
-              <div class="field"><label for="nw-tipo">Tipo</label><select id="nw-tipo"></select></div>
+              <div class="field"><label for="nw-tipo">Tipo de Serviço</label><select id="nw-tipo"></select></div>
               <div class="field"><label for="nw-equipa">Equipa</label><select id="nw-equipa"></select></div>
               <div class="field"><label for="nw-data">Data</label><input id="nw-data" type="date" required></div>
+              <div class="field"><label for="nw-hora">Hora prevista</label><input id="nw-hora" type="time" value="10:00" required></div>
               <div class="field"><label for="nw-local">Localidade</label><input id="nw-local" type="text" placeholder="Ex.: Maia" required></div>
-              <div class="field"><label for="nw-pontos">Pontos previstos</label><input id="nw-pontos" type="number" min="1" max="20" value="1" required></div>
               <div class="row"><button type="submit" class="btn pri">Criar WO</button><button type="button" class="btn" data-act="nova">Cancelar</button></div>
             </div>
             <div id="nova-msg" role="status" style="margin-top:10px"></div>
@@ -309,14 +310,20 @@
         <div id="auto-tab" class="stack"></div>
       </section>
 
-      <!-- TÉCNICOS -->
-      <section id="v-tecnicos" class="stack" aria-label="Técnicos e acessos" hidden>
+      <!-- UTILIZADORES & TÉCNICOS -->
+      <section id="v-tecnicos" class="stack" aria-label="Utilizadores e técnicos" hidden>
         <div class="panel">
-          <div class="panel-head"><h2>Autorizar técnico</h2><span class="small muted">O técnico cria a própria palavra-passe no primeiro acesso</span></div>
+          <div class="panel-head"><h2>Autorizar novo utilizador</h2><span class="small muted">O utilizador cria a própria palavra-passe no primeiro acesso</span></div>
           <form id="tec-form" class="grid-form">
             <div class="field"><label for="tc-nome">Nome</label><input id="tc-nome" type="text" required></div>
             <div class="field"><label for="tc-nif">NIF</label><input id="tc-nif" type="text" inputmode="numeric" maxlength="9" required></div>
-            <div class="field"><label for="tc-equipa">Equipa</label><select id="tc-equipa"></select></div>
+            <div class="field"><label for="tc-papel">Perfil</label>
+              <select id="tc-papel">
+                <option value="tecnico">Técnico</option>
+                <option value="escritorio">Administrador</option>
+              </select>
+            </div>
+            <div class="field"><label for="tc-equipa">Equipa (se Técnico)</label><select id="tc-equipa"></select></div>
             <div class="row"><button type="submit" class="btn pri">Autorizar</button></div>
           </form>
           <div id="tec-msg" role="status" style="margin-top:10px"></div>
@@ -342,19 +349,21 @@
 (function () {
   'use strict';
 
-  /* ---------- Dados de referência (exemplo) ---------- */
+  /* ---------- Tabela de Pontos Império Trivial ---------- */
   const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   const EQUIPAS = [
     { id: 'E1', nome: 'Equipa 01', zona: 'Porto' }, { id: 'E2', nome: 'Equipa 02', zona: 'Gaia' },
     { id: 'E3', nome: 'Equipa 03', zona: 'Braga' }, { id: 'E4', nome: 'Equipa 04', zona: 'Famalicão' }
   ];
   const CLIENTES = ['Cliente A', 'Cliente B', 'Cliente C'];
+
   const TIPOS = {
-    inst: { nome: 'Instalação', preco: 32, desc: 'Ligação nova' },
-    sup:  { nome: 'Suporte', preco: 18, desc: 'Avaria ou assistência' },
-    drop: { nome: 'Troca de drop', preco: 25, desc: 'Cabo de acesso' },
-    add:  { nome: 'Adicional', preco: 14, desc: 'Ponto ou serviço extra' }
+    inst_padrao: { nome: 'Instalação Padrão', pts: 5.0, desc: '5,0 pts · Ligação padrão' },
+    troca_drop:  { nome: 'Troca de Drop',     pts: 3.5, desc: '3,5 pts · Cabo de acesso' },
+    inst_1p:     { nome: 'Instalação 1P',     pts: 3.2, desc: '3,2 pts · Serviço 1P' },
+    sup_add:     { nome: 'Suporte / Adicional', pts: 1.5, desc: '1,5 pts · Avaria ou extra' }
   };
+
   const ESTADOS = {
     agendada: { nome: 'Agendada', cls: 'mut' }, curso: { nome: 'Em curso', cls: 'info' },
     concluida: { nome: 'Concluída', cls: 'ok' }, insucesso: { nome: 'Insucesso', cls: 'bad' }
@@ -363,14 +372,14 @@
   const TIPOS_EQ = ['ONT', 'Router', 'Box TV', 'Repetidor Wi-Fi', 'Outro'];
   const MOTIVOS = ['Cliente ausente', 'Acesso não autorizado', 'Fibra danificada / sem sinal', 'Equipamento em falta', 'Morada incorreta'];
   const LOCAIS = ['Porto', 'Matosinhos', 'Maia', 'Gaia', 'Gondomar', 'Braga', 'Guimarães', 'Famalicão', 'Vila do Conde', 'Póvoa de Varzim', 'Penafiel'];
-  const KEY = 'wo-proto-v2';
+  const KEY = 'wo-imperio-trivial-emerson-v5';
   const SERIAL_RE = /^[A-Z0-9-]{6,24}$/;
 
   /* ---------- Utilitários ---------- */
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const eur = n => n.toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
   const ratio = (a, b) => (b ? a / b : null);
+  const fmtPts = n => Number(n || 0).toLocaleString('pt-PT', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
   const fmtPct = v => (v == null ? '—' : (v * 100).toLocaleString('pt-PT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' %');
   const fmtData = d => d.slice(8, 10) + '/' + d.slice(5, 7);
   const mesLabel = ym => MESES[Number(ym.slice(5, 7)) - 1] + ' ' + ym.slice(0, 4);
@@ -378,7 +387,74 @@
   const eqCurto = id => eqNome(id).split(' · ')[0];
   const pill = (cls, txt) => '<span class="pill ' + cls + '">' + esc(txt) + '</span>';
   const pad = (n, l) => String(n).padStart(l, '0');
-  function agoraTs() { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1, 2) + '-' + pad(d.getDate(), 2) + 'T' + pad(d.getHours(), 2) + ':' + pad(d.getMinutes(), 2); }
+  const round2 = n => Math.round(n * 100) / 100;
+
+  function formatarLocalTs(d) {
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1, 2) + '-' + pad(d.getDate(), 2) + 'T' + pad(d.getHours(), 2) + ':' + pad(d.getMinutes(), 2);
+  }
+  function agoraTs() { return formatarLocalTs(new Date()); }
+
+  /* ---------- Servidor de Hora (Europe/Lisbon) + Fallback Telemóvel ---------- */
+  async function obterDataHoraOficial() {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3000);
+    try {
+      const resp = await fetch('https://worldtimeapi.org/api/timezone/Europe/Lisbon', {
+        signal: ctrl.signal,
+        cache: 'no-store'
+      });
+      clearTimeout(timer);
+      if (resp.ok) {
+        const json = await resp.json();
+        if (json && typeof json.datetime === 'string' && json.datetime.length >= 16) {
+          return { ts: json.datetime.slice(0, 16), fonte: 'Servidor' };
+        }
+      }
+    } catch (e) {
+      clearTimeout(timer);
+    }
+    return { ts: agoraTs(), fonte: 'Telemóvel' };
+  }
+
+  /* ---------- Cálculo de Pontos e Regras Extraordinárias ---------- */
+  function analisarRegrasHorario(tsIso) {
+    const s = (tsIso && tsIso.length >= 16) ? tsIso : agoraTs();
+    const [dataPart, horaPart] = s.split('T');
+    const [y, m, d] = dataPart.split('-').map(Number);
+    const [hh] = horaPart.split(':').map(Number);
+
+    const dt = new Date(y, m - 1, d);
+    const isSabado = dt.getDay() === 6;
+    const isPosHorario = hh >= 18;
+
+    let bonusPct = 0;
+    const etiquetas = [];
+
+    if (isSabado) {
+      bonusPct += 50;
+      etiquetas.push('Sábado +50%');
+    }
+    if (isPosHorario) {
+      bonusPct += 25;
+      etiquetas.push('Pós-Horário ≥18h +25%');
+    }
+
+    const mult = round2(1 + bonusPct / 100);
+    return {
+      isSabado,
+      isPosHorario,
+      bonusPct,
+      mult,
+      etiqueta: etiquetas.length ? etiquetas.join(' + ') : 'Horário normal'
+    };
+  }
+
+  function calcularPontosWo(tipoKey, tsIso) {
+    const base = (TIPOS[tipoKey] && TIPOS[tipoKey].pts) || 0;
+    const regra = analisarRegrasHorario(tsIso);
+    const total = round2(base * regra.mult);
+    return { base, mult: regra.mult, bonusPct: regra.bonusPct, total, etiqueta: regra.etiqueta };
+  }
 
   /* NIF português: 9 dígitos com dígito de controlo (módulo 11) */
   function nifValido(n) {
@@ -390,7 +466,7 @@
   }
   function nifDe(base8) { let s = 0; for (let i = 0; i < 8; i++) s += Number(base8[i]) * (9 - i); let c = 11 - (s % 11); if (c >= 10) c = 0; return base8 + c; }
 
-  /* Palavras-passe: PBKDF2 com sal (só para o protótipo; em produção, no servidor com bcrypt/argon2) */
+  /* Palavras-passe: PBKDF2 com sal */
   const b64 = u => btoa(String.fromCharCode.apply(null, u));
   const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   async function hashSenha(senha, salt) {
@@ -412,26 +488,58 @@
       const ym = y + '-' + pad(m + 1, 2); let seq = 0;
       const dias = new Date(y, m + 1, 0).getDate();
       for (let d = 1; d <= dias; d++) {
-        const dow = new Date(y, m, d).getDay(); if (dow === 0 || dow === 6) continue;
+        const dow = new Date(y, m, d).getDay();
+        if (dow === 0) continue;
+        if (dow === 6 && r() < 0.45) continue;
+
         EQUIPAS.forEach(eq => {
-          const n = 1 + Math.floor(r() * 2.4);
+          const n = dow === 6 ? (r() < 0.6 ? 1 : 0) : (1 + Math.floor(r() * 2.2));
           for (let i = 0; i < n; i++) {
-            const x = r(); const tipo = x < 0.55 ? 'inst' : x < 0.8 ? 'sup' : x < 0.9 ? 'drop' : 'add';
-            const pontos = tipo === 'inst' ? 1 + Math.floor(r() * 4) : tipo === 'add' ? 1 + Math.floor(r() * 2) : 1;
+            const x = r();
+            const tipo = x < 0.45 ? 'inst_padrao' : x < 0.65 ? 'troca_drop' : x < 0.82 ? 'inst_1p' : 'sup_add';
             const data = ym + '-' + pad(d, 2);
-            const w = { id: 'WO-' + y + pad(m + 1, 2) + '-' + pad(++seq, 4), data, cliente: CLIENTES[Math.floor(r() * CLIENTES.length)],
-              local: LOCAIS[Math.floor(r() * LOCAIS.length)], tipo, equipa: eq.id, pontos, validados: 0, estado: 'concluida', motivo: '',
-              usouEquip: false, equip: [], validada: true, registadoPor: '' };
+            const hora = r() < 0.22 ? (18 + Math.floor(r() * 3)) : (9 + Math.floor(r() * 9));
+            const min = Math.floor(r() * 59);
+            const enviadoEm = data + 'T' + pad(hora, 2) + ':' + pad(min, 2);
+            const calc = calcularPontosWo(tipo, enviadoEm);
+
+            const w = {
+              id: 'WO-' + y + pad(m + 1, 2) + '-' + pad(++seq, 4),
+              data,
+              enviadoEm,
+              fonteHora: 'Servidor',
+              cliente: CLIENTES[Math.floor(r() * CLIENTES.length)],
+              local: LOCAIS[Math.floor(r() * LOCAIS.length)],
+              tipo,
+              equipa: eq.id,
+              pontos: calc.total,
+              validados: 0,
+              estado: 'concluida',
+              motivo: '',
+              usouEquip: false,
+              equip: [],
+              validada: true,
+              registadoPor: ''
+            };
+
             const hoje = ym === '2026-11' && d === 30;
-            if (hoje) { w.estado = r() < 0.5 ? 'curso' : 'agendada'; w.validada = true; }
-            else if (r() > probSucesso[eq.id]) { w.estado = 'insucesso'; w.motivo = MOTIVOS[Math.floor(r() * MOTIVOS.length)]; }
-            else {
-              w.validados = (pontos > 1 && r() < 0.1) ? pontos - 1 : pontos;
-              const ts = () => data + 'T' + pad(9 + Math.floor(r() * 8), 2) + ':' + pad(Math.floor(r() * 59), 2);
-              const add = (pre, tp, mov) => w.equip.push({ serial: serial(pre), tipo: tp, mov, ts: ts(), leitura: leit(), fotoOk: true });
-              if (tipo === 'inst') { add('ONT', 'ONT', 'instalado'); if (r() < 0.6) add('RTR', 'Router', 'instalado'); if (r() < 0.4) add('STB', 'Box TV', 'instalado'); }
-              else if (tipo === 'sup' && r() < 0.35) { add('ONT', 'ONT', 'recolhido'); add('ONT', 'ONT', 'instalado'); }
-              else if (tipo === 'add') { add(r() < 0.5 ? 'STB' : 'REP', r() < 0.5 ? 'Box TV' : 'Repetidor Wi-Fi', 'instalado'); }
+            if (hoje) {
+              w.estado = r() < 0.5 ? 'curso' : 'agendada';
+              w.validada = true;
+            } else if (r() > probSucesso[eq.id]) {
+              w.estado = 'insucesso';
+              w.motivo = MOTIVOS[Math.floor(r() * MOTIVOS.length)];
+            } else {
+              w.validados = calc.total;
+              const add = (pre, tp, mov) => w.equip.push({ serial: serial(pre), tipo: tp, mov, ts: enviadoEm, leitura: leit(), fotoOk: true });
+              if (tipo === 'inst_padrao' || tipo === 'inst_1p') {
+                add('ONT', 'ONT', 'instalado');
+                if (tipo === 'inst_padrao' && r() < 0.6) add('RTR', 'Router', 'instalado');
+              } else if (tipo === 'troca_drop' && r() < 0.25) {
+                add('ONT', 'ONT', 'recolhido'); add('ONT', 'ONT', 'instalado');
+              } else if (tipo === 'sup_add' && r() < 0.5) {
+                add('REP', 'Repetidor Wi-Fi', 'instalado');
+              }
               w.usouEquip = w.equip.length > 0;
             }
             wos.push(w);
@@ -441,24 +549,30 @@
     });
     return wos;
   }
+
   function utilizadoresIniciais() {
-    const u = [{ nif: nifDe('50000001'), nome: 'Escritório', equipa: '', papel: 'escritorio', ativo: true, salt: '', hash: '' }];
+    const u = [
+      { nif: '518664627', nome: 'Emerson Oliveira', equipa: '', papel: 'escritorio', ativo: true, salt: '', hash: '' }
+    ];
     EQUIPAS.forEach((e, i) => u.push({ nif: nifDe('2000000' + (i + 1)), nome: 'Técnico ' + (i + 1), equipa: e.id, papel: 'tecnico', ativo: true, salt: '', hash: '' }));
     return u;
   }
 
   /* ---------- Estado e persistência ---------- */
-  const precosIniciais = () => { const p = {}; Object.keys(TIPOS).forEach(k => (p[k] = TIPOS[k].preco)); return p; };
-  const S = { wos: [], users: [], precos: precosIniciais(), fechados: {}, mes: '2026-11', meta: 90, user: null,
-    sel: null, detMsg: null, limite: 40, copiaTxt: null, falhas: {}, nova: null };
+  const S = {
+    wos: [], users: [], fechados: {}, mes: '2026-11', meta: 90, user: null,
+    sel: null, detMsg: null, limite: 40, copiaTxt: null, falhas: {}, nova: null
+  };
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ wos: S.wos, users: S.users, precos: S.precos, fechados: S.fechados }, (k, v) => (k === 'foto' ? undefined : v))); } catch (e) { /* sem armazenamento */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ wos: S.wos, users: S.users, fechados: S.fechados }, (k, v) => (k === 'foto' ? undefined : v))); } catch (e) {}
   }
   function load() {
     try {
       const d = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (d && Array.isArray(d.wos) && d.wos.length && Array.isArray(d.users) && d.users.length) { S.wos = d.wos; S.users = d.users; S.precos = Object.assign(precosIniciais(), d.precos); S.fechados = d.fechados || {}; return; }
-    } catch (e) { /* ignora */ }
+      if (d && Array.isArray(d.wos) && d.wos.length && Array.isArray(d.users) && d.users.length) {
+        S.wos = d.wos; S.users = d.users; S.fechados = d.fechados || {}; return;
+      }
+    } catch (e) {}
     S.wos = gerar(); S.users = utilizadoresIniciais();
   }
   const byId = id => S.wos.find(w => w.id === id);
@@ -478,73 +592,101 @@
   function estatEquipa(lista) {
     const c = lista.filter(w => w.estado === 'concluida').length, i = lista.filter(w => w.estado === 'insucesso').length;
     const fech = lista.filter(w => !aberta(w));
-    return { total: lista.length, c, i, taxa: ratio(c, c + i),
-      pv: lista.reduce((a, w) => a + (faturavel(w) ? w.validados : 0), 0), pp: fech.reduce((a, w) => a + w.pontos, 0),
-      eq: lista.reduce((a, w) => a + w.equip.length, 0), pvd: lista.filter(porValidar).length };
+    return {
+      total: lista.length, c, i, taxa: ratio(c, c + i),
+      pv: round2(lista.reduce((a, w) => a + (faturavel(w) ? Number(w.validados || 0) : 0), 0)),
+      pp: round2(fech.reduce((a, w) => a + Number(w.pontos || 0), 0)),
+      eq: lista.reduce((a, w) => a + w.equip.length, 0),
+      pvd: lista.filter(porValidar).length
+    };
   }
   function renderPainel() {
     const lista = wosMes(), t = estatEquipa(lista), meta = S.meta / 100;
     $('#painel-kpis').innerHTML =
       '<div class="kpi"><div class="l">WOs no mês</div><div class="v">' + t.total + '</div><div class="s">' + lista.filter(aberta).length + ' abertas · ' + t.pvd + ' por validar</div></div>' +
       '<div class="kpi"><div class="l">Taxa de sucesso</div><div class="v">' + fmtPct(t.taxa) + '</div><div class="s">' + t.c + ' concluídas · ' + t.i + ' insucessos</div></div>' +
-      '<div class="kpi"><div class="l">Pontos validados</div><div class="v">' + t.pv + '</div><div class="s">de ' + t.pp + ' previstos (' + fmtPct(ratio(t.pv, t.pp)) + ')</div></div>' +
+      '<div class="kpi"><div class="l">Pontos validados</div><div class="v">' + fmtPts(t.pv) + '</div><div class="s">de ' + fmtPts(t.pp) + ' previstos (' + fmtPct(ratio(t.pv, t.pp)) + ')</div></div>' +
       '<div class="kpi"><div class="l">Equipamentos registados</div><div class="v">' + t.eq + '</div><div class="s">instalados e recolhidos</div></div>';
-    const linhas = EQUIPAS.map(e => ({ e, s: estatEquipa(lista.filter(w => w.equipa === e.id)) })).sort((a, b) => (b.s.taxa == null ? -1 : b.s.taxa) - (a.s.taxa == null ? -1 : a.s.taxa));
+    const linhas = EQUIPAS.map(e => ({ e, s: estatEquipa(lista.filter(w => w.equipa === e.id)) })).sort((a, b) => (b.s.pv - a.s.pv));
     $('#painel-equipas').innerHTML = '<table><thead><tr><th>Equipa</th><th>Taxa de sucesso</th><th class="n">WOs</th><th class="n">Pontos validados</th><th class="n">Equip.</th><th>Meta</th></tr></thead><tbody>' +
-      linhas.map(({ e, s }) => { const ok = s.taxa != null && s.taxa >= meta;
+      linhas.map(({ e, s }) => {
+        const ok = s.taxa != null && s.taxa >= meta;
         return '<tr><td><strong>' + esc(e.nome) + '</strong><div class="small muted">' + esc(e.zona) + '</div></td>' +
           '<td><div class="bar"><div class="track"><div class="fill' + (ok ? '' : ' bad') + '" style="width:' + (s.taxa == null ? 0 : Math.round(s.taxa * 100)) + '%"></div></div><span class="t">' + fmtPct(s.taxa) + '</span></div></td>' +
-          '<td class="n">' + s.total + '</td><td class="n">' + s.pv + ' / ' + s.pp + '</td><td class="n">' + s.eq + '</td>' +
-          '<td>' + (s.taxa == null ? pill('mut', 'Sem dados') : ok ? pill('ok', 'Na meta') : pill('bad', 'Abaixo da meta')) + '</td></tr>'; }).join('') + '</tbody></table>';
+          '<td class="n">' + s.total + '</td><td class="n"><strong>' + fmtPts(s.pv) + '</strong> / ' + fmtPts(s.pp) + '</td><td class="n">' + s.eq + '</td>' +
+          '<td>' + (s.taxa == null ? pill('mut', 'Sem dados') : ok ? pill('ok', 'Na meta') : pill('bad', 'Abaixo da meta')) + '</td></tr>';
+      }).join('') + '</tbody></table>';
     const cont = {}; lista.filter(w => w.estado === 'insucesso').forEach(w => { cont[w.motivo] = (cont[w.motivo] || 0) + 1; });
     const ord = Object.entries(cont).sort((a, b) => b[1] - a[1]), max = ord.length ? ord[0][1] : 1;
     $('#painel-motivos').innerHTML = ord.length ? ord.map(([m, n]) => '<div style="margin-bottom:12px"><div class="row" style="justify-content:space-between"><span>' + esc(m) + '</span><strong class="num">' + n + '</strong></div><div class="bar"><div class="track"><div class="fill acc" style="width:' + Math.round(n / max * 100) + '%"></div></div></div></div>').join('') : '<p class="empty">Sem insucessos neste mês.</p>';
   }
 
-  /* ---------- WOs (escritório) ---------- */
+  /* ---------- WOs (administrador) ---------- */
   function filtrar() {
     const q = $('#f-q').value.trim().toLowerCase(), eq = $('#f-eq').value, es = $('#f-es').value;
     return wosMes().filter(w => (!q || w.id.toLowerCase().includes(q) || w.local.toLowerCase().includes(q)) && (!eq || w.equipa === eq) &&
       (!es || (es === 'validar' ? porValidar(w) : w.estado === es))).sort((a, b) => (a.data === b.data ? (a.id < b.id ? 1 : -1) : a.data < b.data ? 1 : -1));
   }
-  function estadoPill(w) { const e = ESTADOS[w.estado]; return pill(e.cls, e.nome) + (porValidar(w) ? ' ' + pill('warn', 'Por validar') : '') + (bloqueada(w) ? ' <span class="small muted">· bloqueada</span>' : ''); }
+  function estadoPill(w) {
+    const e = ESTADOS[w.estado];
+    return pill(e.cls, e.nome) + (porValidar(w) ? ' ' + pill('warn', 'Por validar') : '') + (bloqueada(w) ? ' <span class="small muted">· bloqueada</span>' : '');
+  }
   function renderLista() {
     const f = filtrar(), vis = f.slice(0, S.limite);
     if (!f.length) { $('#wo-lista').innerHTML = '<p class="empty">Nenhuma WO encontrada com estes filtros.</p>'; return; }
-    $('#wo-lista').innerHTML = '<table><thead><tr><th>WO</th><th>Data</th><th>Cliente</th><th>Tipo</th><th>Local</th><th>Equipa</th><th class="n">Pontos</th><th class="n">Equip.</th><th>Estado</th></tr></thead><tbody>' +
-      vis.map(w => '<tr class="' + (S.sel === w.id ? 'sel' : '') + '"><td><button type="button" class="linkbtn" data-act="abrir" data-id="' + esc(w.id) + '">' + esc(w.id) + '</button></td>' +
-        '<td class="num">' + fmtData(w.data) + '</td><td>' + esc(w.cliente) + '</td><td>' + esc(TIPOS[w.tipo].nome) + '</td><td>' + esc(w.local) + '</td><td>' + esc(eqCurto(w.equipa)) + '</td>' +
-        '<td class="n">' + (faturavel(w) ? w.validados : '–') + ' / ' + w.pontos + '</td><td class="n">' + w.equip.length + '</td><td>' + estadoPill(w) + '</td></tr>').join('') + '</tbody></table>' +
+    $('#wo-lista').innerHTML = '<table><thead><tr><th>WO</th><th>Data / Hora</th><th>Cliente</th><th>Serviço</th><th>Equipa</th><th class="n">Pontos</th><th>Regra Horário</th><th>Estado</th></tr></thead><tbody>' +
+      vis.map(w => {
+        const tsRef = w.enviadoEm || (w.data + 'T10:00');
+        const horaStr = tsRef.slice(11, 16);
+        const regra = analisarRegrasHorario(tsRef);
+        return '<tr class="' + (S.sel === w.id ? 'sel' : '') + '"><td><button type="button" class="linkbtn" data-act="abrir" data-id="' + esc(w.id) + '">' + esc(w.id) + '</button></td>' +
+          '<td class="num">' + fmtData(w.data) + ' <span class="muted small">' + esc(horaStr) + '</span></td>' +
+          '<td>' + esc(w.cliente) + '<div class="small muted">' + esc(w.local) + '</div></td>' +
+          '<td>' + esc(TIPOS[w.tipo].nome) + '</td>' +
+          '<td>' + esc(eqCurto(w.equipa)) + '</td>' +
+          '<td class="n"><strong>' + (faturavel(w) ? fmtPts(w.validados) : '–') + '</strong> / ' + fmtPts(w.pontos) + '</td>' +
+          '<td>' + (regra.bonusPct > 0 ? pill('info', regra.etiqueta) : '<span class="small muted">Normal</span>') + '</td>' +
+          '<td>' + estadoPill(w) + '</td></tr>';
+      }).join('') + '</tbody></table>' +
       '<div class="row" style="justify-content:space-between;margin-top:10px"><span class="small muted">A mostrar ' + vis.length + ' de ' + f.length + ' WOs</span>' + (f.length > vis.length ? '<button type="button" class="btn sm" data-act="mais">Mostrar mais</button>' : '') + '</div>';
   }
   function eqTabela(w, acoes) {
     if (!w.equip.length) return '<p class="empty" style="padding:6px 0">' + (w.usouEquip === false && !aberta(w) ? 'Esta WO não usou equipamento.' : 'Sem equipamentos registados.') + '</p>';
     return '<div class="tw"><table><thead><tr><th>Movimento</th><th>Número de série</th><th>Tipo</th><th>Leitura</th><th>Foto</th><th></th></tr></thead><tbody>' +
-      w.equip.map(x => { const l = LEITURAS[x.leitura] || ['mut', '—'];
+      w.equip.map(x => {
+        const l = LEITURAS[x.leitura] || ['mut', '—'];
         return '<tr><td>' + pill(x.mov === 'instalado' ? 'ok' : 'info', x.mov === 'instalado' ? 'Instalado' : 'Recolhido') + '</td><td class="mono">' + esc(x.serial) + '</td><td>' + esc(x.tipo) + '</td><td>' + pill(l[0], l[1]) + '</td>' +
           '<td>' + (x.foto ? '<img class="thumb" style="width:40px;height:40px" alt="Foto da etiqueta" src="' + esc(x.foto) + '">' : x.fotoOk ? '<span class="small muted">Anexada</span>' : '–') + '</td>' +
-          '<td class="n">' + (acoes ? '<button type="button" class="btn sm danger" data-act="rem-eq" data-id="' + esc(w.id) + '" data-serial="' + esc(x.serial) + '" data-mov="' + x.mov + '">Remover</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+          '<td class="n">' + (acoes ? '<button type="button" class="btn sm danger" data-act="rem-eq" data-id="' + esc(w.id) + '" data-serial="' + esc(x.serial) + '" data-mov="' + x.mov + '">Remover</button>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
   }
   function renderDetalhe() {
     const el = $('#wo-detalhe'), w = byId(S.sel);
     if (!w) { el.innerHTML = ''; return; }
     const lock = bloqueada(w), ab = aberta(w), pv = porValidar(w);
+    const tsRef = w.enviadoEm || (w.data + 'T10:00');
+    const calc = calcularPontosWo(w.tipo, tsRef);
+
     let h = '<div class="panel" id="det-panel"><div class="panel-head"><h2><span class="mono">' + esc(w.id) + '</span> ' + estadoPill(w) + '</h2><button type="button" class="btn sm" data-act="fechar-det">Fechar</button></div>' +
-      '<dl class="facts"><div><dt>Cliente</dt><dd>' + esc(w.cliente) + '</dd></div><div><dt>Tipo</dt><dd>' + esc(TIPOS[w.tipo].nome) + '</dd></div><div><dt>Local</dt><dd>' + esc(w.local) + '</dd></div>' +
-      '<div><dt>Data</dt><dd>' + esc(w.data.split('-').reverse().join('/')) + '</dd></div><div><dt>Equipa</dt><dd>' + esc(eqNome(w.equipa)) + '</dd></div>' +
-      '<div><dt>Pontos</dt><dd>' + (faturavel(w) ? w.validados + ' validados de ' : '') + w.pontos + ' previstos</dd></div>' +
+      '<dl class="facts"><div><dt>Cliente</dt><dd>' + esc(w.cliente) + '</dd></div><div><dt>Serviço</dt><dd>' + esc(TIPOS[w.tipo].nome) + ' (' + fmtPts(calc.base) + ' pts base)</dd></div><div><dt>Local</dt><dd>' + esc(w.local) + '</dd></div>' +
+      '<div><dt>Data e Hora</dt><dd>' + esc(w.data.split('-').reverse().join('/')) + ' às ' + esc(tsRef.slice(11, 16)) + (w.fonteHora ? ' <span class="small muted">(' + esc(w.fonteHora) + ')</span>' : '') + '</dd></div>' +
+      '<div><dt>Regra Aplicada</dt><dd>' + pill(calc.bonusPct > 0 ? 'info' : 'mut', calc.etiqueta) + '</dd></div>' +
+      '<div><dt>Equipa</dt><dd>' + esc(eqNome(w.equipa)) + '</dd></div>' +
+      '<div><dt>Pontos</dt><dd><strong>' + (faturavel(w) ? fmtPts(w.validados) + ' validados de ' : '') + fmtPts(w.pontos) + '</strong></dd></div>' +
       (w.motivo ? '<div><dt>Motivo do insucesso</dt><dd>' + esc(w.motivo) + '</dd></div>' : '') +
       (w.registadoPor ? '<div><dt>Enviada por</dt><dd class="mono">' + esc(w.registadoPor) + '</dd></div>' : '') + '</dl>';
     if (lock) h += '<div class="msg warn" style="margin-bottom:12px">O auto de ' + esc(mesLabel(w.data.slice(0, 7))) + ' de ' + esc(w.cliente) + ' está fechado. Esta WO já não pode ser alterada.</div>';
     h += '<h3 style="margin-bottom:6px">Equipamentos (' + w.equip.length + ')</h3>' + eqTabela(w, ab && !lock);
+
     if (pv && !lock) {
-      h += '<div class="hr"></div><h3 style="margin-bottom:8px">Validação do escritório</h3><div class="grid-form">' +
-        (w.estado === 'concluida' ? '<div class="field"><label for="d-val">Pontos validados (máx. ' + w.pontos + ')</label><input id="d-val" type="number" min="0" max="' + w.pontos + '" value="' + w.pontos + '"></div>' : '') +
+      h += '<div class="hr"></div><h3 style="margin-bottom:8px">Validação administrativa</h3><div class="grid-form">' +
+        (w.estado === 'concluida' ? '<div class="field"><label for="d-val">Pontos a validar (calculado: ' + fmtPts(w.pontos) + ')</label><input id="d-val" type="number" step="0.05" min="0" max="50" value="' + w.pontos + '"></div>' : '') +
         '<div class="row"><button type="button" class="btn pri" data-act="validar" data-id="' + esc(w.id) + '">Validar WO</button><button type="button" class="btn" data-act="reabrir" data-id="' + esc(w.id) + '">Devolver ao técnico</button></div></div>';
     } else if (ab && !lock) {
       h += '<div class="row" style="margin-top:10px">' + (w.estado === 'agendada' ? '<button type="button" class="btn" data-act="iniciar" data-id="' + esc(w.id) + '">Iniciar trabalho</button>' : '') + '</div>' +
         '<div class="hr"></div><div class="grid-form">' +
-        '<div class="field"><label for="d-val">Pontos validados (máx. ' + w.pontos + ')</label><input id="d-val" type="number" min="0" max="' + w.pontos + '" value="' + w.pontos + '"></div>' +
+        '<div class="field"><label for="d-hora">Hora de conclusão</label><input id="d-hora" type="time" value="' + esc(tsRef.slice(11, 16)) + '" data-wo-hora="' + esc(w.id) + '"></div>' +
+        '<div class="field"><label for="d-val">Pontos calculados</label><input id="d-val" type="number" step="0.05" min="0" max="50" value="' + w.pontos + '"></div>' +
         '<div class="row"><button type="button" class="btn pri" data-act="concluir" data-id="' + esc(w.id) + '">Concluir WO</button></div>' +
         '<div class="field"><label for="d-mot">Motivo do insucesso</label><select id="d-mot">' + MOTIVOS.map(m => '<option>' + esc(m) + '</option>').join('') + '</select></div>' +
         '<div class="row"><button type="button" class="btn danger" data-act="insucesso" data-id="' + esc(w.id) + '">Registar insucesso</button></div></div>';
@@ -555,7 +697,7 @@
     el.innerHTML = h + '</div>';
   }
 
-  /* ---------- Equipamentos (escritório) ---------- */
+  /* ---------- Equipamentos (administrador) ---------- */
   function renderEquip() {
     const todos = []; wosMes().forEach(w => w.equip.forEach(e => todos.push({ w, e })));
     const ins = todos.filter(x => x.e.mov === 'instalado').length, rec = todos.length - ins;
@@ -567,36 +709,55 @@
     const f = todos.filter(x => (!q || x.e.serial.includes(q) || x.w.id.toUpperCase().includes(q)) && (!mv || x.e.mov === mv) && (!le || x.e.leitura === le))
       .sort((a, b) => (a.e.ts < b.e.ts ? 1 : a.e.ts > b.e.ts ? -1 : 0));
     $('#eq-lista').innerHTML = f.length ? '<table><thead><tr><th>Quando</th><th>Movimento</th><th>Número de série</th><th>Tipo</th><th>Leitura</th><th>WO</th><th>Equipa</th></tr></thead><tbody>' +
-      f.slice(0, 80).map(({ w, e }) => { const l = LEITURAS[e.leitura] || ['mut', '—'];
+      f.slice(0, 80).map(({ w, e }) => {
+        const l = LEITURAS[e.leitura] || ['mut', '—'];
         return '<tr><td class="num">' + esc(e.ts.replace('T', ' ')) + '</td><td>' + pill(e.mov === 'instalado' ? 'ok' : 'info', e.mov === 'instalado' ? 'Instalado' : 'Recolhido') + '</td><td class="mono">' + esc(e.serial) + '</td><td>' + esc(e.tipo) + '</td><td>' + pill(l[0], l[1]) + '</td>' +
-          '<td><button type="button" class="linkbtn" data-act="abrir-wo" data-id="' + esc(w.id) + '">' + esc(w.id) + '</button></td><td>' + esc(eqCurto(w.equipa)) + '</td></tr>'; }).join('') + '</tbody></table>' +
+          '<td><button type="button" class="linkbtn" data-act="abrir-wo" data-id="' + esc(w.id) + '">' + esc(w.id) + '</button></td><td>' + esc(eqCurto(w.equipa)) + '</td></tr>';
+      }).join('') + '</tbody></table>' +
       (f.length > 80 ? '<p class="small muted">A mostrar 80 de ' + f.length + '. Refine a pesquisa para ver os restantes.</p>' : '') : '<p class="empty">Nenhum equipamento encontrado.</p>';
   }
 
-  /* ---------- Autos mensais ---------- */
+  /* ---------- Autos mensais (sem valores monetários) ---------- */
   function calcAuto() {
     const cli = $('#a-cli').value, lista = wosMes().filter(w => !cli || w.cliente === cli);
-    const linhas = Object.keys(TIPOS).map(k => { const ws = lista.filter(w => w.tipo === k && faturavel(w)); const pts = ws.reduce((a, w) => a + w.validados, 0); return { k, wos: ws.length, pts, preco: S.precos[k], total: pts * S.precos[k] }; });
-    const porEq = EQUIPAS.map(e => { const ws = lista.filter(w => w.equipa === e.id && faturavel(w)); return { e, p: ws.reduce((a, w) => a + w.validados, 0), v: ws.reduce((a, w) => a + w.validados * S.precos[w.tipo], 0) }; });
-    return { cli, lista, linhas, porEq, total: linhas.reduce((a, l) => a + l.total, 0), ins: lista.filter(w => w.estado === 'insucesso'), abertas: lista.filter(aberta).length,
-      pvd: lista.filter(porValidar).length, rejeit: lista.filter(faturavel).reduce((a, w) => a + (w.pontos - w.validados), 0) };
+    const linhas = Object.keys(TIPOS).map(k => {
+      const ws = lista.filter(w => w.tipo === k && faturavel(w));
+      const pts = round2(ws.reduce((a, w) => a + Number(w.validados || 0), 0));
+      return { k, wos: ws.length, base: TIPOS[k].pts, pts };
+    });
+    const porEq = EQUIPAS.map(e => {
+      const ws = lista.filter(w => w.equipa === e.id && faturavel(w));
+      const p = round2(ws.reduce((a, w) => a + Number(w.validados || 0), 0));
+      return { e, wos: ws.length, p };
+    });
+    const totalPts = round2(linhas.reduce((a, l) => a + l.pts, 0));
+    const rejeit = round2(lista.filter(faturavel).reduce((a, w) => a + Math.max(0, Number(w.pontos || 0) - Number(w.validados || 0)), 0));
+    return {
+      cli, lista, linhas, porEq, totalPts,
+      ins: lista.filter(w => w.estado === 'insucesso'),
+      abertas: lista.filter(aberta).length,
+      pvd: lista.filter(porValidar).length,
+      rejeit
+    };
   }
   function renderAutos() {
     const a = calcAuto(), fechado = a.cli && S.fechados[chaveAuto(S.mes, a.cli)];
     $('#a-estado').innerHTML = !a.cli ? '<span class="muted">Escolha um cliente para fechar o auto.</span>' : fechado ? pill('ok', 'Auto fechado') : pill('warn', 'Rascunho');
-    let h = '<div class="panel"><div class="panel-head"><h2>Auto de medição · ' + esc(mesLabel(S.mes)) + (a.cli ? ' · ' + esc(a.cli) : ' · todos os clientes') + '</h2><span class="small muted">Preços de exemplo, editáveis</span></div><div class="tw"><table><thead><tr><th>Tipo</th><th class="n">WOs concluídas</th><th class="n">Pontos validados</th><th class="n">Preço por ponto</th><th class="n">Total</th></tr></thead><tbody>' +
-      a.linhas.map(l => '<tr><td>' + esc(TIPOS[l.k].nome) + '</td><td class="n">' + l.wos + '</td><td class="n">' + l.pts + '</td><td class="n"><input type="number" min="0" step="0.5" value="' + l.preco + '" data-preco="' + l.k + '" aria-label="Preço por ponto: ' + esc(TIPOS[l.k].nome) + '" style="width:92px;text-align:right"' + (fechado ? ' disabled' : '') + '></td><td class="n">' + eur(l.total) + '</td></tr>').join('') +
-      '</tbody><tfoot><tr><td colspan="2">Total a faturar</td><td class="n">' + a.linhas.reduce((x, l) => x + l.pts, 0) + '</td><td></td><td class="n">' + eur(a.total) + '</td></tr></tfoot></table></div></div>';
-    h += '<div class="cols"><div class="panel"><div class="panel-head"><h2>Produção por equipa</h2></div><div class="tw"><table><thead><tr><th>Equipa</th><th class="n">Pontos validados</th><th class="n">Valor</th></tr></thead><tbody>' +
-      a.porEq.map(x => '<tr><td>' + esc(x.e.nome) + ' <span class="muted small">· ' + esc(x.e.zona) + '</span></td><td class="n">' + x.p + '</td><td class="n">' + eur(x.v) + '</td></tr>').join('') + '</tbody></table></div></div>' +
-      '<div class="panel"><div class="panel-head"><h2>Fora do auto</h2></div>' +
-      '<p style="margin:0 0 6px">' + pill('bad', a.ins.length + ' insucessos') + ' não faturáveis</p>' +
-      '<p style="margin:0 0 6px">' + pill(a.rejeit ? 'warn' : 'mut', a.rejeit + ' pontos rejeitados') + ' na validação</p>' +
+    let h = '<div class="panel"><div class="panel-head"><h2>Auto de pontos · ' + esc(mesLabel(S.mes)) + (a.cli ? ' · ' + esc(a.cli) : ' · todos os clientes') + '</h2><span class="small muted">Inclui acréscimos de Pós-Horário (+25%) e Sábado (+50% / +75%)</span></div><div class="tw"><table><thead><tr><th>Tipo de Serviço</th><th class="n">Pontos Base</th><th class="n">WOs validadas</th><th class="n">Total Pontos (c/ regras)</th></tr></thead><tbody>' +
+      a.linhas.map(l => '<tr><td>' + esc(TIPOS[l.k].nome) + '</td><td class="n">' + fmtPts(l.base) + ' pts</td><td class="n">' + l.wos + '</td><td class="n"><strong>' + fmtPts(l.pts) + ' pts</strong></td></tr>').join('') +
+      '</tbody><tfoot><tr><td colspan="2">Total de pontos validados no auto</td><td class="n">' + a.linhas.reduce((x, l) => x + l.wos, 0) + '</td><td class="n">' + fmtPts(a.totalPts) + ' pts</td></tr></tfoot></table></div></div>';
+
+    h += '<div class="cols"><div class="panel"><div class="panel-head"><h2>Pontuação por equipa</h2></div><div class="tw"><table><thead><tr><th>Equipa</th><th class="n">WOs validadas</th><th class="n">Pontos validados</th></tr></thead><tbody>' +
+      a.porEq.map(x => '<tr><td>' + esc(x.e.nome) + ' <span class="muted small">· ' + esc(x.e.zona) + '</span></td><td class="n">' + x.wos + '</td><td class="n"><strong>' + fmtPts(x.p) + ' pts</strong></td></tr>').join('') + '</tbody></table></div></div>' +
+      '<div class="panel"><div class="panel-head"><h2>Fora do auto (Regra de Ouro)</h2></div>' +
+      '<p style="margin:0 0 6px">' + pill('bad', a.ins.length + ' insucessos') + ' sem retorno/validação</p>' +
+      '<p style="margin:0 0 6px">' + pill(a.rejeit > 0 ? 'warn' : 'mut', fmtPts(a.rejeit) + ' pts descontados') + ' na validação</p>' +
       '<p style="margin:0 0 6px">' + pill(a.pvd ? 'warn' : 'ok', a.pvd + ' por validar') + (a.pvd ? ' enviadas pelos técnicos' : '') + '</p>' +
       '<p style="margin:0">' + pill(a.abertas ? 'warn' : 'ok', a.abertas + ' WOs abertas') + (a.abertas ? ' ainda por fechar' : '') + '</p></div></div>';
+
     const pode = a.cli && !fechado && a.abertas === 0 && a.pvd === 0;
     h += '<div class="panel"><div class="row">' + (fechado ? '<button type="button" class="btn" data-act="reabrir-auto">Reabrir auto</button>' : '<button type="button" class="btn pri" data-act="fechar-auto"' + (pode ? '' : ' disabled') + '>Fechar auto do mês</button>') +
-      '<button type="button" class="btn" data-act="copiar-auto">Copiar tabela</button><span class="small muted">' +
+      '<button type="button" class="btn" data-act="copiar-auto">Copiar tabela de pontos</button><span class="small muted">' +
       (!a.cli ? 'Selecione um cliente para fechar.' : fechado ? 'Fechado: as WOs deste cliente e mês estão bloqueadas.' : (a.abertas || a.pvd) ? 'Conclua e valide todas as WOs antes de fechar.' : 'Ao fechar, as WOs deste cliente e mês ficam bloqueadas.') + '</span></div>' +
       (S.copiaTxt ? '<textarea class="copy" id="copia-area" readonly aria-label="Texto do auto para copiar" style="margin-top:12px">' + esc(S.copiaTxt) + '</textarea>' : '') + '</div>';
     $('#auto-tab').innerHTML = h;
@@ -604,17 +765,21 @@
   }
   function textoAuto() {
     const a = calcAuto();
-    const rows = [['Tipo', 'WOs concluídas', 'Pontos validados', 'Preço por ponto', 'Total']].concat(a.linhas.map(l => [TIPOS[l.k].nome, l.wos, l.pts, l.preco, l.total]), [['Total', '', a.linhas.reduce((x, l) => x + l.pts, 0), '', a.total]]);
-    return 'Auto de medição ' + mesLabel(S.mes) + (a.cli ? ' - ' + a.cli : '') + '\n' + rows.map(r => r.join('\t')).join('\n');
+    const rows = [['Tipo de Serviço', 'Pontos Base', 'WOs validadas', 'Total Pontos']]
+      .concat(a.linhas.map(l => [TIPOS[l.k].nome, fmtPts(l.base), l.wos, fmtPts(l.pts)]), [['Total', '', a.linhas.reduce((x, l) => x + l.wos, 0), fmtPts(a.totalPts)]]);
+    return 'Auto de pontos ' + mesLabel(S.mes) + (a.cli ? ' - ' + a.cli : '') + '\n' + rows.map(r => r.join('\t')).join('\n');
   }
 
-  /* ---------- Técnicos e acessos (escritório) ---------- */
+  /* ---------- Utilizadores e Técnicos (administrador) ---------- */
   function renderTecnicos() {
-    $('#tec-lista').innerHTML = '<table><thead><tr><th>Nome</th><th>NIF</th><th>Equipa</th><th>Perfil</th><th>Acesso</th><th></th></tr></thead><tbody>' +
-      S.users.map(u => { const est = !u.ativo ? pill('bad', 'Desativado') : u.hash ? pill('ok', 'Ativo') : pill('warn', 'Por ativar');
-        return '<tr><td>' + esc(u.nome) + '</td><td class="mono">' + esc(u.nif) + '</td><td>' + (u.equipa ? esc(eqCurto(u.equipa)) : '–') + '</td><td>' + (u.papel === 'escritorio' ? 'Escritório' : 'Técnico') + '</td><td>' + est + '</td><td class="n"><div class="row" style="justify-content:flex-end">' +
+    $('#tec-lista').innerHTML = '<table><thead><tr><th>Nome</th><th>NIF</th><th>Perfil</th><th>Equipa</th><th>Acesso</th><th></th></tr></thead><tbody>' +
+      S.users.map(u => {
+        const est = !u.ativo ? pill('bad', 'Desativado') : u.hash ? pill('ok', 'Ativo') : pill('warn', 'Por ativar');
+        const isAdmin = u.papel === 'escritorio';
+        return '<tr><td><strong>' + esc(u.nome) + '</strong></td><td class="mono">' + esc(u.nif) + '</td><td>' + (isAdmin ? pill('info', 'Administrador') : 'Técnico') + '</td><td>' + (u.equipa ? esc(eqCurto(u.equipa)) : '–') + '</td><td>' + est + '</td><td class="n"><div class="row" style="justify-content:flex-end">' +
           (u.hash ? '<button type="button" class="btn sm" data-act="repor-senha" data-nif="' + esc(u.nif) + '">Repor palavra-passe</button>' : '') +
-          (u.nif !== S.user.nif ? '<button type="button" class="btn sm ' + (u.ativo ? 'danger' : '') + '" data-act="toggle-user" data-nif="' + esc(u.nif) + '">' + (u.ativo ? 'Desativar' : 'Ativar') + '</button>' : '') + '</div></td></tr>'; }).join('') + '</tbody></table>';
+          (u.nif !== S.user.nif ? '<button type="button" class="btn sm ' + (u.ativo ? 'danger' : '') + '" data-act="toggle-user" data-nif="' + esc(u.nif) + '">' + (u.ativo ? 'Desativar' : 'Ativar') + '</button>' : '') + '</div></td></tr>';
+      }).join('') + '</tbody></table>';
   }
 
   /* ---------- Técnico: análise da foto ---------- */
@@ -625,7 +790,7 @@
   async function lerCodigos(canvas) {
     const out = new Set(); let suportado = false;
     if ('BarcodeDetector' in window) {
-      try { const fm = await BarcodeDetector.getSupportedFormats(); const det = new BarcodeDetector({ formats: fm }); const r = await det.detect(canvas); suportado = true; r.forEach(b => b.rawValue && out.add(b.rawValue)); } catch (e) { /* tenta a alternativa */ }
+      try { const fm = await BarcodeDetector.getSupportedFormats(); const det = new BarcodeDetector({ formats: fm }); const r = await det.detect(canvas); suportado = true; r.forEach(b => b.rawValue && out.add(b.rawValue)); } catch (e) {}
     }
     if (!out.size && window.ZXing) {
       try {
@@ -634,7 +799,7 @@
         const rd = new ZXing.MultiFormatReader(); rd.setHints(hints);
         const bmp = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(canvas)));
         const r = rd.decode(bmp); if (r && r.getText()) out.add(r.getText());
-      } catch (e) { /* nenhum código encontrado */ }
+      } catch (e) {}
     }
     return { codigos: Array.from(out).map(c => String(c).replace(/\s+/g, '').toUpperCase()), suportado };
   }
@@ -660,8 +825,8 @@
   }
 
   /* ---------- Técnico: assistente Nova WO ---------- */
-  function novoFluxo() { return { step: 1, wo: '', cliente: S.ultimoCliente || CLIENTES[0], resultado: '', tipo: '', usou: '', motivo: '', inst: [], rec: [], pend: null, msg: null, enviada: null }; }
-  const radios = (nome, lista, val, cls) => '<div class="opts" role="radiogroup">' + lista.map(([v, t, s, c]) => '<label class="opt ' + (c || '') + '"><input type="radio" name="n-' + nome + '" data-bind="' + nome + '" value="' + v + '"' + (val === v ? ' checked' : '') + '><span>' + esc(t) + (s ? '<small>' + esc(s) + '</small>' : '') + '</span></label>').join('') + '</div>';
+  function novoFluxo() { return { step: 1, wo: '', cliente: S.ultimoCliente || CLIENTES[0], resultado: '', tipo: '', usou: '', motivo: '', inst: [], rec: [], pend: null, msg: null, enviada: null, enviando: false }; }
+  const radios = (nome, lista, val) => '<div class="opts" role="radiogroup">' + lista.map(([v, t, s, c]) => '<label class="opt ' + (c || '') + '"><input type="radio" name="n-' + nome + '" data-bind="' + nome + '" value="' + v + '"' + (val === v ? ' checked' : '') + '><span>' + esc(t) + (s ? '<small>' + esc(s) + '</small>' : '') + '</span></label>').join('') + '</div>';
   const passos = n => '<div class="steps" aria-label="Passo ' + n + ' de 3">' + [1, 2, 3].map(i => '<i class="' + (i <= n ? 'on' : '') + '"></i>').join('') + '</div>';
   function listaEq(arr, mov) {
     return arr.length ? arr.map((e, i) => '<div class="eqitem">' + (e.foto ? '<img alt="Foto da etiqueta" src="' + esc(e.foto) + '">' : '<span class="thumb"></span>') +
@@ -691,15 +856,22 @@
   function renderNova() {
     const n = S.nova, el = $('#nova-body'); let h = '';
     if (n.enviada) {
-      el.innerHTML = '<div class="panel" style="display:grid;gap:14px"><div class="msg ok" role="status"><strong>WO ' + esc(n.enviada) + ' enviada.</strong> O escritório vai validar.</div><button type="button" class="btn pri lg block" data-act="outra-wo">Registar outra WO</button></div>'; return;
+      const ev = n.enviada;
+      el.innerHTML = '<div class="panel" style="display:grid;gap:14px">' +
+        '<div class="msg ok" role="status"><strong>WO ' + esc(ev.id) + ' enviada.</strong> O escritório vai validar.' +
+        '<div class="small" style="margin-top:6px">Hora registada: <strong>' + esc(ev.ts.replace('T', ' ')) + '</strong> (' + esc(ev.fonteHora) + ') · Regra: <strong>' + esc(ev.etiqueta) + '</strong> (' + fmtPts(ev.pontos) + ' pts previstos)</div></div>' +
+        '<button type="button" class="btn pri lg block" data-act="outra-wo">Registar outra WO</button></div>';
+      return;
     }
     if (n.step === 1) {
+      const prevRegra = analisarRegrasHorario(agoraTs());
       h = '<div class="panel" style="display:grid;gap:18px">' + passos(1) + '<h2>Dados da WO</h2>' +
+        '<div class="rules-box"><div><strong>Regras de horário atuais:</strong> ' + esc(prevRegra.etiqueta) + '</div><div class="muted">A hora exata será obtida pelo servidor no envio (ou pelo telemóvel em 2.º plano).</div></div>' +
         '<div class="field"><label class="qlabel" for="n-wo">Número da WO <em>*</em></label><input id="n-wo" type="text" data-bind="wo" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Ex.: WO-12345678" value="' + esc(n.wo) + '"></div>' +
         '<div class="field"><label class="qlabel" for="n-cliente">Cliente <em>*</em></label><select id="n-cliente" data-bind="cliente">' + CLIENTES.map(c => '<option' + (n.cliente === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></div>' +
         '<div><span class="qlabel">A WO foi concluída? <em>*</em></span>' + radios('resultado', [['sucesso', 'Com sucesso', '', 'good'], ['insucesso', 'Sem sucesso', '', 'badc']], n.resultado) + '</div>' +
         (n.resultado === 'insucesso' ? '<div class="field"><label class="qlabel" for="n-motivo">Motivo do insucesso <em>*</em></label><select id="n-motivo" data-bind="motivo"><option value="">Selecione…</option>' + MOTIVOS.map(m => '<option' + (n.motivo === m ? ' selected' : '') + '>' + esc(m) + '</option>').join('') + '</select></div>' : '') +
-        '<div><span class="qlabel">Tipo de WO <em>*</em></span>' + radios('tipo', Object.keys(TIPOS).map(k => [k, TIPOS[k].nome, TIPOS[k].desc]), n.tipo) + '</div>' +
+        '<div><span class="qlabel">Tipo de Serviço <em>*</em></span>' + radios('tipo', Object.keys(TIPOS).map(k => [k, TIPOS[k].nome, TIPOS[k].desc]), n.tipo) + '</div>' +
         '<div><span class="qlabel">Usou equipamento? <em>*</em></span>' + radios('usou', [['sim', 'Sim'], ['nao', 'Não']], n.usou) + '</div>' +
         (n.msg ? '<div class="msg bad" role="alert">' + esc(n.msg) + '</div>' : '') + '<button type="button" class="btn pri lg block" data-act="n-continuar">Continuar</button></div>';
     } else if (n.step === 2) {
@@ -712,11 +884,11 @@
       const tp = TIPOS[n.tipo];
       h = '<div class="panel" style="display:grid;gap:14px">' + passos(3) + '<h2>Confirme e envie</h2><dl class="facts" style="grid-template-columns:1fr 1fr">' +
         '<div><dt>WO</dt><dd class="mono">' + esc(n.wo) + '</dd></div><div><dt>Cliente</dt><dd>' + esc(n.cliente) + '</dd></div>' +
-        '<div><dt>Resultado</dt><dd>' + (n.resultado === 'sucesso' ? pill('ok', 'Com sucesso') : pill('bad', 'Sem sucesso')) + '</dd></div><div><dt>Tipo</dt><dd>' + esc(tp ? tp.nome : '') + '</dd></div>' +
+        '<div><dt>Resultado</dt><dd>' + (n.resultado === 'sucesso' ? pill('ok', 'Com sucesso') : pill('bad', 'Sem sucesso')) + '</dd></div><div><dt>Serviço</dt><dd>' + esc(tp ? tp.nome : '') + ' (' + (tp ? fmtPts(tp.pts) : '0') + ' pts base)</dd></div>' +
         (n.resultado === 'insucesso' ? '<div><dt>Motivo</dt><dd>' + esc(n.motivo) + '</dd></div>' : '') +
         '<div><dt>Equipamento</dt><dd>' + (n.usou === 'sim' ? n.inst.length + ' instalado(s), ' + n.rec.length + ' recolhido(s)' : 'Não usou') + '</dd></div></dl>' +
         (n.msg ? '<div class="msg bad" role="alert">' + esc(n.msg) + '</div>' : '') +
-        '<div class="row"><button type="button" class="btn lg" data-act="n-voltar">Voltar</button><button type="button" class="btn pri lg" style="flex:1" data-act="n-enviar">Enviar WO</button></div></div>';
+        '<div class="row"><button type="button" class="btn lg" data-act="n-voltar"' + (n.enviando ? ' disabled' : '') + '>Voltar</button><button type="button" class="btn pri lg" style="flex:1" data-act="n-enviar"' + (n.enviando ? ' disabled' : '') + '>' + (n.enviando ? 'A sincronizar hora e enviar…' : 'Enviar WO') + '</button></div></div>';
     }
     el.innerHTML = h;
   }
@@ -727,7 +899,7 @@
       if (!/^[A-Z0-9-]{4,24}$/.test(wo)) falta.push('o número da WO (4 a 24 letras, números ou hífen)');
       if (!n.resultado) falta.push('se a WO foi com sucesso ou sem sucesso');
       if (n.resultado === 'insucesso' && !n.motivo) falta.push('o motivo do insucesso');
-      if (!n.tipo) falta.push('o tipo de WO');
+      if (!n.tipo) falta.push('o tipo de serviço');
       if (!n.usou) falta.push('se usou equipamento');
       if (falta.length) { n.msg = 'Falta indicar: ' + falta.join('; ') + '.'; return renderNova(); }
       const ex = byId(wo);
@@ -741,20 +913,56 @@
     }
     renderNova(); window.scrollTo({ top: 0 });
   }
-  function enviarWo() {
+  async function enviarWo() {
     const n = S.nova, user = S.user;
+    if (n.enviando) return;
+    n.enviando = true; n.msg = null; renderNova();
+
+    const horaOficial = await obterDataHoraOficial();
+    const tsEnvio = horaOficial.ts;
+    const hoje = tsEnvio.slice(0, 10);
+    const calc = calcularPontosWo(n.tipo, tsEnvio);
+
     let w = byId(n.wo);
-    const base = { cliente: n.cliente, tipo: n.tipo, estado: n.resultado === 'sucesso' ? 'concluida' : 'insucesso', motivo: n.resultado === 'insucesso' ? n.motivo : '', usouEquip: n.usou === 'sim',
-      equip: n.usou === 'sim' ? n.inst.concat(n.rec).map(e => Object.assign({}, e)) : [], validada: false, validados: 0, registadoPor: user.nif, enviadoEm: agoraTs() };
-    if (w) { if (bloqueada(w) || !aberta(w)) { n.msg = 'Esta WO já não pode ser alterada.'; return renderNova(); } Object.assign(w, base); }
-    else {
-      const hoje = agoraTs().slice(0, 10);
-      w = Object.assign({ id: n.wo, data: hoje, local: '—', equipa: user.equipa, pontos: 1 }, base);
-      if (bloqueada(w)) { n.msg = 'O auto deste mês e cliente já está fechado. Fale com o escritório.'; return renderNova(); }
+    const base = {
+      cliente: n.cliente,
+      tipo: n.tipo,
+      estado: n.resultado === 'sucesso' ? 'concluida' : 'insucesso',
+      motivo: n.resultado === 'insucesso' ? n.motivo : '',
+      usouEquip: n.usou === 'sim',
+      equip: n.usou === 'sim' ? n.inst.concat(n.rec).map(e => Object.assign({}, e, { ts: tsEnvio })) : [],
+      validada: false,
+      pontos: n.resultado === 'sucesso' ? calc.total : 0,
+      validados: 0,
+      registadoPor: user.nif,
+      enviadoEm: tsEnvio,
+      fonteHora: horaOficial.fonte
+    };
+
+    if (w) {
+      if (bloqueada(w) || !aberta(w)) { n.enviando = false; n.msg = 'Esta WO já não pode ser alterada.'; return renderNova(); }
+      w.data = hoje;
+      Object.assign(w, base);
+    } else {
+      w = Object.assign({ id: n.wo, data: hoje, local: '—', equipa: user.equipa }, base);
+      if (bloqueada(w)) { n.enviando = false; n.msg = 'O auto deste mês e cliente já está fechado. Fale com o escritório.'; return renderNova(); }
       S.wos.push(w);
     }
-    for (const e of w.equip) { const dup = findSerial(e.serial, e.mov, w.id); if (dup) { n.msg = 'O número ' + e.serial + ' já foi registado na WO ' + dup.w.id + '.'; if (S.wos.indexOf(w) === S.wos.length - 1 && !byId(n.wo + '_')) { /* mantém */ } return renderNova(); } }
-    n.enviada = w.id; save(); renderNova();
+
+    for (const e of w.equip) {
+      const dup = findSerial(e.serial, e.mov, w.id);
+      if (dup) { n.enviando = false; n.msg = 'O número ' + e.serial + ' já foi registado na WO ' + dup.w.id + '.'; return renderNova(); }
+    }
+
+    n.enviando = false;
+    n.enviada = {
+      id: w.id,
+      ts: tsEnvio,
+      fonteHora: horaOficial.fonte,
+      etiqueta: calc.etiqueta,
+      pontos: w.pontos
+    };
+    save(); renderNova();
   }
   async function processarFoto(file) {
     const p = S.nova && S.nova.pend; if (!p || !file) return;
@@ -782,7 +990,12 @@
 
   function renderMinhas() {
     const mine = S.wos.filter(w => w.registadoPor === S.user.nif).sort((a, b) => ((b.enviadoEm || '') > (a.enviadoEm || '') ? 1 : -1));
-    $('#min-lista').innerHTML = mine.length ? mine.map(w => '<div class="eqitem"><div class="info"><div class="mono">' + esc(w.id) + '</div><div class="small muted">' + esc(w.cliente) + ' · ' + esc(TIPOS[w.tipo].nome) + ' · ' + esc((w.enviadoEm || w.data).replace('T', ' ')) + '</div></div>' + estadoPill(w) + '</div>').join('') : '<p class="empty">Ainda não enviou nenhuma WO.</p>';
+    $('#min-lista').innerHTML = mine.length ? mine.map(w => {
+      const tsRef = w.enviadoEm || (w.data + 'T10:00');
+      const regra = analisarRegrasHorario(tsRef);
+      return '<div class="eqitem"><div class="info"><div class="mono">' + esc(w.id) + ' · <strong>' + fmtPts(w.estado === 'concluida' ? (w.validada ? w.validados : w.pontos) : 0) + ' pts</strong></div>' +
+        '<div class="small muted">' + esc(w.cliente) + ' · ' + esc(TIPOS[w.tipo].nome) + ' · ' + esc(tsRef.replace('T', ' ')) + (w.fonteHora ? ' (' + esc(w.fonteHora) + ')' : '') + ' · ' + esc(regra.etiqueta) + '</div></div>' + estadoPill(w) + '</div>';
+    }).join('') : '<p class="empty">Ainda não enviou nenhuma WO.</p>';
   }
 
   /* ---------- Orquestração ---------- */
@@ -805,19 +1018,19 @@
     const optEq = EQUIPAS.map(e => '<option value="' + e.id + '">' + esc(e.nome + ' · ' + e.zona) + '</option>').join('');
     $('#f-eq').innerHTML = '<option value="">Todas</option>' + optEq; $('#nw-equipa').innerHTML = optEq; $('#tc-equipa').innerHTML = optEq;
     $('#nw-cliente').innerHTML = CLIENTES.map(c => '<option>' + esc(c) + '</option>').join('');
-    $('#nw-tipo').innerHTML = Object.keys(TIPOS).map(k => '<option value="' + k + '">' + esc(TIPOS[k].nome) + '</option>').join('');
+    $('#nw-tipo').innerHTML = Object.keys(TIPOS).map(k => '<option value="' + k + '">' + esc(TIPOS[k].nome) + ' (' + fmtPts(TIPOS[k].pts) + ' pts)</option>').join('');
     const cur = $('#a-cli').value; $('#a-cli').innerHTML = '<option value="">Todos</option>' + CLIENTES.map(c => '<option>' + esc(c) + '</option>').join(''); $('#a-cli').value = cur;
     if (!$('#nw-data').value) $('#nw-data').value = '2026-11-30';
   }
   function mostrarDemoNifs() {
     const pend = S.users.filter(u => !u.hash && u.ativo);
-    $('#demo-nifs').innerHTML = pend.length ? '<strong>Demonstração.</strong> NIFs fictícios autorizados, ainda sem palavra-passe (use "Primeiro acesso"):<br>' +
-      pend.map(u => '<span class="mono">' + esc(u.nif) + '</span> · ' + esc(u.papel === 'escritorio' ? 'Escritório' : u.nome + ' (' + eqCurto(u.equipa) + ')')).join('<br>') : '<strong>Demonstração.</strong> Todos os acessos de exemplo já têm palavra-passe.';
+    $('#demo-nifs').innerHTML = pend.length ? '<strong>Utilizadores autorizados (use "Primeiro acesso" para definir senha):</strong><br>' +
+      pend.map(u => '<span class="mono">' + esc(u.nif) + '</span> · ' + esc(u.papel === 'escritorio' ? u.nome + ' (Administrador)' : u.nome + ' (' + eqCurto(u.equipa) + ')')).join('<br>') : 'Todos os utilizadores registados já possuem palavra-passe ativa.';
   }
   function entrar(u) {
     S.user = u; S.nova = novoFluxo(); S.sel = null; S.detMsg = null;
     $('#login').hidden = true; $('#app').hidden = false; $('#ctl-user').hidden = false;
-    $('#user-nome').textContent = u.nome + (u.equipa ? ' · ' + eqCurto(u.equipa) : '');
+    $('#user-nome').textContent = u.nome + (u.papel === 'escritorio' ? ' · Admin' : (u.equipa ? ' · ' + eqCurto(u.equipa) : ''));
     $('#mes-wrap').hidden = u.papel !== 'escritorio'; $('#btn-reset').hidden = u.papel !== 'escritorio';
     popularSelects(); renderAll(); vista(); window.scrollTo({ top: 0 });
   }
@@ -847,7 +1060,7 @@
     if (!SENHA_OK(s1)) return msgTxt(out, 'bad', 'A palavra-passe precisa de 8 ou mais caracteres, com letras e números.');
     if (s1 !== s2) return msgTxt(out, 'bad', 'As palavras-passe não coincidem.');
     const u = S.users.find(x => x.nif === nif);
-    if (!u || !u.ativo || u.hash) return msgTxt(out, 'bad', 'Não foi possível criar o acesso. Confirme o NIF com o escritório.');
+    if (!u || !u.ativo || u.hash) return msgTxt(out, 'bad', 'Não foi possível criar o acesso. Confirme o NIF com o administrador.');
     try { u.salt = novoSal(); u.hash = await hashSenha(s1, u.salt); } catch (e) { return msgTxt(out, 'bad', 'Este navegador não permite criar o acesso seguro.'); }
     save(); $('#p-s1').value = ''; $('#p-s2').value = ''; entrar(u);
   }
@@ -857,8 +1070,8 @@
     if (act === 'ver-primeiro') return verLogin(false);
     if (act === 'ver-login') return verLogin(true);
     if (act === 'sair') return sair();
-    if (act === 'reset') { S.wos = gerar(); S.users = utilizadoresIniciais(); S.precos = precosIniciais(); S.fechados = {}; S.sel = null; S.detMsg = null; S.copiaTxt = null; S.limite = 40; save(); sair(); return; }
-    /* escritório */
+    if (act === 'reset') { S.wos = gerar(); S.users = utilizadoresIniciais(); S.fechados = {}; S.sel = null; S.detMsg = null; S.copiaTxt = null; S.limite = 40; save(); sair(); return; }
+    /* administrador */
     if (act === 'nova') { const f = $('#nova-form'); f.hidden = !f.hidden; $('#nova-msg').innerHTML = ''; if (!f.hidden) $('#nw-local').focus(); return; }
     if (act === 'mais') { S.limite += 40; return renderLista(); }
     if (act === 'abrir-wo') { S.sel = id; S.detMsg = null; location.hash = 'wos'; renderAll(); const p = $('#det-panel'); if (p) p.scrollIntoView({ block: 'start' }); return; }
@@ -869,15 +1082,19 @@
     if (act === 'reabrir' && w && !bloqueada(w)) { w.estado = 'curso'; w.validados = 0; w.motivo = ''; w.validada = true; S.detMsg = { t: 'ok', m: 'WO reaberta.' }; save(); return renderAll(); }
     if (act === 'validar' && w && !bloqueada(w)) {
       let v = 0;
-      if (w.estado === 'concluida') { v = parseInt($('#d-val').value, 10); if (isNaN(v) || v < 1 || v > w.pontos) { S.detMsg = { t: 'bad', m: 'Pontos validados têm de estar entre 1 e ' + w.pontos + '.' }; return renderDetalhe(); } }
-      w.validados = v; w.validada = true; S.detMsg = { t: 'ok', m: 'WO validada.' }; save(); return renderAll();
+      if (w.estado === 'concluida') {
+        v = parseFloat($('#d-val').value);
+        if (isNaN(v) || v <= 0) { S.detMsg = { t: 'bad', m: 'Indique uma pontuação válida superior a 0.' }; return renderDetalhe(); }
+      }
+      w.validados = round2(v); w.validada = true; S.detMsg = { t: 'ok', m: 'WO validada com ' + fmtPts(w.validados) + ' pts.' }; save(); return renderAll();
     }
     if (act === 'concluir' && w) {
-      const v = parseInt($('#d-val').value, 10);
-      if (isNaN(v) || v < 0 || v > w.pontos) { S.detMsg = { t: 'bad', m: 'Pontos validados têm de estar entre 0 e ' + w.pontos + '.' }; return renderDetalhe(); }
-      if (v === 0) { S.detMsg = { t: 'bad', m: 'Nenhum ponto validado. Registe a WO como insucesso.' }; return renderDetalhe(); }
-      if (w.tipo === 'inst' && !instalados(w).length) { S.detMsg = { t: 'bad', m: 'Uma instalação precisa de pelo menos 1 equipamento instalado.' }; return renderDetalhe(); }
-      w.estado = 'concluida'; w.validados = v; w.motivo = ''; w.validada = true; S.detMsg = { t: 'ok', m: 'WO concluída com ' + v + ' ponto(s) validado(s).' }; save(); return renderAll();
+      const v = parseFloat($('#d-val').value);
+      if (isNaN(v) || v <= 0) { S.detMsg = { t: 'bad', m: 'Nenhum ponto validado. Registe a WO como insucesso.' }; return renderDetalhe(); }
+      if ((w.tipo === 'inst_padrao' || w.tipo === 'inst_1p') && !instalados(w).length) {
+        S.detMsg = { t: 'bad', m: 'Uma instalação precisa de pelo menos 1 equipamento instalado.' }; return renderDetalhe();
+      }
+      w.estado = 'concluida'; w.validados = round2(v); w.motivo = ''; w.validada = true; S.detMsg = { t: 'ok', m: 'WO concluída com ' + fmtPts(w.validados) + ' pts validados.' }; save(); return renderAll();
     }
     if (act === 'insucesso' && w) { w.estado = 'insucesso'; w.validados = 0; w.validada = true; w.motivo = $('#d-mot').value; S.detMsg = { t: 'warn', m: 'Insucesso registado: ' + w.motivo + '.' }; save(); return renderAll(); }
     if (act === 'fechar-auto') { const c = $('#a-cli').value; if (c) { S.fechados[chaveAuto(S.mes, c)] = true; S.copiaTxt = null; save(); renderAll(); } return; }
@@ -887,7 +1104,7 @@
       try { navigator.clipboard.writeText(t).then(() => { S.copiaTxt = null; renderAutos(); const b = $('[data-act="copiar-auto"]'); if (b) b.textContent = 'Copiado'; }, mostrar); } catch (e) { mostrar(); }
       return;
     }
-    if (act === 'repor-senha') { const u = S.users.find(x => x.nif === el.dataset.nif); if (u) { u.hash = ''; u.salt = ''; save(); renderTecnicos(); msgTxt($('#tec-msg'), 'ok', 'Palavra-passe de ' + u.nome + ' reposta. O técnico cria uma nova no primeiro acesso.'); } return; }
+    if (act === 'repor-senha') { const u = S.users.find(x => x.nif === el.dataset.nif); if (u) { u.hash = ''; u.salt = ''; save(); renderTecnicos(); msgTxt($('#tec-msg'), 'ok', 'Palavra-passe de ' + u.nome + ' reposta. O utilizador cria uma nova no primeiro acesso.'); } return; }
     if (act === 'toggle-user') { const u = S.users.find(x => x.nif === el.dataset.nif); if (u && u.nif !== S.user.nif) { u.ativo = !u.ativo; save(); renderTecnicos(); } return; }
     /* técnico */
     const n = S.nova;
@@ -912,7 +1129,14 @@
   });
   document.addEventListener('change', ev => {
     const t = ev.target;
-    if (t.dataset.preco) { const v = parseFloat(t.value); if (!isNaN(v) && v >= 0) { S.precos[t.dataset.preco] = v; save(); } renderAutos(); }
+    if (t.dataset.woHora) {
+      const w = byId(t.dataset.woHora);
+      if (w && t.value) {
+        w.enviadoEm = w.data + 'T' + t.value;
+        w.pontos = calcularPontosWo(w.tipo, w.enviadoEm).total;
+        save(); renderDetalhe(); renderLista();
+      }
+    }
     if (t.dataset.bind && S.nova) { S.nova[t.dataset.bind] = t.value; if (t.type === 'radio') { if (t.dataset.bind === 'resultado' && t.value === 'sucesso') S.nova.motivo = ''; renderNova(); } }
     if (t.dataset.bindpend && S.nova && S.nova.pend && t.tagName === 'SELECT') S.nova.pend[t.dataset.bindpend] = t.value;
   });
@@ -926,21 +1150,30 @@
   $('#meta').addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v)) { S.meta = Math.min(100, Math.max(0, v)); renderPainel(); } });
   $('#tec-form').addEventListener('submit', e => {
     e.preventDefault();
-    const nome = $('#tc-nome').value.trim(), nif = $('#tc-nif').value.trim(), out = $('#tec-msg');
+    const nome = $('#tc-nome').value.trim(), nif = $('#tc-nif').value.trim(), papel = $('#tc-papel').value, out = $('#tec-msg');
     if (!nome) return msgTxt(out, 'bad', 'Indique o nome.');
     if (!nifValido(nif)) return msgTxt(out, 'bad', 'NIF inválido. Confirme os 9 dígitos.');
     if (S.users.some(u => u.nif === nif)) return msgTxt(out, 'bad', 'Este NIF já está registado.');
-    S.users.push({ nif, nome, equipa: $('#tc-equipa').value, papel: 'tecnico', ativo: true, salt: '', hash: '' });
-    save(); $('#tc-nome').value = ''; $('#tc-nif').value = ''; renderTecnicos(); msgTxt(out, 'ok', nome + ' autorizado. O técnico faz o primeiro acesso com o NIF e escolhe a palavra-passe.');
+    const equipa = papel === 'tecnico' ? $('#tc-equipa').value : '';
+    S.users.push({ nif, nome, equipa, papel, ativo: true, salt: '', hash: '' });
+    save(); $('#tc-nome').value = ''; $('#tc-nif').value = ''; renderTecnicos(); msgTxt(out, 'ok', nome + ' autorizado (' + (papel === 'escritorio' ? 'Administrador' : 'Técnico') + '). O utilizador faz o primeiro acesso com o NIF e escolhe a palavra-passe.');
   });
   $('#nova-form').addEventListener('submit', e => {
     e.preventDefault();
-    const local = $('#nw-local').value.trim(), data = $('#nw-data').value, pontos = parseInt($('#nw-pontos').value, 10);
-    if (!local || !data || isNaN(pontos) || pontos < 1 || pontos > 20) { $('#nova-msg').innerHTML = '<div class="msg bad">Preencha a localidade, a data e entre 1 e 20 pontos.</div>'; return; }
+    const local = $('#nw-local').value.trim(), data = $('#nw-data').value, hora = $('#nw-hora').value || '10:00', tipo = $('#nw-tipo').value;
+    if (!local || !data) { $('#nova-msg').innerHTML = '<div class="msg bad">Preencha a localidade e a data.</div>'; return; }
     const ym = data.slice(0, 7), n = S.wos.filter(w => w.id.startsWith('WO-' + ym.replace('-', '') + '-')).length + 1;
-    const w = { id: 'WO-' + ym.replace('-', '') + '-' + pad(n, 4), data, cliente: $('#nw-cliente').value, local, tipo: $('#nw-tipo').value, equipa: $('#nw-equipa').value, pontos, validados: 0, estado: 'agendada', motivo: '', usouEquip: false, equip: [], validada: true, registadoPor: '' };
+    const enviadoEm = data + 'T' + hora;
+    const calc = calcularPontosWo(tipo, enviadoEm);
+    const w = {
+      id: 'WO-' + ym.replace('-', '') + '-' + pad(n, 4),
+      data, enviadoEm, fonteHora: 'Administrador',
+      cliente: $('#nw-cliente').value, local, tipo,
+      equipa: $('#nw-equipa').value, pontos: calc.total,
+      validados: 0, estado: 'agendada', motivo: '', usouEquip: false, equip: [], validada: true, registadoPor: ''
+    };
     if (bloqueada(w)) { $('#nova-msg').innerHTML = '<div class="msg bad">O auto desse mês e cliente está fechado. Não é possível criar WOs nele.</div>'; return; }
-    S.wos.push(w); S.mes = ym; S.sel = w.id; S.detMsg = { t: 'ok', m: 'WO criada e agendada.' };
+    S.wos.push(w); S.mes = ym; S.sel = w.id; S.detMsg = { t: 'ok', m: 'WO criada (' + fmtPts(calc.total) + ' pts previstos · ' + calc.etiqueta + ').' };
     $('#nova-form').hidden = true; $('#nw-local').value = ''; popularSelects(); save(); renderAll();
   });
   window.addEventListener('hashchange', vista);
@@ -948,5 +1181,5 @@
   load(); popularSelects(); mostrarDemoNifs();
 })();
 </script>
-
-</body></html>
+</body>
+</html>
