@@ -45,7 +45,7 @@ function normalizeGlobalCfg(raw) {
       inst_1p: numOr(vp.inst_1p, DEFAULT_GLOBAL_CFG.valoresPadrao.inst_1p),
       sup_add: numOr(vp.sup_add, DEFAULT_GLOBAL_CFG.valoresPadrao.sup_add)
     },
-    bonusHorarioEmValor: Boolean(r.bonusHorarioEmValor),
+    bonusHorarioEmValor: false,
     metas: {
       adminPontosMes: numOr(m.adminPontosMes, DEFAULT_GLOBAL_CFG.metas.adminPontosMes),
       adminValorMes: numOr(m.adminValorMes, DEFAULT_GLOBAL_CFG.metas.adminValorMes),
@@ -85,7 +85,7 @@ function normalizeTeamCfg(raw, globalCfg) {
       inst_1p: numOr(v.inst_1p, g.valoresPadrao.inst_1p),
       sup_add: numOr(v.sup_add, g.valoresPadrao.sup_add)
     },
-    bonusValor: r.bonusValor !== undefined ? Boolean(r.bonusValor) : Boolean(g.bonusHorarioEmValor),
+    bonusValor: false,
     metaCustom: Boolean(r.metaCustom),
     metaDia: numOr(r.metaDia, 0),
     metaMes: numOr(r.metaMes, 0),
@@ -268,7 +268,15 @@ module.exports = async function handler(req, res) {
     'Content-Type': 'application/json'
   };
 
-  const txt = s => ({ rich_text: [{ text: { content: String(s || '').slice(0, 1900) } }] });
+  const txt = s => {
+    const str = String(s || '');
+    if (!str) return { rich_text: [] };
+    const chunks = [];
+    for (let i = 0; i < str.length && chunks.length < 50; i += 1900) {
+      chunks.push({ text: { content: str.slice(i, i + 1900) } });
+    }
+    return { rich_text: chunks };
+  };
   const title = s => ({ title: [{ text: { content: String(s || '') } }] });
   const sel = s => (s ? { select: { name: String(s) } } : { select: null });
   const num = n => ({ number: Number(n || 0) });
@@ -655,12 +663,13 @@ module.exports = async function handler(req, res) {
       let savedCount = 0;
       const savedMap = {};
 
-      const cleanServ = (arr) => (Array.isArray(arr) ? arr : []).slice(0, 25).map(x => ({
-        cod: String(x.cod || '').slice(0, 20),
-        desc: String(x.desc || 'Serviço').slice(0, 65),
+      const cleanServ = (arr) => (Array.isArray(arr) ? arr : []).slice(0, 40).map(x => ({
+        cod: String(x.cod || '').slice(0, 24),
+        desc: String(x.desc || 'Serviço').slice(0, 80),
         qtd: Number(x.qtd || 0),
         unit: Math.round(Number(x.unit || 0) * 100) / 100,
-        total: Math.round(Number(x.total || 0) * 100) / 100
+        total: Math.round(Number(x.total || 0) * 100) / 100,
+        empTotal: Math.round(Number(x.empTotal || 0) * 100) / 100
       })).filter(x => x.qtd > 0);
 
       for (const it of items) {
@@ -673,9 +682,13 @@ module.exports = async function handler(req, res) {
         const totalServicos = Math.round(servicosDet.reduce((s, x) => s + Number(x.total || 0), 0) * 100) / 100;
         const totalBonif = Math.round(bonificacoes.reduce((s, x) => s + Math.abs(x.valor), 0) * 100) / 100;
         const totalPenal = Math.round(penalizacoes.reduce((s, x) => s + Math.abs(x.valor), 0) * 100) / 100;
+        const totalEmp = Math.round(Number(it.totalEmp || 0) * 100) / 100;
+        const wosUnicas = Number(it.wosUnicas || 0);
 
-        let payload = {
+        const payload = {
           empreiteira: String(it.empreiteira || '').slice(0, 40),
+          wosUnicas,
+          totalEmp,
           servicosDet,
           bonificacoes,
           penalizacoes,
@@ -684,24 +697,6 @@ module.exports = async function handler(req, res) {
           totalPenal,
           updatedAt: new Date().toISOString().slice(0, 16)
         };
-
-        // Garantir SEMPRE JSON válido abaixo do limite de 1900 caracteres do Notion rich_text
-        if (JSON.stringify(payload).length > 1800) {
-          payload.servicosDet = servicosDet.slice(0, 14).map(x => ({ cod: x.cod, desc: x.desc.slice(0, 30), qtd: x.qtd, unit: x.unit, total: x.total }));
-          payload.bonificacoes = bonificacoes.slice(0, 8).map(x => ({ desc: x.desc.slice(0, 30), valor: x.valor }));
-          payload.penalizacoes = penalizacoes.slice(0, 8).map(x => ({ desc: x.desc.slice(0, 30), valor: x.valor }));
-        }
-        while (JSON.stringify(payload).length > 1820) {
-          if (payload.penalizacoes.length > 3) payload.penalizacoes.pop();
-          else if (payload.bonificacoes.length > 3) payload.bonificacoes.pop();
-          else if (payload.servicosDet.length > 5) payload.servicosDet.pop();
-          else {
-            payload.servicosDet = payload.servicosDet.map(x => ({ cod: x.cod, desc: x.desc.slice(0, 16), qtd: x.qtd, unit: x.unit, total: x.total }));
-            payload.bonificacoes = payload.bonificacoes.map(x => ({ desc: x.desc.slice(0, 16), valor: x.valor }));
-            payload.penalizacoes = payload.penalizacoes.map(x => ({ desc: x.desc.slice(0, 16), valor: x.valor }));
-            break;
-          }
-        }
 
         const packed = packSaltAndCfg('', payload);
         const pageId = keyToPageId.get(key);
