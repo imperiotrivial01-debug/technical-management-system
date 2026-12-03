@@ -27,7 +27,8 @@ const DEFAULT_GLOBAL_CFG = {
     dupPontosMes: 550,
     dupValorDia: 225,
     dupValorMes: 4950
-  }
+  },
+  custosMensais: {}
 };
 
 function normalizeGlobalCfg(raw) {
@@ -58,7 +59,22 @@ function normalizeGlobalCfg(raw) {
       dupPontosMes: numOr(m.dupPontosMes, DEFAULT_GLOBAL_CFG.metas.dupPontosMes),
       dupValorDia: numOr(m.dupValorDia, DEFAULT_GLOBAL_CFG.metas.dupValorDia),
       dupValorMes: numOr(m.dupValorMes, DEFAULT_GLOBAL_CFG.metas.dupValorMes)
-    }
+    },
+    custosMensais: (function() {
+      const cm = r.custosMensais && typeof r.custosMensais === 'object' ? r.custosMensais : {};
+      const out = {};
+      Object.keys(cm).filter(k => /^\d{4}-\d{2}$/.test(k)).sort().slice(-36).forEach(ym => {
+        const c = cm[ym] && typeof cm[ym] === 'object' ? cm[ym] : {};
+        out[ym] = {
+          combustivel: numOr(c.combustivel, 0),
+          frota: numOr(c.frota, 0),
+          renda: numOr(c.renda, 0),
+          outros: numOr(c.outros, 0),
+          nota: String(c.nota || '').slice(0, 120)
+        };
+      });
+      return out;
+    })()
   };
 }
 
@@ -359,7 +375,7 @@ module.exports = async function handler(req, res) {
       });
       return map;
     }
-    const pages = await queryAll(DB_USERS, { property: 'Perfil', select: { equals: 'config_auto' } });
+    const pages = await queryAll(DB_USERS, { property: 'NIF', rich_text: { contains: '|' } });
     const map = {};
     pages.forEach(p => {
       const key = getTxt(p.properties.NIF);
@@ -382,7 +398,6 @@ module.exports = async function handler(req, res) {
     }
     const pages = await queryAll(DB_USERS, {
       and: [
-        { property: 'Perfil', select: { equals: 'config_auto' } },
         { property: 'NIF', rich_text: { equals: key } },
         { property: 'Ativo', checkbox: { equals: true } }
       ]
@@ -547,16 +562,14 @@ module.exports = async function handler(req, res) {
           if (parsedG.cfg) globalCfg = normalizeGlobalCfg(parsedG.cfg);
           return;
         }
-        if (perfilVal === 'config_auto') {
-          if (nifVal.startsWith('AJUSTE|')) {
-            const parts = nifVal.split('|');
-            if (parts.length >= 3) {
-              const ym = parts[1];
-              const teamNif = parts[2];
-              if (isAdmin || teamNif === currentUser.nif) {
-                const parsedA = parseSaltAndCfg(getTxt(pr.Salt));
-                if (parsedA.cfg) autoAjustes[`${ym}|${teamNif}`] = parsedA.cfg;
-              }
+        if (nifVal.startsWith('AJUSTE|')) {
+          const parts = nifVal.split('|');
+          if (parts.length >= 3) {
+            const ym = parts[1];
+            const teamNif = parts[2];
+            if (isAdmin || teamNif === currentUser.nif) {
+              const parsedA = parseSaltAndCfg(getTxt(pr.Salt));
+              if (parsedA.cfg) autoAjustes[`${ym}|${teamNif}`] = parsedA.cfg;
             }
           }
           return;
@@ -647,7 +660,7 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'Mês ou lista de ajustes inválidos.' });
       }
 
-      const existingPages = await queryAll(DB_USERS, { property: 'Perfil', select: { equals: 'config_auto' } });
+      const existingPages = await queryAll(DB_USERS, { property: 'NIF', rich_text: { starts_with: 'AJUSTE|' } });
       const keyToPageId = new Map();
       existingPages.forEach(p => {
         const k = getTxt(p.properties.NIF);
@@ -718,7 +731,7 @@ module.exports = async function handler(req, res) {
               properties: {
                 Nome: title(`Ajustes Auto ${ym} ${nif}`),
                 NIF: txt(key),
-                Perfil: sel('config_auto'),
+                Perfil: sel('escritorio'),
                 Ativo: chk(false),
                 Salt: txt(packed),
                 Hash: txt('')
@@ -851,10 +864,7 @@ module.exports = async function handler(req, res) {
       }
 
       const existing = await queryAll(DB_USERS, {
-        and: [
-          { property: 'Perfil', select: { equals: 'config_auto' } },
-          { property: 'NIF', rich_text: { equals: key } }
-        ]
+        property: 'NIF', rich_text: { equals: key }
       });
       if (existing.length) {
         await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
@@ -867,7 +877,7 @@ module.exports = async function handler(req, res) {
             properties: {
               Nome: title(`Auto Fechado ${key}`),
               NIF: txt(key),
-              Perfil: sel('config_auto'),
+              Perfil: sel('escritorio'),
               Ativo: chk(true)
             }
           })
