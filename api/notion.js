@@ -108,7 +108,6 @@ const ALLOWED_ORIGINS = [
   'http://localhost:3000'
 ];
 
-/* ---------- Criptografia & Tokens HMAC ---------- */
 function hashPassword(password, saltHex) {
   const derived = crypto.scryptSync(String(password).trim(), saltHex, 64);
   return 'scrypt:' + derived.toString('hex');
@@ -144,7 +143,6 @@ function verifyToken(token, secret) {
   }
 }
 
-/* ---------- Hora Oficial Europe/Lisbon & Cálculo de Pontos ---------- */
 function getLisbonTimestamp() {
   const now = new Date();
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -184,7 +182,6 @@ function calcularPontosServidor(tipoKey, tsIso) {
   return Math.round(base * mult * 100) / 100;
 }
 
-/* ---------- Rate Limiting em Memória por IP/NIF ---------- */
 const loginAttempts = new Map();
 function checkRateLimit(key) {
   const now = Date.now();
@@ -253,13 +250,38 @@ module.exports = async function handler(req, res) {
   const getNum = p => p?.number ?? 0;
   const getChk = p => Boolean(p?.checkbox);
 
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  async function notionFetch(url, opts, retries) {
+    const maxRetries = retries == null ? 6 : retries;
+    let attempt = 0;
+    while (true) {
+      const r = await fetch(url, opts);
+      if (r.status === 429 || r.status >= 500) {
+        if (attempt >= maxRetries) {
+          let errMsg = 'Limite temporário de pedidos do Notion atingido. Aguarde alguns segundos e tente novamente.';
+          try { const ej = await r.json(); if (ej && ej.message) errMsg = ej.message; } catch {}
+          throw new Error(errMsg);
+        }
+        const retryAfterHeader = Number(r.headers.get('retry-after'));
+        const waitMs = (Number.isFinite(retryAfterHeader) && retryAfterHeader > 0)
+          ? Math.min(4000, retryAfterHeader * 1000)
+          : Math.min(3500, 600 * Math.pow(1.65, attempt));
+        attempt++;
+        await sleep(waitMs);
+        continue;
+      }
+      return r;
+    }
+  }
+
   async function queryAll(dbId, filter) {
     let results = [], cursor = undefined;
     do {
       const body = { page_size: 100 };
       if (filter) body.filter = filter;
       if (cursor) body.start_cursor = cursor;
-      const r = await fetch(`https://api.notion.com/v1/databases/${dbId}/query`, {
+      const r = await notionFetch(`https://api.notion.com/v1/databases/${dbId}/query`, {
         method: 'POST', headers, body: JSON.stringify(body)
       });
       const j = await r.json();
@@ -284,7 +306,6 @@ module.exports = async function handler(req, res) {
     };
   }
 
-  /* ---------- Gestão de Autos Fechados (DB_FECHOS_ID ou fallback DB_USERS) ---------- */
   async function getClosedAutosMap() {
     if (DB_FECHOS) {
       const pages = await queryAll(DB_FECHOS, { property: 'Fechado', checkbox: { equals: true } });
@@ -359,7 +380,6 @@ module.exports = async function handler(req, res) {
 
     if (action === 'ping') return res.status(200).json({ ok: true });
 
-    /* ---------- 1. AÇÕES PÚBLICAS DE AUTENTICAÇÃO ---------- */
     if (action === 'login') {
       const nif = String(body.nif || '').replace(/\D/g, '');
       const senha = String(body.senha || '').trim();
@@ -432,7 +452,7 @@ module.exports = async function handler(req, res) {
       const hash = hashPassword(senha, saltHex);
       const packedSalt = packSaltAndCfg(saltHex, u.teamCfg);
 
-      const r = await fetch(`https://api.notion.com/v1/pages/${u.pageId}`, {
+      const r = await notionFetch(`https://api.notion.com/v1/pages/${u.pageId}`, {
         method: 'PATCH',
         headers,
         body: JSON.stringify({ properties: { Salt: txt(packedSalt), Hash: txt(hash) } })
@@ -450,7 +470,6 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ ok: true, token, user: sanitizeUser(u, DEFAULT_GLOBAL_CFG) });
     }
 
-    /* ---------- 2. VERIFICAÇÃO OBRIGATÓRIA DE SESSÃO (BEARER TOKEN) ---------- */
     const authHeader = req.headers.authorization || '';
     const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const session = verifyToken(bearer, AUTH_SECRET);
@@ -465,7 +484,6 @@ module.exports = async function handler(req, res) {
 
     const isAdmin = currentUser.papel === 'escritorio';
 
-    /* ---------- 3. AÇÕES AUTENTICADAS ---------- */
     if (action === 'bootstrap') {
       const [uPages, wPages, ePages, fechados] = await Promise.all([
         queryAll(DB_USERS),
@@ -569,7 +587,7 @@ module.exports = async function handler(req, res) {
       const packed = packSaltAndCfg('', cleanGlobal);
       const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: 'CFG-GLOBAL' } });
       if (existing.length) {
-        const r = await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+        const r = await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
           method: 'PATCH',
           headers,
           body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
@@ -577,7 +595,7 @@ module.exports = async function handler(req, res) {
         const j = await r.json();
         if (!r.ok) throw new Error(j.message);
       } else {
-        const r = await fetch('https://api.notion.com/v1/pages', {
+        const r = await notionFetch('https://api.notion.com/v1/pages', {
           method: 'POST',
           headers,
           body: JSON.stringify({
@@ -619,7 +637,7 @@ module.exports = async function handler(req, res) {
         props.Zona = txt(body.zona);
       }
 
-      const r = await fetch(`https://api.notion.com/v1/pages/${page.id}`, {
+      const r = await notionFetch(`https://api.notion.com/v1/pages/${page.id}`, {
         method: 'PATCH',
         headers,
         body: JSON.stringify({ properties: props })
@@ -644,7 +662,7 @@ module.exports = async function handler(req, res) {
       if (DB_FECHOS) {
         const existing = await queryAll(DB_FECHOS, { property: 'ID', title: { equals: key } });
         if (existing.length) {
-          const r = await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+          const r = await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
             method: 'PATCH',
             headers,
             body: JSON.stringify({
@@ -658,7 +676,7 @@ module.exports = async function handler(req, res) {
           const j = await r.json();
           if (!r.ok) throw new Error(j.message);
         } else if (close) {
-          const r = await fetch('https://api.notion.com/v1/pages', {
+          const r = await notionFetch('https://api.notion.com/v1/pages', {
             method: 'POST',
             headers,
             body: JSON.stringify({
@@ -684,11 +702,11 @@ module.exports = async function handler(req, res) {
         ]
       });
       if (existing.length) {
-        await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+        await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
           method: 'PATCH', headers, body: JSON.stringify({ properties: { Ativo: chk(close) } })
         });
       } else if (close) {
-        await fetch('https://api.notion.com/v1/pages', {
+        await notionFetch('https://api.notion.com/v1/pages', {
           method: 'POST', headers, body: JSON.stringify({
             parent: { database_id: DB_USERS },
             properties: {
@@ -730,7 +748,7 @@ module.exports = async function handler(req, res) {
         } else if (u.teamCfg) {
           props.Salt = txt(packSaltAndCfg(parsed.saltHex, finalCfg));
         }
-        const r = await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+        const r = await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
           method: 'PATCH', headers, body: JSON.stringify({ properties: props })
         });
         const j = await r.json();
@@ -740,7 +758,7 @@ module.exports = async function handler(req, res) {
         const initCfg = u.papel === 'tecnico' ? normalizeTeamCfg(u.teamCfg || null, DEFAULT_GLOBAL_CFG) : null;
         props.Salt = txt(packSaltAndCfg('', initCfg));
         props.Hash = txt('');
-        const r = await fetch('https://api.notion.com/v1/pages', {
+        const r = await notionFetch('https://api.notion.com/v1/pages', {
           method: 'POST', headers, body: JSON.stringify({ parent: { database_id: DB_USERS }, properties: props })
         });
         const j = await r.json();
@@ -757,7 +775,7 @@ module.exports = async function handler(req, res) {
       }
       const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: nif } });
       for (const page of existing) {
-        const r = await fetch(`https://api.notion.com/v1/pages/${page.id}`, {
+        const r = await notionFetch(`https://api.notion.com/v1/pages/${page.id}`, {
           method: 'PATCH', headers, body: JSON.stringify({ archived: true })
         });
         const j = await r.json();
@@ -909,14 +927,14 @@ module.exports = async function handler(req, res) {
 
       let pageId;
       if (existing.length) {
-        const r = await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+        const r = await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
           method: 'PATCH', headers, body: JSON.stringify({ properties: props })
         });
         const j = await r.json();
         if (!r.ok) throw new Error(j.message);
         pageId = j.id;
       } else {
-        const r = await fetch('https://api.notion.com/v1/pages', {
+        const r = await notionFetch('https://api.notion.com/v1/pages', {
           method: 'POST', headers, body: JSON.stringify({ parent: { database_id: DB_WOS }, properties: props })
         });
         const j = await r.json();
@@ -933,7 +951,7 @@ module.exports = async function handler(req, res) {
           if (!/^[A-Z0-9-]{6,24}$/.test(serial)) continue;
           const key = serial + '|' + mov;
           if (!existingSerials.has(key)) {
-            await fetch('https://api.notion.com/v1/pages', {
+            await notionFetch('https://api.notion.com/v1/pages', {
               method: 'POST', headers, body: JSON.stringify({
                 parent: { database_id: DB_EQUIP },
                 properties: {
@@ -966,13 +984,12 @@ module.exports = async function handler(req, res) {
       }
       const list = Array.isArray(body.wos) ? body.wos : [];
       if (!list.length) return res.status(400).json({ error: 'Nenhuma WO enviada no lote.' });
-      if (list.length > 25) return res.status(400).json({ error: 'Envie no máximo 25 WOs por lote.' });
+      if (list.length > 40) return res.status(400).json({ error: 'Envie no máximo 40 WOs por lote.' });
 
       const closedMap = await getClosedAutosMap();
       const serverTime = getLisbonTimestamp();
       const saved = [];
 
-      // Verificar antes se algum auto de destino está fechado
       for (const raw of list) {
         const dataStr = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.data || '')) ? String(raw.data) : serverTime.ts.slice(0, 10);
         const empStr = String(raw.empreiteira || 'Wondercom').trim();
@@ -982,9 +999,16 @@ module.exports = async function handler(req, res) {
         }
       }
 
-      // Processar em sub-grupos de 4 em paralelo para rapidez e respeito ao limite da API Notion
-      const CONC = 4;
+      const allWosPages = await queryAll(DB_WOS);
+      const existingIdToPageId = new Map();
+      allWosPages.forEach(p => {
+        const wid = getTitle(p.properties.ID).trim().toUpperCase();
+        if (wid && !existingIdToPageId.has(wid)) existingIdToPageId.set(wid, p.id);
+      });
+
+      const CONC = 2;
       for (let i = 0; i < list.length; i += CONC) {
+        if (i > 0) await sleep(280);
         const slice = list.slice(i, i + CONC);
         const chunkRes = await Promise.all(slice.map(async (raw) => {
           const woId = String(raw.id || '').trim().toUpperCase().replace(/[\s/]+/g, '-');
@@ -1025,14 +1049,10 @@ module.exports = async function handler(req, res) {
             Pendencia: chk(false)
           };
 
-          let targetPageId = raw.pageId || '';
-          if (!targetPageId) {
-            const ex = await queryAll(DB_WOS, { property: 'ID', title: { equals: woId } });
-            if (ex.length) targetPageId = ex[0].id;
-          }
+          let targetPageId = raw.pageId || existingIdToPageId.get(woId) || '';
 
           if (targetPageId) {
-            const r = await fetch(`https://api.notion.com/v1/pages/${targetPageId}`, {
+            const r = await notionFetch(`https://api.notion.com/v1/pages/${targetPageId}`, {
               method: 'PATCH', headers, body: JSON.stringify({ properties: props })
             });
             const j = await r.json();
@@ -1041,12 +1061,13 @@ module.exports = async function handler(req, res) {
           } else {
             props.Justificativa = txt('');
             props.AnexoNome = txt('');
-            const r = await fetch('https://api.notion.com/v1/pages', {
+            const r = await notionFetch('https://api.notion.com/v1/pages', {
               method: 'POST', headers, body: JSON.stringify({ parent: { database_id: DB_WOS }, properties: props })
             });
             const j = await r.json();
             if (!r.ok) throw new Error(j.message || `Erro ao criar WO ${woId}`);
             targetPageId = j.id;
+            existingIdToPageId.set(woId, targetPageId);
           }
 
           return {
@@ -1082,7 +1103,6 @@ module.exports = async function handler(req, res) {
       if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem validar WOs.' });
       const closedMap = await getClosedAutosMap();
 
-      // Suporta formato rico body.items = [{ id, pageId, validate, pontos, data, empreiteira, motivo, forceConcluida }] ou formato simples body.ids
       let workItems = [];
       if (Array.isArray(body.items) && body.items.length) {
         workItems = body.items;
@@ -1134,7 +1154,7 @@ module.exports = async function handler(req, res) {
             patchProps.Motivo = txt(it.motivo);
           }
 
-          const r = await fetch(`https://api.notion.com/v1/pages/${pageId}`, {
+          const r = await notionFetch(`https://api.notion.com/v1/pages/${pageId}`, {
             method: 'PATCH', headers, body: JSON.stringify({ properties: patchProps })
           });
           if (r.ok) updatedCount++;
