@@ -1899,9 +1899,33 @@
     return { definida: true, unit: amt, total: tot, label: fmtEur(amt) + '/un' };
   }
 
+  function detetarMesDominanteExcel(det) {
+    if (!det || det.colData < 0 || !det.dataRows || !det.dataRows.length) return '';
+    const counts = {};
+    det.dataRows.slice(0, 300).forEach(r => {
+      const raw = r[det.colData];
+      if (!raw) return;
+      const iso = parseDataExcel(raw, '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+        const ym = iso.slice(0, 7);
+        counts[ym] = (counts[ym] || 0) + 1;
+      }
+    });
+    const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+    return best ? best[0] : '';
+  }
+
   function prepararConferenciaEmpreiteira(wbObj, origemNome) {
     const firstSheet = wbObj.sheetNames[0] || '';
     const det = detetarCabecalhoEColunas(wbObj.sheets[firstSheet] || []);
+    const ymDetetado = detetarMesDominanteExcel(det);
+    if (ymDetetado && ymDetetado !== S.mes) {
+      S.mes = ymDetetado;
+      if ($('#a-mes-livre')) $('#a-mes-livre').value = ymDetetado;
+      if ($('#imp-eq-mes')) $('#imp-eq-mes').value = ymDetetado;
+      popularSelects();
+      setSyncMsg('Mês do Auto ajustado automaticamente para ' + mesLabel(ymDetetado) + ' conforme as datas do Excel.', 'info');
+    }
     S.confRaw = {
       origemNome: origemNome || 'Auto Empreiteira',
       sheetNames: wbObj.sheetNames,
@@ -2754,10 +2778,20 @@
       const cLocal = imp.selSheet === '__ALL__' ? det.colLocal : imp.colLocal;
       const cHora = imp.selSheet === '__ALL__' ? det.colHora : imp.colHora;
 
+      const cItem = det.colItem;
+      const cCod = det.colCod;
       dataRows.forEach(r => {
         const rawWo = cWo >= 0 ? r[cWo] : '';
         const woId = normWoId(rawWo);
         if (!woId) { ignoradas++; return; }
+
+        // Ignorar linhas que não são serviços reais de produção (bonificações, compensações, penalizações, improdutivas, acertos, comissões, retenções)
+        const rawItem = cItem >= 0 ? String(r[cItem] == null ? '' : r[cItem]).trim() : '';
+        const rawCod = cCod >= 0 ? String(r[cCod] == null ? '' : r[cCod]).trim().toUpperCase() : '';
+        const rawDesc = cTipo >= 0 ? String(r[cTipo] == null ? '' : r[cTipo]).trim() : '';
+        const catLinha = classificarCategoriaRubrica(rawItem, rawCod, rawDesc, 1);
+        if (catLinha !== 'servico') { ignoradas++; return; }
+
         const brigadaObj = encontrarBrigadaPorTexto(cEq >= 0 ? r[cEq] : '', shName, defBrigadaNif);
         if (!brigadaObj) { semBrigada++; return; }
 
@@ -3920,9 +3954,10 @@
       const bars6m = [];
       for (let i = 5; i >= 0; i--) {
         const ym = shiftMonthIso(S.relMes, -i);
-        const v = somarEfetivo(todasMinhas.filter(w => w.data.startsWith(ym)));
+        const rmLoop = resumirProducaoMensalTecnico(nif, ym);
+        const v = rmLoop.aj.servicosDet.length ? rmLoop.totalLiquido : somarEfetivo(todasMinhas.filter(w => w.data.startsWith(ym)));
         const lbl = MESES[Number(ym.slice(5, 7)) - 1].slice(0, 3) + '/' + ym.slice(2, 4);
-        bars6m.push({ key: ym, label: lbl, val: v, today: ym === S.relMes, tooltip: mesLabel(ym) + ': ' + fmtUnid(v, mt.modo) });
+        bars6m.push({ key: ym, label: lbl, val: v, today: ym === S.relMes, tooltip: mesLabel(ym) + ': ' + fmtUnid(v, rmLoop.modoBase) });
       }
       chartHtml = renderVerticalBarChart(bars6m, mt.mes, mt.modo, false, '');
 
@@ -3945,8 +3980,11 @@
 
     const concluidas = wosPeriodo.filter(w => w.estado === 'concluida');
     const insucessos = wosPeriodo.filter(w => w.estado === 'insucesso');
-    const prodEfetiva = somarEfetivo(wosPeriodo);
-    const prodValidada = somarValidado(wosPeriodo);
+    const resMesTop = per === 'mensal' ? resumirProducaoMensalTecnico(nif, S.relMes) : null;
+    const usaAutoSalvo = Boolean(resMesTop && resMesTop.aj && resMesTop.aj.servicosDet && resMesTop.aj.servicosDet.length);
+    const prodEfetiva = usaAutoSalvo ? resMesTop.totalLiquido : somarEfetivo(wosPeriodo);
+    const prodValidada = usaAutoSalvo ? resMesTop.totalLiquido : somarValidado(wosPeriodo);
+    const modoHero = usaAutoSalvo ? resMesTop.modoBase : mt.modo;
     const pctAlvo = metaAlvo > 0 ? (prodEfetiva / metaAlvo) * 100 : 0;
     const taxa = ratio(concluidas.length, concluidas.length + insucessos.length);
 
@@ -3960,12 +3998,12 @@
       '</div></div></div>' +
       '<div class="bento-grid">' +
       '<div class="hero-card"><div class="row" style="justify-content:space-between"><span class="small muted" style="font-weight:700">' + esc(tituloPeriodo) + '</span>' + statusSaudePill(pctAlvo) + '</div>' +
-      '<div class="ring-wrap">' + svgRing(pctAlvo, false) + '<div><div class="small muted">Produzido</div><div style="font:700 26px/1.15 var(--font-head)">' + fmtUnid(prodEfetiva, mt.modo) + '</div><div class="small muted">Meta: ' + fmtUnid(metaAlvo, mt.modo) + '</div></div></div></div>' +
+      '<div class="ring-wrap">' + svgRing(pctAlvo, false) + '<div><div class="small muted">Produzido</div><div style="font:700 26px/1.15 var(--font-head)">' + fmtUnid(prodEfetiva, modoHero) + '</div><div class="small muted">Meta: ' + fmtUnid(metaAlvo, mt.modo) + '</div></div></div></div>' +
       '<div class="panel"><div class="panel-head"><h3>' + esc(chartTitulo) + '</h3></div>' + chartHtml + '</div></div>' +
       '<div class="kpis">' +
       '<div class="kpi"><div class="l">WOs</div><div class="v">' + wosPeriodo.length + '</div><div class="s">' + concluidas.length + ' sucesso · ' + insucessos.length + ' insucesso</div></div>' +
       '<div class="kpi"><div class="l">Taxa Sucesso</div><div class="v">' + fmtPct(taxa) + '</div><div class="s">meta: ' + S.globalCfg.metas.taxaSucesso + '%</div></div>' +
-      '<div class="kpi"><div class="l">Validado Auto</div><div class="v">' + fmtUnid(prodValidada, mt.modo) + '</div></div></div>' + extraDetalheHtml;
+      '<div class="kpi"><div class="l">Validado Auto</div><div class="v">' + fmtUnid(prodValidada, modoHero) + '</div></div></div>' + extraDetalheHtml;
 
     $('#rel-body').innerHTML = h;
     const sel = $('#rel-mes-sel');
