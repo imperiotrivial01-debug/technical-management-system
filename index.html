@@ -429,6 +429,292 @@
   .rank-name { font-weight: 600; font-size: 13px; color: var(--fg); }
   .rank-val { font: 700 13.5px/1 var(--font-head); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .rank-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); }
+
+  /* ==================== GLASSMORPHISM THEME, SIDEBAR & FINANCIAL DASHBOARD (v16) ==================== */
+  :root[data-theme="dark"] {
+    --bg: #0D0D0F;
+    --bg-grad: radial-gradient(circle at 12% 8%, rgba(255, 122, 61, 0.11) 0%, transparent 42%),
+               radial-gradient(circle at 88% 18%, rgba(125, 182, 240, 0.08) 0%, transparent 38%),
+               linear-gradient(180deg, #0E0E11 0%, #131317 100%);
+    --surface: rgba(26, 25, 28, 0.78);
+    --surface-solid: #1A191C;
+    --surface-2: rgba(38, 36, 40, 0.72);
+    --line: rgba(255, 255, 255, 0.09);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --fg: #F3F1EE;
+    --muted: #9E9992;
+    --accent: #FF7A3D;
+    --accent-ink: #FF9A66;
+    --accent-soft: rgba(255, 122, 61, 0.16);
+    --on-accent: #180A03;
+    --ok: #5CCB92; --ok-soft: rgba(92, 203, 146, 0.15);
+    --warn: #E8B650; --warn-soft: rgba(232, 182, 80, 0.15);
+    --bad: #FF8F84; --bad-soft: rgba(255, 143, 132, 0.16);
+    --info: #7DB6F0; --info-soft: rgba(125, 182, 240, 0.16);
+    --shadow-sm: 0 8px 24px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    --shadow-md: 0 18px 44px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --bg: #EFECE7;
+    --bg-grad: radial-gradient(circle at 12% 8%, rgba(210, 73, 10, 0.09) 0%, transparent 45%),
+               radial-gradient(circle at 88% 18%, rgba(31, 92, 153, 0.07) 0%, transparent 40%),
+               linear-gradient(180deg, #F4F2EE 0%, #ECE9E2 100%);
+    --surface: rgba(255, 255, 255, 0.84);
+    --surface-solid: #FFFFFF;
+    --surface-2: rgba(242, 239, 234, 0.85);
+    --line: rgba(28, 26, 23, 0.09);
+    --line-strong: rgba(28, 26, 23, 0.16);
+    --fg: #1C1A17;
+    --muted: #666059;
+    --accent: #D2490A;
+    --accent-ink: #B13D07;
+    --accent-soft: rgba(210, 73, 10, 0.12);
+    --on-accent: #FFFFFF;
+    --ok: #1B6E46; --ok-soft: rgba(27, 110, 70, 0.12);
+    --warn: #8A5A00; --warn-soft: rgba(138, 90, 0, 0.13);
+    --bad: #B0261B; --bad-soft: rgba(176, 38, 27, 0.12);
+    --info: #1F5C99; --info-soft: rgba(31, 92, 153, 0.12);
+    --shadow-sm: 0 6px 20px rgba(28, 26, 23, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    --shadow-md: 0 16px 38px rgba(28, 26, 23, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--bg);
+    background-image: var(--bg-grad);
+    background-attachment: fixed;
+    min-height: 100vh;
+    padding: 18px 20px 56px;
+  }
+  .wrap { max-width: 1440px; }
+
+  .panel, .kpi, .hero-card, .cfg-card, .team-auto-card, .modal-card, .sync-bar {
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+  select option { background: var(--surface-solid, #1A191C); color: var(--fg); }
+
+  /* App Shell: Fixed Glass Sidebar + Right Workspace */
+  .app-shell {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  .sidebar {
+    position: sticky;
+    top: 18px;
+    min-height: calc(100vh - 36px);
+    max-height: calc(100vh - 36px);
+    overflow-y: auto;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 18px 14px;
+    box-shadow: var(--shadow-sm);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 18px;
+    z-index: 40;
+  }
+  .sb-brand {
+    display: flex; align-items: center; gap: 11px; padding: 4px 6px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .sb-logo {
+    width: 38px; height: 38px; border-radius: 11px;
+    background: linear-gradient(135deg, var(--accent) 0%, #B13D07 100%);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    box-shadow: 0 6px 16px rgba(210, 73, 10, 0.35);
+  }
+  .sb-logo svg { width: 22px; height: 22px; }
+  .sb-brand .name { font: 700 15.5px/1.15 var(--font-head); letter-spacing: -0.25px; }
+  .sb-brand .sub { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted); margin-top: 2px; }
+
+  .sb-group-lbl {
+    font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.85px;
+    color: var(--muted); padding: 10px 10px 4px;
+  }
+  .sb-nav { display: grid; gap: 4px; }
+  .sb-nav a {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; border-radius: 11px; text-decoration: none;
+    color: var(--muted); font-weight: 600; font-size: 13.5px;
+    border: 1px solid transparent;
+    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  }
+  .sb-nav a svg { width: 17px; height: 17px; flex-shrink: 0; opacity: 0.8; }
+  .sb-nav a:hover { color: var(--fg); background: var(--surface-2); }
+  .sb-nav a[aria-current="page"] {
+    color: var(--fg);
+    background: linear-gradient(90deg, var(--accent-soft) 0%, var(--surface-2) 100%);
+    border-color: var(--line-strong);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .sb-nav a[aria-current="page"] svg { color: var(--accent); opacity: 1; }
+  .sb-nav a .badge-cnt { margin-left: auto; }
+
+  .sb-footer {
+    border-top: 1px solid var(--line); padding-top: 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .sb-user { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .sb-avatar {
+    width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
+    background: linear-gradient(135deg, var(--accent) 0%, #E8772E 100%);
+    color: #fff; font: 700 13px/1 var(--font-head);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .sb-user-meta { min-width: 0; }
+  .sb-user-name { font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sb-user-role { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .workspace { min-width: 0; display: grid; gap: 18px; }
+
+  /* Floating Glass Topbar */
+  .topbar {
+    display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: space-between;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+    padding: 10px 14px; box-shadow: var(--shadow-sm);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  }
+  .tb-left { display: flex; align-items: center; gap: 10px; flex: 1 1 260px; min-width: 0; }
+  .tb-search {
+    position: relative; flex: 1 1 220px; max-width: 400px;
+  }
+  .tb-search svg {
+    position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+    width: 15px; height: 15px; color: var(--muted); pointer-events: none;
+  }
+  .tb-search input {
+    width: 100%; padding-left: 34px; border-radius: 11px;
+    background: var(--surface-2); border-color: var(--line); min-height: 36px; font-size: 13px;
+  }
+  .tb-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .icon-btn {
+    width: 36px; height: 36px; padding: 0; border-radius: 10px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--surface-2); border: 1px solid var(--line); color: var(--fg); cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .icon-btn:hover { border-color: var(--accent); }
+  .icon-btn svg { width: 17px; height: 17px; }
+  .mob-menu-btn { display: none; }
+  .sb-backdrop { display: none; }
+
+  @media (max-width: 980px) {
+    .app-shell { grid-template-columns: minmax(0, 1fr); }
+    .mob-menu-btn { display: inline-flex; }
+    .sidebar {
+      position: fixed; left: 12px; top: 12px; bottom: 12px; width: 268px; max-height: none; min-height: auto;
+      transform: translateX(-120%); transition: transform 0.22s ease; z-index: 900;
+    }
+    .sidebar.open { transform: translateX(0); }
+    .sb-backdrop.open {
+      display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.52);
+      backdrop-filter: blur(4px); z-index: 850;
+    }
+  }
+
+  /* 4 Glass KPI Cards (inspired by screenshot) */
+  .kpi-glass-grid { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 1140px) { .kpi-glass-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 580px) { .kpi-glass-grid { grid-template-columns: minmax(0, 1fr); } }
+  .kpi-glass {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+    padding: 18px 20px; box-shadow: var(--shadow-sm);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    display: grid; gap: 10px; align-content: space-between;
+    position: relative; overflow: hidden;
+  }
+  .kpi-glass::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(circle at 92% 10%, var(--kpi-glow, transparent) 0%, transparent 56%);
+  }
+  .kpi-glass.blue { --kpi-glow: rgba(125, 182, 240, 0.14); }
+  .kpi-glass.orange { --kpi-glow: rgba(255, 122, 61, 0.14); }
+  .kpi-glass.green { --kpi-glow: rgba(92, 203, 146, 0.15); }
+  .kpi-glass.amber { --kpi-glow: rgba(232, 182, 80, 0.14); }
+  .kpi-g-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .kpi-g-lbl { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .kpi-g-ico {
+    width: 32px; height: 32px; border-radius: 9px;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .kpi-g-ico svg { width: 17px; height: 17px; }
+  .kpi-g-ico.blue { background: var(--info-soft); color: var(--info); }
+  .kpi-g-ico.orange { background: var(--accent-soft); color: var(--accent); }
+  .kpi-g-ico.green { background: var(--ok-soft); color: var(--ok); }
+  .kpi-g-ico.amber { background: var(--warn-soft); color: var(--warn); }
+  .kpi-g-val { font: 700 26px/1.15 var(--font-head); letter-spacing: -0.6px; font-variant-numeric: tabular-nums; }
+  .kpi-g-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+
+  /* Financial Analytics Grid (2fr Grouped Bar Chart + 1fr Donut) */
+  .fin-charts-grid { display: grid; gap: 18px; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); align-items: stretch; }
+  @media (max-width: 1020px) { .fin-charts-grid { grid-template-columns: minmax(0, 1fr); } }
+
+  /* Grouped Vertical Bar Chart (NO mountain line!) */
+  .gbar-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .gbar-legend span { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  .gbar-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .gbar-stage {
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(58px, 1fr);
+    gap: 12px; align-items: end; height: 224px; padding: 20px 8px 0;
+    border-bottom: 1px solid var(--line); overflow-x: auto; position: relative;
+  }
+  .gbar-group {
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+    height: 100%; gap: 6px; cursor: pointer; padding: 4px 4px 0; border-radius: 10px 10px 0 0;
+    transition: background 0.15s ease;
+  }
+  .gbar-group:hover { background: var(--surface-2); }
+  .gbar-group.active { background: var(--accent-soft); }
+  .gbar-top-val { font: 600 10.5px/1 var(--font-mono); color: var(--muted); white-space: nowrap; }
+  .gbar-group.active .gbar-top-val { color: var(--accent-ink); font-weight: 700; }
+  .gbar-bars {
+    display: flex; align-items: flex-end; justify-content: center; gap: 4px;
+    width: 100%; flex: 1;
+  }
+  .gbar-col {
+    flex: 1; max-width: 16px; min-width: 8px; border-radius: 5px 5px 2px 2px;
+    min-height: 4px; transition: height 0.35s ease, filter 0.15s ease;
+  }
+  .gbar-col:hover { filter: brightness(1.15); }
+  .gbar-col.emp { background: linear-gradient(180deg, #5AA2EE 0%, #2B7CD3 100%); }
+  .gbar-col.eq  { background: linear-gradient(180deg, #FF945E 0%, #D2490A 100%); }
+  .gbar-col.luc { background: linear-gradient(180deg, #5CCB92 0%, #1B8755 100%); }
+  .gbar-col.neg { background: linear-gradient(180deg, #FF8F84 0%, #B0261B 100%); }
+  .gbar-lbls {
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(58px, 1fr);
+    gap: 12px; padding: 8px 8px 0; text-align: center; overflow-x: auto;
+  }
+  .gbar-lbls span { font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gbar-lbls span.on { color: var(--accent-ink); font-weight: 700; }
+
+  /* Feed de Alertas Financeiros (Bottom Right) */
+  .feed-list { display: grid; gap: 10px; }
+  .feed-item {
+    display: flex; align-items: flex-start; gap: 11px;
+    padding: 11px 13px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line);
+  }
+  .feed-dot { width: 9px; height: 9px; border-radius: 999px; margin-top: 5px; flex-shrink: 0; }
+  .feed-dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .feed-dot.warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+  .feed-dot.bad { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+  .feed-dot.info { background: var(--info); box-shadow: 0 0 8px var(--info); }
+
+  /* Print / PDF styles */
+  @media print {
+    .sidebar, .topbar, .sync-bar, .btn, .seg-tabs, #custos-op-box { display: none !important; }
+    .app-shell { display: block !important; }
+    body { background: #fff !important; color: #000 !important; padding: 0 !important; }
+    .panel, .kpi-glass { box-shadow: none !important; border: 1px solid #ccc !important; break-inside: avoid; }
+  }
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -436,97 +722,239 @@
 <body>
 
 <div class="wrap">
-  <header class="top">
-    <div class="brand">
-      <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
-        <circle cx="50" cy="50" r="24" stroke="#F26522" stroke-width="4"/>
-        <path d="M50 26V10M50 74V90M26 50H10M74 50H90M33 33L21 21M67 67L79 79M67 33L79 21M33 67L21 79" stroke="#F26522" stroke-width="3.5" stroke-linecap="round"/>
-        <circle cx="50" cy="10" r="3.5" fill="#F26522"/><circle cx="50" cy="90" r="3.5" fill="#F26522"/>
-        <circle cx="10" cy="50" r="3.5" fill="#F26522"/><circle cx="90" cy="50" r="3.5" fill="#F26522"/>
-      </svg>
-      <div>
-        <div class="name">Gestão de WOs</div>
-        <div class="sub">Império Trivial · Ligado ao Notion</div>
+  <!-- LOGIN (Glass card + Theme Toggle) -->
+  <div id="login-shell">
+    <div class="row" style="justify-content:space-between;max-width:440px;margin:10px auto 0">
+      <div class="brand">
+        <div class="sb-logo">
+          <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
+            <circle cx="50" cy="50" r="22" stroke="#fff" stroke-width="6"/>
+            <path d="M50 24V10M50 76V90M24 50H10M76 50H90M32 32L20 20M68 68L80 80M68 32L80 20M32 68L20 80" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <div class="name" style="font-size:18px">Gestão de WOs</div>
+          <div class="sub">Império Trivial · Ligado ao Notion</div>
+        </div>
       </div>
-    </div>
-    <div class="ctl" id="ctl-user" hidden>
-      <span id="user-nome" class="small muted"></span>
-      <span id="mes-wrap" class="row" style="gap:6px"><label for="mes">Mês</label><select id="mes"></select></span>
-      <button type="button" class="btn sm" data-act="sync-notion" title="Atualizar dados do Notion">Atualizar</button>
-      <button type="button" class="btn sm" data-act="sair">Sair</button>
-    </div>
-  </header>
-
-  <!-- LOGIN -->
-  <section id="login" class="login panel" aria-label="Acesso">
-    <h2 style="margin-bottom:14px" id="login-titulo">Entrar</h2>
-    <div id="boot-status" class="msg info" style="margin-bottom:12px" hidden>A verificar sessão…</div>
-    <form id="login-form" autocomplete="on">
-      <div class="field"><label for="l-nif">NIF</label><input id="l-nif" type="text" inputmode="numeric" maxlength="9" autocomplete="username" placeholder="9 dígitos"></div>
-      <div class="field"><label for="l-senha">Palavra-passe</label><input id="l-senha" type="password" autocomplete="current-password"></div>
-      <button type="submit" class="btn pri lg block" id="btn-entrar">Entrar</button>
-      <div id="l-msg" role="status" aria-live="polite"></div>
-      <button type="button" class="linkish" data-act="ver-primeiro">Primeiro acesso? Criar palavra-passe</button>
-    </form>
-    <form id="pa-form" autocomplete="off" hidden>
-      <p class="muted" style="margin:0">O administrador tem de ter registado o seu NIF no Notion. Depois escolhe aqui a sua palavra-passe.</p>
-      <div class="field"><label for="p-nif">NIF</label><input id="p-nif" type="text" inputmode="numeric" maxlength="9" placeholder="9 dígitos"></div>
-      <div class="field"><label for="p-s1">Nova palavra-passe (mínimo 8 caracteres, com letras e números)</label><input id="p-s1" type="password" autocomplete="new-password"></div>
-      <div class="field"><label for="p-s2">Repetir palavra-passe</label><input id="p-s2" type="password" autocomplete="new-password"></div>
-      <button type="submit" class="btn pri lg block">Criar acesso</button>
-      <div id="p-msg" role="status" aria-live="polite"></div>
-      <button type="button" class="linkish" data-act="ver-login">Já tenho acesso</button>
-    </form>
-  </section>
-
-  <div id="app" hidden class="stack">
-    <nav class="tabs" aria-label="Secções">
-      <a id="t-painel" data-papel="escritorio" href="#painel">Painel</a>
-      <a id="t-wos" data-papel="escritorio" href="#wos">WOs <span id="badge-admin-pend" class="badge-cnt" hidden>0</span></a>
-      <a id="t-equipamentos" data-papel="escritorio" href="#equipamentos">Equipamentos</a>
-      <a id="t-autos" data-papel="escritorio" href="#autos">Autos &amp; Conferência</a>
-      <a id="t-tecnicos" data-papel="escritorio" href="#tecnicos">Equipas &amp; Utilizadores</a>
-      <a id="t-config" data-papel="escritorio" href="#config">Configuração</a>
-      <a id="t-nova" data-papel="tecnico" href="#nova">Nova WO</a>
-      <a id="t-minhas" data-papel="tecnico" href="#minhas">As minhas WOs</a>
-      <a id="t-pendencias" data-papel="tecnico" href="#pendencias">Pendências / Correções <span id="badge-tec-pend" class="badge-cnt" hidden>0</span></a>
-      <a id="t-relatorio" data-papel="tecnico" href="#relatorio">Relatório mensal</a>
-    </nav>
-
-    <div class="sync-bar" id="sync-banner" role="status" hidden>
-      <span id="sync-txt">Sincronizado com o Notion.</span>
+      <button type="button" class="icon-btn" data-act="toggle-theme" title="Alternar tema claro/escuro" aria-label="Alternar tema">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </button>
     </div>
 
-    <main>
-      <!-- PAINEL (ADMIN) -->
-      <section id="v-painel" class="stack" aria-label="Painel" hidden>
-        <div class="panel">
-          <div class="toolbar">
-            <div class="field" style="flex:1 1 260px">
-              <label for="p-fil-tec">Visualizar Equipa / Técnico</label>
-              <select id="p-fil-tec"></select>
-            </div>
-            <div class="field">
-              <label for="meta">Meta de sucesso (%)</label>
-              <input id="meta" type="number" min="0" max="100" step="1" value="90" style="width:100px">
-            </div>
+    <section id="login" class="login panel" aria-label="Acesso">
+      <h2 style="margin-bottom:14px" id="login-titulo">Entrar</h2>
+      <div id="boot-status" class="msg info" style="margin-bottom:12px" hidden>A verificar sessão…</div>
+      <form id="login-form" autocomplete="on">
+        <div class="field"><label for="l-nif">NIF</label><input id="l-nif" type="text" inputmode="numeric" maxlength="9" autocomplete="username" placeholder="9 dígitos"></div>
+        <div class="field"><label for="l-senha">Palavra-passe</label><input id="l-senha" type="password" autocomplete="current-password"></div>
+        <button type="submit" class="btn pri lg block" id="btn-entrar">Entrar</button>
+        <div id="l-msg" role="status" aria-live="polite"></div>
+        <button type="button" class="linkish" data-act="ver-primeiro">Primeiro acesso? Criar palavra-passe</button>
+      </form>
+      <form id="pa-form" autocomplete="off" hidden>
+        <p class="muted" style="margin:0">O administrador tem de ter registado o seu NIF no Notion. Depois escolhe aqui a sua palavra-passe.</p>
+        <div class="field"><label for="p-nif">NIF</label><input id="p-nif" type="text" inputmode="numeric" maxlength="9" placeholder="9 dígitos"></div>
+        <div class="field"><label for="p-s1">Nova palavra-passe (mínimo 8 caracteres, com letras e números)</label><input id="p-s1" type="password" autocomplete="new-password"></div>
+        <div class="field"><label for="p-s2">Repetir palavra-passe</label><input id="p-s2" type="password" autocomplete="new-password"></div>
+        <button type="submit" class="btn pri lg block">Criar acesso</button>
+        <div id="p-msg" role="status" aria-live="polite"></div>
+        <button type="button" class="linkish" data-act="ver-login">Já tenho acesso</button>
+      </form>
+    </section>
+  </div>
+
+  <!-- APP SHELL: SIDEBAR GLASS + WORKSPACE -->
+  <div id="app" hidden class="app-shell">
+    <div id="sb-backdrop" class="sb-backdrop" data-act="close-sidebar"></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="Navegação principal">
+      <div>
+        <div class="sb-brand">
+          <div class="sb-logo">
+            <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
+              <circle cx="50" cy="50" r="22" stroke="#fff" stroke-width="6"/>
+              <path d="M50 24V10M50 76V90M24 50H10M76 50H90M32 32L20 20M68 68L80 80M68 32L80 20M32 68L20 80" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <div class="name">Império Trivial</div>
+            <div class="sub" id="sb-sub-lbl">Admin Center</div>
           </div>
         </div>
+
+        <nav class="sb-nav" aria-label="Secções">
+          <div class="sb-group-lbl">Menu</div>
+          <a id="t-painel" data-papel="escritorio" href="#painel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            <span>Painel &amp; Financeiro</span>
+          </a>
+          <a id="t-autos" data-papel="escritorio" href="#autos">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span>Autos &amp; Conferência</span>
+          </a>
+          <a id="t-wos" data-papel="escritorio" href="#wos">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <span>WOs</span>
+            <span id="badge-admin-pend" class="badge-cnt" hidden>0</span>
+          </a>
+          <a id="t-equipamentos" data-papel="escritorio" href="#equipamentos">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 3v4M8 3v4M6 14h.01M10 14h.01M14 14h4"/></svg>
+            <span>Equipamentos</span>
+          </a>
+
+          <div class="sb-group-lbl" id="sb-grp-sys">Sistema</div>
+          <a id="t-tecnicos" data-papel="escritorio" href="#tecnicos">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span>Equipas &amp; Utilizadores</span>
+          </a>
+          <a id="t-config" data-papel="escritorio" href="#config">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Configuração</span>
+          </a>
+
+          <!-- Links Técnico -->
+          <a id="t-nova" data-papel="tecnico" href="#nova">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+            <span>Nova WO</span>
+          </a>
+          <a id="t-minhas" data-papel="tecnico" href="#minhas">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <span>As minhas WOs</span>
+          </a>
+          <a id="t-pendencias" data-papel="tecnico" href="#pendencias">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <span>Pendências / Correções</span>
+            <span id="badge-tec-pend" class="badge-cnt" hidden>0</span>
+          </a>
+          <a id="t-relatorio" data-papel="tecnico" href="#relatorio">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            <span>Relatório mensal</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="sb-footer">
+        <div class="sb-user">
+          <div class="sb-avatar" id="sb-avatar">IT</div>
+          <div class="sb-user-meta">
+            <div class="sb-user-name" id="user-nome">—</div>
+            <div class="sb-user-role" id="user-role-sub">Império Trivial</div>
+          </div>
+        </div>
+        <button type="button" class="icon-btn" data-act="sair" title="Terminar sessão" aria-label="Sair">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar" id="ctl-user" hidden>
+        <div class="tb-left">
+          <button type="button" class="icon-btn mob-menu-btn" data-act="toggle-sidebar" aria-label="Abrir menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="tb-search" id="tb-search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="global-search" type="search" placeholder="Pesquisar WO, equipa ou nº de série…" autocomplete="off">
+          </div>
+        </div>
+        <div class="tb-right">
+          <span id="mes-wrap" class="row" style="gap:6px">
+            <label for="mes" class="small">Mês</label>
+            <select id="mes" style="min-height:36px;padding:5px 10px;border-radius:10px;font-size:13px"></select>
+          </span>
+          <button type="button" class="icon-btn" id="btn-theme" data-act="toggle-theme" title="Alternar tema Claro / Escuro" aria-label="Alternar tema">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </button>
+          <button type="button" class="icon-btn" data-act="sync-notion" title="Sincronizar com o Notion" aria-label="Atualizar Notion">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          </button>
+          <button type="button" class="btn pri sm" id="tb-cta-btn" data-act="tb-cta">+ Carregar Auto</button>
+        </div>
+      </header>
+
+      <div class="sync-bar" id="sync-banner" role="status" hidden>
+        <span id="sync-txt">Sincronizado com o Notion.</span>
+      </div>
+
+      <main>
+      <!-- PAINEL & RELATÓRIO FINANCEIRO (ADMIN) -->
+      <section id="v-painel" class="stack" aria-label="Painel Financeiro" hidden>
+        <div class="panel" style="padding:16px 20px">
+          <div class="toolbar" style="justify-content:space-between;align-items:flex-end">
+            <div class="row" style="gap:12px;align-items:flex-end;flex:1 1 420px">
+              <div class="field" style="min-width:150px">
+                <label for="p-fil-emp">Empreiteira</label>
+                <select id="p-fil-emp" style="min-height:36px;padding:6px 10px"></select>
+              </div>
+              <div class="field" style="flex:1 1 200px">
+                <label for="p-fil-tec">Equipa / Brigada</label>
+                <select id="p-fil-tec" style="min-height:36px;padding:6px 10px"></select>
+              </div>
+              <div class="field">
+                <label for="meta">Meta Sucesso (%)</label>
+                <input id="meta" type="number" min="0" max="100" step="1" value="90" style="width:86px;min-height:36px;padding:6px 10px">
+              </div>
+            </div>
+            <div class="row" style="gap:8px">
+              <button type="button" class="btn sm" data-act="toggle-custos-op" id="btn-toggle-custos">Custos Operacionais</button>
+              <button type="button" class="btn sm" data-act="exportar-fin-xlsx">Exportar Financeiro (.xlsx)</button>
+              <button type="button" class="btn sm" data-act="imprimir-fin">Imprimir / PDF</button>
+            </div>
+          </div>
+
+          <div id="custos-op-box" hidden style="margin-top:16px;padding-top:16px;border-top:1px solid var(--line)">
+            <div class="row" style="justify-content:space-between;margin-bottom:10px">
+              <div>
+                <strong id="custos-op-titulo">Custos Operacionais Mensais (Opcional — para Lucro Líquido Estimado)</strong>
+                <div class="small muted">Estes valores ficam guardados no Notion para este mês e descontam sobre o Lucro Bruto da empresa.</div>
+              </div>
+            </div>
+            <div class="grid-form">
+              <div class="field"><label for="co-comb">Combustível (€)</label><input id="co-comb" type="number" step="10" min="0" placeholder="0"></div>
+              <div class="field"><label for="co-frota">Carrinhas / Frota (€)</label><input id="co-frota" type="number" step="10" min="0" placeholder="0"></div>
+              <div class="field"><label for="co-renda">Renda / Escritório (€)</label><input id="co-renda" type="number" step="10" min="0" placeholder="0"></div>
+              <div class="field"><label for="co-outros">Outros Custos (€)</label><input id="co-outros" type="number" step="10" min="0" placeholder="0"></div>
+              <div class="field"><label for="co-nota">Nota / Observação</label><input id="co-nota" type="text" placeholder="Ex.: Portagens, ferramentas…"></div>
+              <div class="row">
+                <button type="button" class="btn pri sm" data-act="salvar-custos-mes" id="btn-save-custos">Guardar Custos</button>
+              </div>
+            </div>
+            <div id="co-msg" style="margin-top:8px"></div>
+          </div>
+        </div>
+
+        <div id="painel-kpis" class="kpi-glass-grid"></div>
         <div id="painel-saude"></div>
-        <div id="painel-kpis" class="kpis"></div>
+
+        <div class="fin-charts-grid">
+          <div class="panel" id="painel-chart-main"></div>
+          <div class="panel" id="painel-chart-donut"></div>
+        </div>
+
         <div class="cols">
           <div class="panel">
             <div class="panel-head">
               <div>
-                <h2>Desempenho por Equipa</h2>
-                <span class="small muted">Contam apenas serviços validados no auto sem retorno técnico</span>
+                <h2>Relatório Financeiro por Equipa</h2>
+                <span class="small muted">Clique em <strong>Detalhe</strong> para abrir o lucro código a código (Empreiteira vs Equipa)</span>
               </div>
             </div>
             <div id="painel-equipas" class="tw"></div>
           </div>
-          <div class="panel">
-            <div class="panel-head"><h2>Motivos de Insucesso</h2></div>
-            <div id="painel-motivos"></div>
+          <div class="stack">
+            <div class="panel">
+              <div class="panel-head">
+                <h2>Resumo &amp; Alertas Financeiros</h2>
+                <span class="pill ok" style="font-size:11px">Tempo Real</span>
+              </div>
+              <div id="painel-feed"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><h2>Motivos de Insucesso</h2></div>
+              <div id="painel-motivos"></div>
+            </div>
           </div>
         </div>
       </section>
@@ -885,7 +1313,8 @@
       <section id="v-relatorio" aria-label="Relatório mensal do técnico" hidden>
         <div class="tech" id="rel-body"></div>
       </section>
-    </main>
+      </main>
+    </div>
   </div>
 </div>
 
@@ -1071,7 +1500,8 @@
       adminPontosMes: 1500, adminValorMes: 12000, taxaSucesso: 90,
       indPontosDia: 15, indPontosMes: 330, indValorDia: 135, indValorMes: 2970,
       dupPontosDia: 25, dupPontosMes: 550, dupValorDia: 225, dupValorMes: 4950
-    }
+    },
+    custosMensais: {}
   };
 
   function cloneObj(o) { return JSON.parse(JSON.stringify(o)); }
@@ -1276,6 +1706,9 @@
     minPeriodo: 'mes',
     tecRankModo: 'valor',
     incMes: '',
+    finChartModo: 'mensal',
+    finChartPeriodo: 6,
+    finDetalheNif: null,
     confOpenTeam: null,
     conferencia: null,
     wizard: null
@@ -1286,7 +1719,25 @@
       localStorage.setItem(LOCAL_KEY, JSON.stringify({ empreiteiras: S.empreiteiras, fechados: S.fechados }));
     } catch (e) {}
   }
+  const THEME_KEY = 'wo-imperio-theme';
+  function aplicarTema(mode) {
+    const m = (mode === 'light' || mode === 'dark') ? mode : 'dark';
+    document.documentElement.setAttribute('data-theme', m);
+    try { localStorage.setItem(THEME_KEY, m); } catch (e) {}
+  }
+  function initTema() {
+    let saved = '';
+    try { saved = localStorage.getItem(THEME_KEY) || ''; } catch (e) {}
+    if (saved === 'light' || saved === 'dark') aplicarTema(saved);
+    else aplicarTema(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  }
+  function toggleTema() {
+    const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+    aplicarTema(cur === 'dark' ? 'light' : 'dark');
+  }
+
   function loadLocalPrefs() {
+    initTema();
     try {
       const d = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null');
       if (d) {
@@ -1403,84 +1854,421 @@
       pvd: lista.filter(porValidar).length
     };
   }
-  function renderPainel() {
-    const filTec = $('#p-fil-tec').value;
-    const listaBase = wosMes();
-    const lista = filTec ? listaBase.filter(w => w.equipa === filTec) : listaBase;
-    const t = estatEquipa(lista), meta = S.meta / 100;
+  function getCustosMes(ym) {
+    const cm = (S.globalCfg && S.globalCfg.custosMensais) ? S.globalCfg.custosMensais : {};
+    const c = cm[ym] || {};
+    const combustivel = round2(Number(c.combustivel || 0));
+    const frota = round2(Number(c.frota || 0));
+    const renda = round2(Number(c.renda || 0));
+    const outros = round2(Number(c.outros || 0));
+    const total = round2(combustivel + frota + renda + outros);
+    return { combustivel, frota, renda, outros, total, nota: c.nota || '' };
+  }
 
+  function calcularResumoFinanceiroMes(ym, filEmp, filTec) {
+    const listaBase = S.wos.filter(w => (w.data || '').startsWith(ym) && (!filEmp || woEmpreiteira(w) === filEmp));
+    const eqs = equipasAtivas().filter(e => (!filEmp || e.empreiteira === filEmp) && (!filTec || e.nif === filTec));
+
+    const equipas = eqs.map(e => {
+      const ws = listaBase.filter(w => w.equipa === e.nif);
+      const s = estatEquipa(ws);
+      const m = getMetaEquipa(e.nif);
+      const cfg = getTeamCfg(e.nif);
+      const aj = getAutoAjusteEquipa(ym, e.nif);
+      const usaAuto = aj.servicosDet.length > 0 || aj.totalEmp > 0 || aj.totalBonif > 0 || aj.totalPenal > 0;
+      const servicosEq = aj.servicosDet.length > 0
+        ? aj.totalServicos
+        : (cfg.contrato === 'valor' ? s.vv : calcPremioPontos(s.pv).valor);
+      const bonif = aj.totalBonif;
+      const penal = aj.totalPenal;
+      const aPagar = round2(servicosEq + bonif - penal);
+      const pagoEmp = aj.totalEmp > 0 ? aj.totalEmp : 0;
+      const lucroBruto = pagoEmp > 0 ? round2(pagoEmp - aPagar) : 0;
+      const margemPct = pagoEmp > 0 ? (lucroBruto / pagoEmp) * 100 : null;
+      const wosQtd = (usaAuto && aj.wosUnicas > 0) ? aj.wosUnicas : s.total;
+      return { e, s, m, cfg, aj, usaAuto, wosQtd, pagoEmp, servicosEq, bonif, penal, aPagar, lucroBruto, margemPct };
+    });
+
+    const totalEmp = round2(equipas.reduce((acc, x) => acc + x.pagoEmp, 0));
+    const totalServEq = round2(equipas.reduce((acc, x) => acc + x.servicosEq, 0));
+    const totalBonif = round2(equipas.reduce((acc, x) => acc + x.bonif, 0));
+    const totalPenal = round2(equipas.reduce((acc, x) => acc + x.penal, 0));
+    const totalPagar = round2(equipas.reduce((acc, x) => acc + x.aPagar, 0));
+    const lucroBruto = totalEmp > 0 ? round2(totalEmp - totalPagar) : 0;
+    const margemBrutaPct = totalEmp > 0 ? (lucroBruto / totalEmp) * 100 : null;
+    const custos = (!filTec && !filEmp) ? getCustosMes(ym) : { combustivel: 0, frota: 0, renda: 0, outros: 0, total: 0, nota: '' };
+    const lucroLiquido = totalEmp > 0 ? round2(lucroBruto - custos.total) : 0;
+    const margemLiqPct = totalEmp > 0 ? (lucroLiquido / totalEmp) * 100 : null;
+
+    const listaFiltrada = filTec ? listaBase.filter(w => w.equipa === filTec) : listaBase;
+    const statsWos = estatEquipa(listaFiltrada);
+    const totalWos = equipas.reduce((acc, x) => acc + x.wosQtd, 0) || statsWos.total;
+
+    return {
+      ym, equipas, totalWos, totalEmp, totalServEq, totalBonif, totalPenal,
+      totalPagar, lucroBruto, margemBrutaPct, custos, lucroLiquido, margemLiqPct,
+      statsWos, listaFiltrada
+    };
+  }
+
+  function renderDonutFinanceiroAdmin(fin) {
+    const slices = [
+      { lbl: 'Serviços Equipas', val: Math.max(0, fin.totalServEq), color: '#E8772E' },
+      { lbl: 'Bonificações Equipas', val: Math.max(0, fin.totalBonif), color: '#E0A82E' },
+      { lbl: 'Custos Operacionais', val: Math.max(0, fin.custos.total), color: '#9E7BFF' },
+      { lbl: fin.custos.total > 0 ? 'Lucro Líquido Empresa' : 'Lucro Bruto Empresa', val: Math.max(0, fin.custos.total > 0 ? fin.lucroLiquido : fin.lucroBruto), color: '#22A06B' }
+    ].filter(s => s.val > 0 || s.lbl.includes('Serviços') || s.lbl.includes('Lucro'));
+
+    const totalBase = slices.reduce((s, x) => s + x.val, 0);
+    const r = 56, c = 2 * Math.PI * r;
+    let offset = 0;
+    let segsSvg = '<circle cx="76" cy="76" r="' + r + '" fill="none" stroke="var(--surface-2)" stroke-width="18"></circle>';
+    if (totalBase > 0) {
+      slices.forEach(sl => {
+        if (sl.val <= 0) return;
+        const len = Math.max(2, (sl.val / totalBase) * c);
+        segsSvg += '<circle cx="76" cy="76" r="' + r + '" fill="none" stroke="' + sl.color + '" stroke-width="18" ' +
+          'stroke-dasharray="' + round2(len) + ' ' + round2(c) + '" stroke-dashoffset="' + round2(-offset) + '"></circle>';
+        offset += len;
+      });
+    }
+
+    const margemCenter = fin.custos.total > 0 ? fin.margemLiqPct : fin.margemBrutaPct;
+    const centerBig = margemCenter != null ? (margemCenter.toLocaleString('pt-PT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%') : '—';
+    const centerSub = fin.custos.total > 0 ? 'Margem Líq.' : 'Margem Bruta';
+
+    const legendHtml = slices.map(sl => {
+      const pct = totalBase > 0 ? Math.round((sl.val / totalBase) * 100) : 0;
+      return '<div class="leg-row">' +
+        '<div class="leg-l"><span class="leg-dot" style="background:' + sl.color + '"></span><span>' + esc(sl.lbl) + '</span></div>' +
+        '<div class="num"><strong>' + fmtEur(sl.val) + '</strong> <span class="muted small">' + pct + '%</span></div></div>';
+    }).join('') +
+    (fin.totalPenal > 0
+      ? '<div class="leg-row" style="border-top:1px dashed var(--line);padding-top:7px;margin-top:2px">' +
+        '<div class="leg-l"><span class="leg-dot" style="background:var(--bad)"></span><span style="color:var(--bad)">Penalizações Retidas</span></div>' +
+        '<strong class="num" style="color:var(--bad)">-' + fmtEur(fin.totalPenal) + '</strong></div>'
+      : '');
+
+    return '<div class="panel-head" style="margin-bottom:12px"><div><h2>Distribuição Financeira</h2><span class="small muted">' + esc(mesLabel(fin.ym)) + '</span></div></div>' +
+      '<div style="display:grid;gap:18px;justify-items:center">' +
+      '<div class="donut-box"><svg class="donut-svg" viewBox="0 0 152 152" aria-hidden="true">' + segsSvg + '</svg>' +
+      '<div class="donut-center"><strong>' + esc(centerBig) + '</strong><span>' + esc(centerSub) + '</span></div></div>' +
+      '<div class="donut-legend">' + legendHtml + '</div></div>';
+  }
+
+  function renderGroupedFinancialChart(fin, filEmp, filTec) {
+    const modo = S.finChartModo || 'mensal';
+    const per = Number(S.finChartPeriodo || 6);
+
+    let groups = [];
+    if (modo === 'mensal') {
+      const nMeses = per === 1 ? 1 : per;
+      for (let i = nMeses - 1; i >= 0; i--) {
+        const ym = shiftMonthIso(S.mes, -i);
+        const f = ym === fin.ym ? fin : calcularResumoFinanceiroMes(ym, filEmp, filTec);
+        const lbl = MESES[Number(ym.slice(5, 7)) - 1].slice(0, 3) + '/' + ym.slice(2, 4);
+        groups.push({
+          key: ym, label: lbl, active: ym === S.mes, clickAct: 'sel-fin-mes',
+          topVal: f.totalEmp > 0 ? fmtUnidCurto(f.totalEmp, 'valor') : (f.totalPagar > 0 ? fmtUnidCurto(f.totalPagar, 'valor') : '–'),
+          bars: [
+            { cls: 'emp', val: f.totalEmp, tip: 'A Receber Empreiteira: ' + fmtEur(f.totalEmp) },
+            { cls: 'eq',  val: f.totalPagar, tip: 'A Pagar Equipas: ' + fmtEur(f.totalPagar) },
+            { cls: f.lucroBruto >= 0 ? 'luc' : 'neg', val: Math.abs(f.lucroBruto), tip: 'Lucro Bruto: ' + fmtEur(f.lucroBruto) }
+          ]
+        });
+      }
+    } else if (modo === 'equipa') {
+      const sorted = fin.equipas.slice().sort((a, b) => (b.pagoEmp || b.aPagar) - (a.pagoEmp || a.aPagar));
+      sorted.forEach(x => {
+        const curto = x.e.nome.split(' ')[0];
+        groups.push({
+          key: x.e.nif, label: curto, active: S.finDetalheNif === x.e.nif, clickAct: 'toggle-fin-det',
+          topVal: x.pagoEmp > 0 ? fmtUnidCurto(x.pagoEmp, 'valor') : (x.aPagar > 0 ? fmtUnidCurto(x.aPagar, 'valor') : '–'),
+          bars: [
+            { cls: 'emp', val: x.pagoEmp, tip: x.e.nome + ' · Empreiteira: ' + fmtEur(x.pagoEmp) },
+            { cls: 'eq',  val: x.aPagar, tip: x.e.nome + ' · A Pagar: ' + fmtEur(x.aPagar) },
+            { cls: x.lucroBruto >= 0 ? 'luc' : 'neg', val: Math.abs(x.lucroBruto), tip: x.e.nome + ' · Lucro Bruto: ' + fmtEur(x.lucroBruto) }
+          ]
+        });
+      });
+    } else {
+      const sorted = fin.equipas.slice().sort((a, b) => b.lucroBruto - a.lucroBruto);
+      sorted.forEach(x => {
+        const curto = x.e.nome.split(' ')[0];
+        groups.push({
+          key: x.e.nif, label: curto, active: S.finDetalheNif === x.e.nif, clickAct: 'toggle-fin-det',
+          topVal: x.lucroBruto !== 0 ? fmtUnidCurto(x.lucroBruto, 'valor') : '–',
+          bars: [
+            { cls: x.lucroBruto >= 0 ? 'luc' : 'neg', val: Math.abs(x.lucroBruto), tip: x.e.nome + ' · Lucro Bruto: ' + fmtEur(x.lucroBruto) + (x.margemPct != null ? (' (' + x.margemPct.toFixed(1) + '%)') : '') }
+          ]
+        });
+      });
+    }
+
+    const maxVal = Math.max(1, ...groups.flatMap(g => g.bars.map(b => b.val)));
+
+    let h = '<div class="panel-head" style="margin-bottom:10px">' +
+      '<div><h2>Análise Financeira &amp; Lucro</h2><span class="small muted">' +
+      (modo === 'mensal' ? 'Comparativo mensal (clique num mês para abrir)' : 'Comparativo por equipa em ' + mesLabel(S.mes) + ' (clique numa equipa para detalhar)') +
+      '</span></div>' +
+      '<div class="row" style="gap:8px">' +
+      '<div class="seg-tabs">' +
+      '<button type="button" class="seg-btn' + (modo === 'mensal' ? ' on' : '') + '" data-act="fin-chart-modo" data-modo="mensal">Por Mês</button>' +
+      '<button type="button" class="seg-btn' + (modo === 'equipa' ? ' on' : '') + '" data-act="fin-chart-modo" data-modo="equipa">Por Equipa</button>' +
+      '<button type="button" class="seg-btn' + (modo === 'lucro' ? ' on' : '') + '" data-act="fin-chart-modo" data-modo="lucro">Lucro / Equipa</button>' +
+      '</div>' +
+      (modo === 'mensal'
+        ? '<div class="seg-tabs">' +
+          '<button type="button" class="seg-btn' + (per === 3 ? ' on' : '') + '" data-act="fin-chart-per" data-per="3">3M</button>' +
+          '<button type="button" class="seg-btn' + (per === 6 ? ' on' : '') + '" data-act="fin-chart-per" data-per="6">6M</button>' +
+          '<button type="button" class="seg-btn' + (per === 12 ? ' on' : '') + '" data-act="fin-chart-per" data-per="12">1A</button>' +
+          '</div>'
+        : '') +
+      '</div></div>';
+
+    h += '<div class="gbar-legend">' +
+      (modo !== 'lucro' ? '<span><i style="background:#3B8CE2"></i>A Receber (Empreiteira)</span><span><i style="background:#E8772E"></i>A Pagar (Equipas)</span>' : '') +
+      '<span><i style="background:#2FB477"></i>Lucro Bruto Empresa</span>' +
+      '</div>';
+
+    if (!groups.length) {
+      return h + '<p class="empty">Sem dados financeiros para apresentar.</p>';
+    }
+
+    h += '<div class="gbar-stage">' +
+      groups.map(g => {
+        const attr = g.clickAct === 'sel-fin-mes' ? (' data-act="sel-fin-mes" data-ym="' + esc(g.key) + '"') : (' data-act="toggle-fin-det" data-nif="' + esc(g.key) + '"');
+        return '<div class="gbar-group' + (g.active ? ' active' : '') + '"' + attr + '>' +
+          '<span class="gbar-top-val">' + esc(g.topVal) + '</span>' +
+          '<div class="gbar-bars">' +
+          g.bars.map(b => {
+            const pct = b.val > 0 ? Math.max(5, Math.round((b.val / maxVal) * 100)) : 2;
+            return '<div class="gbar-col ' + b.cls + '" style="height:' + pct + '%" title="' + esc(b.tip) + '"></div>';
+          }).join('') +
+          '</div></div>';
+      }).join('') +
+      '</div><div class="gbar-lbls">' +
+      groups.map(g => '<span class="' + (g.active ? 'on' : '') + '" title="' + esc(g.label) + '">' + esc(g.label) + '</span>').join('') +
+      '</div>';
+
+    return h;
+  }
+
+  function renderPainel() {
+    const filEmp = $('#p-fil-emp') ? $('#p-fil-emp').value : '';
+    const filTec = $('#p-fil-tec') ? $('#p-fil-tec').value : '';
+    const fin = calcularResumoFinanceiroMes(S.mes, filEmp, filTec);
+    const prevYm = shiftMonthIso(S.mes, -1);
+    const finPrev = calcularResumoFinanceiroMes(prevYm, filEmp, filTec);
+    const meta = S.meta / 100;
+
+    // Preencher inputs dos Custos Operacionais do mês atual
+    const co = getCustosMes(S.mes);
+    if ($('#custos-op-titulo')) $('#custos-op-titulo').textContent = 'Custos Operacionais · ' + mesLabel(S.mes) + ' (Total: ' + fmtEur(co.total) + ')';
+    if ($('#co-comb') && document.activeElement !== $('#co-comb')) $('#co-comb').value = co.combustivel || '';
+    if ($('#co-frota') && document.activeElement !== $('#co-frota')) $('#co-frota').value = co.frota || '';
+    if ($('#co-renda') && document.activeElement !== $('#co-renda')) $('#co-renda').value = co.renda || '';
+    if ($('#co-outros') && document.activeElement !== $('#co-outros')) $('#co-outros').value = co.outros || '';
+    if ($('#co-nota') && document.activeElement !== $('#co-nota')) $('#co-nota').value = co.nota || '';
+
+    const diffPill = (cur, prev, fallbackTxt) => {
+      if (prev > 0 && cur > 0) {
+        const d = ((cur - prev) / prev) * 100;
+        const sign = d >= 0 ? '+' : '';
+        return pill(d >= 0 ? 'ok' : 'bad', sign + d.toFixed(1).replace('.', ',') + '% vs mês ant.');
+      }
+      return pill('mut', fallbackTxt);
+    };
+
+    const pctEquipas = fin.totalEmp > 0 ? ((fin.totalPagar / fin.totalEmp) * 100).toFixed(1).replace('.', ',') + '% da receita' : (fin.totalWos + ' WOs');
+    const margemTxt = fin.margemBrutaPct != null ? (fin.margemBrutaPct.toFixed(1).replace('.', ',') + '% margem bruta') : 'Aguarda auto';
+    const saldoExtras = round2(fin.totalBonif - fin.totalPenal);
+
+    // 1. 4 Glass KPI Cards
+    $('#painel-kpis').innerHTML =
+      '<div class="kpi-glass blue">' +
+        '<div class="kpi-g-top"><span class="kpi-g-lbl">Total a Receber (Empreiteira)</span>' +
+        '<span class="kpi-g-ico blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span></div>' +
+        '<div class="kpi-g-val">' + fmtEur(fin.totalEmp) + '</div>' +
+        '<div class="kpi-g-foot">' + diffPill(fin.totalEmp, finPrev.totalEmp, fin.totalWos + ' WOs no auto') + '<span>' + esc(mesLabel(S.mes)) + '</span></div>' +
+      '</div>' +
+
+      '<div class="kpi-glass orange">' +
+        '<div class="kpi-g-top"><span class="kpi-g-lbl">Pagamentos às Equipas</span>' +
+        '<span class="kpi-g-ico orange"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg></span></div>' +
+        '<div class="kpi-g-val">' + fmtEur(fin.totalPagar) + '</div>' +
+        '<div class="kpi-g-foot">' + pill('info', pctEquipas) + '<span>' + fin.equipas.filter(x => x.aPagar > 0).length + ' equipa(s)</span></div>' +
+      '</div>' +
+
+      '<div class="kpi-glass green">' +
+        '<div class="kpi-g-top"><span class="kpi-g-lbl">Lucro Bruto Empresa</span>' +
+        '<span class="kpi-g-ico green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg></span></div>' +
+        '<div class="kpi-g-val" style="color:' + (fin.lucroBruto >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + fmtEur(fin.lucroBruto) + '</div>' +
+        '<div class="kpi-g-foot">' + pill(fin.lucroBruto >= 0 ? 'ok' : 'bad', margemTxt) +
+        (fin.custos.total > 0 ? '<span>Líq. est.: <strong>' + fmtEur(fin.lucroLiquido) + '</strong></span>' : '') + '</div>' +
+      '</div>' +
+
+      '<div class="kpi-glass amber">' +
+        '<div class="kpi-g-top"><span class="kpi-g-lbl">Qualidade &amp; Extras</span>' +
+        '<span class="kpi-g-ico amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></span></div>' +
+        '<div class="kpi-g-val">' + fmtPct(fin.statsWos.taxa) + '</div>' +
+        '<div class="kpi-g-foot">' + pill(saldoExtras >= 0 ? 'ok' : 'bad', (saldoExtras >= 0 ? '+' : '') + fmtEur(saldoExtras) + ' extras') +
+        '<span>+' + fmtEur(fin.totalBonif) + ' / -' + fmtEur(fin.totalPenal) + '</span></div>' +
+      '</div>';
+
+    // Banner opcional de Lucro Líquido Estimado quando há custos operacionais lançados
     const saudeEl = $('#painel-saude');
     if (saudeEl) {
-      if (filTec) {
-        const eq = getEquipaByNif(filTec);
-        const mt = getMetaEquipa(filTec);
-        const prod = mt.modo === 'valor' ? t.ve : t.pe;
-        const valConf = mt.modo === 'valor' ? t.vv : t.pv;
-        const pctMeta = mt.mes > 0 ? (prod / mt.mes) * 100 : 0;
-        saudeEl.innerHTML = '<div class="hero-card">' +
+      if (fin.custos.total > 0 && fin.totalEmp > 0) {
+        saudeEl.innerHTML = '<div class="hero-card" style="padding:16px 20px">' +
           '<div class="row" style="justify-content:space-between;align-items:center">' +
-          '<div class="ring-wrap">' + svgRing(pctMeta, true) +
-          '<div><div class="row" style="gap:8px;margin-bottom:6px"><strong>Meta Saudável · ' + esc(eq ? eq.nome : filTec) + '</strong> ' +
-          pill('mut', mt.tipoEquipa === 'individual' ? 'Individual' : 'Dupla') + ' ' +
-          pill('info', mt.modo === 'valor' ? 'Contrato Valor (€)' : 'Contrato Pontos') + '</div>' +
-          '<div style="font:700 22px/1.2 var(--font-head)">' + fmtUnid(prod, mt.modo) + ' <span class="muted small" style="font-weight:500">de ' + fmtUnid(mt.mes, mt.modo) + '/mês</span></div>' +
-          '<div class="small muted" style="margin-top:4px">Confirmado em auto: <strong>' + fmtUnid(valConf, mt.modo) + '</strong> · Meta diária: <strong>' + fmtUnid(mt.dia, mt.modo) + '/dia</strong></div></div></div>' +
-          '<div class="row">' + statusSaudePill(pctMeta) + '<a href="#config" class="btn sm">Ajustar Meta</a></div></div></div>';
+          '<div><div class="row" style="gap:8px"><strong>Lucro Líquido Estimado · ' + esc(mesLabel(S.mes)) + '</strong> ' +
+          pill(fin.lucroLiquido >= 0 ? 'ok' : 'bad', fin.margemLiqPct != null ? (fin.margemLiqPct.toFixed(1).replace('.', ',') + '% margem líquida') : '—') + '</div>' +
+          '<div class="small muted" style="margin-top:4px">Lucro Bruto (' + fmtEur(fin.lucroBruto) + ') − Custos Operacionais (' + fmtEur(fin.custos.total) + (fin.custos.nota ? ' · ' + esc(fin.custos.nota) : '') + ') = <strong style="color:var(--fg)">' + fmtEur(fin.lucroLiquido) + '</strong></div></div>' +
+          '<button type="button" class="btn sm" data-act="toggle-custos-op">Editar Custos</button></div></div>';
       } else {
-        const gm = S.globalCfg.metas;
-        const pctGlobalPts = gm.adminPontosMes > 0 ? (t.pe / gm.adminPontosMes) * 100 : 0;
-        const eqs = equipasAtivas();
-        const eqsSaudaveis = eqs.filter(e => {
-          const se = estatEquipa(listaBase.filter(w => w.equipa === e.nif));
-          const me = getMetaEquipa(e.nif);
-          const pr = me.modo === 'valor' ? se.ve : se.pe;
-          return me.mes > 0 && (pr / me.mes) >= 0.75;
-        }).length;
-        saudeEl.innerHTML = '<div class="hero-card">' +
-          '<div class="row" style="justify-content:space-between;align-items:center">' +
-          '<div class="ring-wrap">' + svgRing(pctGlobalPts, true) +
-          '<div><div class="row" style="gap:8px;margin-bottom:6px"><strong>Operação · ' + esc(mesLabel(S.mes)) + '</strong> ' + statusSaudePill(pctGlobalPts) + '</div>' +
-          '<div style="font:700 22px/1.2 var(--font-head)">' + fmtPts(t.pe) + ' pts <span class="muted small" style="font-weight:500">de ' + fmtPts(gm.adminPontosMes) + ' pts</span></div>' +
-          '<div class="small muted" style="margin-top:4px">Equipas em valor: <strong>' + fmtEur(t.ve) + '</strong> · <strong>' + eqsSaudaveis + ' de ' + eqs.length + '</strong> equipas em ritmo saudável</div></div></div>' +
-          '<a href="#config" class="btn sm">Configurar Metas</a></div></div>';
+        saudeEl.innerHTML = '';
       }
     }
 
-    $('#painel-kpis').innerHTML =
-      '<div class="kpi"><div class="l">WOs no mês</div><div class="v">' + t.total + '</div><div class="s">' + lista.filter(aberta).length + ' abertas · ' + t.pvd + ' por validar</div></div>' +
-      '<div class="kpi"><div class="l">Taxa de sucesso</div><div class="v">' + fmtPct(t.taxa) + '</div><div class="s">' + t.c + ' concluídas · ' + t.i + ' insucessos</div></div>' +
-      '<div class="kpi"><div class="l">Pontos validados</div><div class="v">' + fmtPts(t.pv) + '</div><div class="s">de ' + fmtPts(t.pp) + ' previstos (' + fmtPct(ratio(t.pv, t.pp)) + ')</div></div>' +
-      '<div class="kpi"><div class="l">Equipamentos</div><div class="v">' + t.eq + '</div><div class="s">instalados e recolhidos</div></div>';
+    // 2. Gráficos Dinâmicos (Barras Agrupadas + Donut)
+    if ($('#painel-chart-main')) $('#painel-chart-main').innerHTML = renderGroupedFinancialChart(fin, filEmp, filTec);
+    if ($('#painel-chart-donut')) $('#painel-chart-donut').innerHTML = renderDonutFinanceiroAdmin(fin);
 
-    const eqsMostrar = filTec ? equipasAtivas().filter(e => e.nif === filTec) : equipasAtivas();
-    const linhas = eqsMostrar.map(e => {
-      const s = estatEquipa(listaBase.filter(w => w.equipa === e.nif));
-      const m = getMetaEquipa(e.nif);
-      const aj = getAutoAjusteEquipa(S.mes, e.nif);
-      const usaAuto = aj.servicosDet.length > 0;
-      const autoLiq = usaAuto ? round2(aj.totalServicos + aj.totalBonif - aj.totalPenal) : null;
-      return { e, s, m, aj, usaAuto, autoLiq };
-    }).sort((a, b) => ((b.autoLiq != null ? b.autoLiq : b.s.ve) - (a.autoLiq != null ? a.autoLiq : a.s.ve)));
+    // 3. Tabela Financeira Detalhada por Equipa (com Detalhe expandível código a código!)
+    const linhas = fin.equipas.slice().sort((a, b) => (b.pagoEmp || b.aPagar) - (a.pagoEmp || a.aPagar));
+    $('#painel-equipas').innerHTML = '<table><thead><tr><th>Equipa</th><th class="n">WOs</th><th class="n">Empreiteira</th><th class="n">A Pagar Equipa</th><th class="n">Bonif. / Penal.</th><th class="n">Lucro Bruto</th><th>Margem</th><th></th></tr></thead><tbody>' +
+      (linhas.length ? linhas.map(x => {
+        const isDet = S.finDetalheNif === x.e.nif;
+        const temDet = x.aj.servicosDet.length > 0 || x.bonif > 0 || x.penal > 0;
+        const mPct = x.margemPct != null ? Math.round(x.margemPct) : 0;
+        const fillCls = mPct >= 25 ? '' : mPct >= 10 ? ' acc' : ' bad';
+        let row = '<tr>' +
+          '<td><strong>' + esc(x.e.nome) + '</strong><div class="small muted">' + esc(x.e.empreiteira || '–') + ' · ' + (x.cfg.contrato === 'valor' ? 'Valor Fixo (€)' : 'Pontos') + '</div></td>' +
+          '<td class="n">' + x.wosQtd + '</td>' +
+          '<td class="n">' + (x.pagoEmp > 0 ? ('<strong>' + fmtEur(x.pagoEmp) + '</strong>') : '<span class="muted">–</span>') + '</td>' +
+          '<td class="n"><strong>' + fmtEur(x.aPagar) + '</strong></td>' +
+          '<td class="n"><span style="color:var(--ok)">+' + fmtEur(x.bonif) + '</span><div class="small" style="color:var(--bad)">-' + fmtEur(x.penal) + '</div></td>' +
+          '<td class="n" style="color:' + (x.pagoEmp > 0 ? (x.lucroBruto >= 0 ? 'var(--ok)' : 'var(--bad)') : 'var(--muted)') + '"><strong>' + (x.pagoEmp > 0 ? fmtEur(x.lucroBruto) : '–') + '</strong></td>' +
+          '<td>' + (x.margemPct != null ? ('<div class="bar"><div class="track"><div class="fill' + fillCls + '" style="width:' + Math.min(100, Math.max(0, mPct)) + '%"></div></div><span class="t">' + x.margemPct.toFixed(1).replace('.', ',') + '%</span></div>') : '<span class="small muted">–</span>') + '</td>' +
+          '<td class="n">' + (temDet ? '<button type="button" class="btn sm" data-act="toggle-fin-det" data-nif="' + esc(x.e.nif) + '">' + (isDet ? 'Ocultar' : 'Detalhe') + '</button>' : '') + '</td>' +
+          '</tr>';
+        if (isDet && temDet) {
+          const servTbl = x.aj.servicosDet.length
+            ? '<div class="tw" style="margin-bottom:12px"><table><thead><tr><th>Cód.</th><th>Descrição do Serviço</th><th class="n">Qtd</th><th class="n">Empreiteira</th><th class="n">Equipa</th><th class="n">Lucro</th></tr></thead><tbody>' +
+              x.aj.servicosDet.map(sv => {
+                const lucSv = sv.empTotal ? round2(sv.empTotal - sv.total) : null;
+                return '<tr><td class="mono"><strong>' + esc(sv.cod) + '</strong></td><td>' + esc(sv.desc) + '</td><td class="n">' + sv.qtd + '</td>' +
+                  '<td class="n muted">' + (sv.empTotal ? fmtEur(sv.empTotal) : '–') + '</td>' +
+                  '<td class="n">' + fmtEur(sv.total) + '</td>' +
+                  '<td class="n" style="color:' + (lucSv == null ? 'var(--muted)' : (lucSv >= 0 ? 'var(--ok)' : 'var(--bad)')) + '"><strong>' + (lucSv != null ? fmtEur(lucSv) : '–') + '</strong></td></tr>';
+              }).join('') + '</tbody></table></div>'
+            : '';
+          row += '<tr><td colspan="8" style="background:var(--surface-2);padding:14px 16px">' + servTbl +
+            '<div class="bp-grid">' +
+            '<div class="bonus-box"><strong style="color:var(--ok)">Bonificações (+' + fmtEur(x.bonif) + ')</strong>' +
+            (x.aj.bonificacoes.length ? x.aj.bonificacoes.map(b => '<div class="bp-row"><span>' + esc(b.desc) + '</span><strong style="color:var(--ok)">+' + fmtEur(b.valor) + '</strong></div>').join('') : '<span class="small muted">Nenhuma.</span>') + '</div>' +
+            '<div class="penal-box"><strong style="color:var(--bad)">Penalizações (-' + fmtEur(x.penal) + ')</strong>' +
+            (x.aj.penalizacoes.length ? x.aj.penalizacoes.map(p => '<div class="bp-row"><span>' + esc(p.desc) + '</span><strong style="color:var(--bad)">-' + fmtEur(p.valor) + '</strong></div>').join('') : '<span class="small muted">Nenhuma.</span>') + '</div>' +
+            '</div></td></tr>';
+        }
+        return row;
+      }).join('') : '<tr><td colspan="8" class="empty">Sem equipas para este filtro.</td></tr>') +
+      '</tbody><tfoot><tr><td>Totais</td><td class="n">' + fin.totalWos + '</td>' +
+      '<td class="n">' + (fin.totalEmp > 0 ? fmtEur(fin.totalEmp) : '–') + '</td>' +
+      '<td class="n">' + fmtEur(fin.totalPagar) + '</td>' +
+      '<td class="n"><span style="color:var(--ok)">+' + fmtEur(fin.totalBonif) + '</span> / <span style="color:var(--bad)">-' + fmtEur(fin.totalPenal) + '</span></td>' +
+      '<td class="n" style="color:' + (fin.lucroBruto >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + (fin.totalEmp > 0 ? fmtEur(fin.lucroBruto) : '–') + '</td>' +
+      '<td class="n">' + (fin.margemBrutaPct != null ? (fin.margemBrutaPct.toFixed(1).replace('.', ',') + '%') : '–') + '</td><td></td></tr></tfoot></table>';
 
-    $('#painel-equipas').innerHTML = '<table><thead><tr><th>Equipa</th><th>Empreiteira</th><th>Taxa de sucesso</th><th class="n">WOs</th><th class="n">Produção</th><th>Meta Saudável</th></tr></thead><tbody>' +
-      linhas.map(({ e, s, m, aj, usaAuto, autoLiq }) => {
-        const ok = s.taxa != null && s.taxa >= meta;
-        const prodEfetiva = usaAuto ? autoLiq : (m.modo === 'valor' ? s.ve : s.pe);
-        const prodVal = usaAuto ? autoLiq : (m.modo === 'valor' ? s.vv : s.pv);
-        const modoShow = usaAuto ? 'valor' : m.modo;
-        const wosShow = usaAuto && aj.wosUnicas > 0 ? aj.wosUnicas : s.total;
-        const pctM = m.mes > 0 ? Math.round((prodEfetiva / m.mes) * 100) : 0;
-        const fillCls = pctM >= 100 ? '' : pctM >= 70 ? ' acc' : ' bad';
-        return '<tr><td><strong>' + esc(e.nome) + '</strong><div class="small muted">' + (m.tipoEquipa === 'individual' ? 'Individual' : 'Dupla') + ' · ' + (m.modo === 'valor' ? 'Valor (€)' : 'Pontos') + '</div></td>' +
-          '<td>' + pill('info', e.empreiteira || '–') + '</td>' +
-          '<td><div class="bar"><div class="track"><div class="fill' + (ok ? '' : ' bad') + '" style="width:' + (s.taxa == null ? 0 : Math.round(s.taxa * 100)) + '%"></div></div><span class="t">' + fmtPct(s.taxa) + '</span></div></td>' +
-          '<td class="n">' + wosShow + '</td>' +
-          '<td class="n"><strong>' + fmtUnid(prodVal, modoShow) + '</strong><div class="small muted">' + (usaAuto ? 'Auto validado' : ('prev.: ' + fmtUnid(prodEfetiva, m.modo))) + '</div></td>' +
-          '<td><div class="bar"><div class="track"><div class="fill' + fillCls + '" style="width:' + Math.min(100, pctM) + '%"></div></div><span class="t">' + pctM + '%</span></div></td></tr>';
-      }).join('') + '</tbody></table>';
-    const cont = {}; lista.filter(w => w.estado === 'insucesso').forEach(w => { cont[w.motivo] = (cont[w.motivo] || 0) + 1; });
+    // 4. Feed de Alertas Financeiros
+    const feedEl = $('#painel-feed');
+    if (feedEl) {
+      const feed = [];
+      const topLuc = linhas.slice().filter(x => x.pagoEmp > 0).sort((a, b) => b.lucroBruto - a.lucroBruto)[0];
+      const topPen = linhas.slice().filter(x => x.penal > 0).sort((a, b) => b.penal - a.penal)[0];
+      const semAuto = fin.totalEmp === 0;
+      if (semAuto) {
+        feed.push({ cls: 'warn', title: 'Auto da Empreiteira não guardado em ' + mesLabel(S.mes), sub: 'Carregue o Excel em Autos & Conferência para calcular receita e lucro bruto.' });
+      } else {
+        feed.push({ cls: 'ok', title: 'Auto de ' + mesLabel(S.mes) + ' conferido', sub: 'Receita: ' + fmtEur(fin.totalEmp) + ' · Lucro Bruto: ' + fmtEur(fin.lucroBruto) });
+      }
+      if (topLuc) {
+        feed.push({ cls: 'info', title: 'Maior margem: ' + topLuc.e.nome, sub: 'Gerou ' + fmtEur(topLuc.lucroBruto) + ' de lucro bruto (' + (topLuc.margemPct != null ? topLuc.margemPct.toFixed(1) + '%' : '—') + ').' });
+      }
+      if (topPen) {
+        feed.push({ cls: 'bad', title: 'Maior penalização: ' + topPen.e.nome, sub: '-' + fmtEur(topPen.penal) + ' em penalizações registadas neste mês.' });
+      }
+      if (fin.statsWos.pvd > 0) {
+        feed.push({ cls: 'warn', title: fin.statsWos.pvd + ' WO(s) por validar', sub: 'Aguardam conferência no auto mensal.' });
+      }
+      const empCheck = filEmp || S.empreiteiras[0] || 'Wondercom';
+      const isFechado = Boolean(S.fechados[chaveAuto(S.mes, empCheck)]);
+      feed.push({ cls: isFechado ? 'ok' : 'info', title: 'Estado do fecho (' + empCheck + '): ' + (isFechado ? 'Fechado' : 'Em aberto'), sub: isFechado ? 'Auto bloqueado para alterações.' : 'Pode ajustar ou fechar em Autos & Conferência.' });
+
+      feedEl.innerHTML = '<div class="feed-list">' +
+        feed.map(it => '<div class="feed-item"><span class="feed-dot ' + it.cls + '"></span><div><div style="font-weight:600;font-size:13px">' + esc(it.title) + '</div><div class="small muted">' + esc(it.sub) + '</div></div></div>').join('') +
+        '</div>';
+    }
+
+    // 5. Motivos de Insucesso
+    const cont = {}; fin.listaFiltrada.filter(w => w.estado === 'insucesso').forEach(w => { cont[w.motivo] = (cont[w.motivo] || 0) + 1; });
     const ord = Object.entries(cont).sort((a, b) => b[1] - a[1]), max = ord.length ? ord[0][1] : 1;
     $('#painel-motivos').innerHTML = ord.length ? ord.map(([m, n]) => '<div style="margin-bottom:14px"><div class="row" style="justify-content:space-between;margin-bottom:4px"><span>' + esc(m) + '</span><strong class="num">' + n + '</strong></div><div class="bar"><div class="track"><div class="fill acc" style="width:' + Math.round(n / max * 100) + '%"></div></div></div></div>').join('') : '<p class="empty">Sem insucessos neste mês.</p>';
+  }
+
+  function exportarRelatorioFinanceiroExcel() {
+    const filEmp = $('#p-fil-emp') ? $('#p-fil-emp').value : '';
+    const filTec = $('#p-fil-tec') ? $('#p-fil-tec').value : '';
+    const fin = calcularResumoFinanceiroMes(S.mes, filEmp, filTec);
+    if (!window.XLSX) { alert('Biblioteca Excel indisponível.'); return; }
+
+    const resumoSheet = [
+      ['Relatório Financeiro · Império Trivial · ' + mesLabel(S.mes) + (filEmp ? (' (' + filEmp + ')') : '')],
+      [],
+      ['Indicador', 'Valor (€)', 'Nota / Percentagem'],
+      ['Total a Receber (Empreiteira)', fin.totalEmp, fin.totalWos + ' WOs'],
+      ['Serviços Base das Equipas', fin.totalServEq, ''],
+      ['Bonificações & Adicionais Equipas', fin.totalBonif, ''],
+      ['Penalizações Retidas', -fin.totalPenal, ''],
+      ['Total a Pagar às Equipas (Líquido)', fin.totalPagar, fin.totalEmp > 0 ? ((fin.totalPagar / fin.totalEmp) * 100).toFixed(1) + '% da receita' : ''],
+      ['Lucro Bruto Empresa', fin.lucroBruto, fin.margemBrutaPct != null ? (fin.margemBrutaPct.toFixed(1) + '% margem bruta') : ''],
+      ['Custos Operacionais (Combustível + Frota + Renda + Outros)', fin.custos.total, fin.custos.nota || ''],
+      ['Lucro Líquido Estimado', fin.lucroLiquido, fin.margemLiqPct != null ? (fin.margemLiqPct.toFixed(1) + '% margem líquida') : '']
+    ];
+
+    const eqSheet = [
+      ['Equipa', 'NIF', 'Empreiteira', 'Contrato', 'WOs', 'Pago Empreiteira (€)', 'Serviços Equipa (€)', 'Bonificações (€)', 'Penalizações (€)', 'Total a Pagar (€)', 'Lucro Bruto (€)', 'Margem (%)']
+    ];
+    const codSheet = [
+      ['Equipa', 'Cód.', 'Descrição do Serviço', 'Qtd', 'Empreiteira (€)', 'Unit. Equipa (€)', 'Total Equipa (€)', 'Lucro Bruto (€)']
+    ];
+
+    fin.equipas.forEach(x => {
+      eqSheet.push([
+        x.e.nome, x.e.nif, x.e.empreiteira || '', x.cfg.contrato === 'valor' ? 'Valor Fixo' : 'Pontuação',
+        x.wosQtd, x.pagoEmp, x.servicosEq, x.bonif, -x.penal, x.aPagar, x.lucroBruto,
+        x.margemPct != null ? Number(x.margemPct.toFixed(1)) : ''
+      ]);
+      (x.aj.servicosDet || []).forEach(sv => {
+        codSheet.push([
+          x.e.nome, sv.cod, sv.desc, sv.qtd, sv.empTotal || 0, sv.unit, sv.total,
+          sv.empTotal ? round2(sv.empTotal - sv.total) : ''
+        ]);
+      });
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws1 = XLSX.utils.aoa_to_sheet(resumoSheet);
+    ws1['!cols'] = [{ wch: 46 }, { wch: 18 }, { wch: 28 }];
+    const ws2 = XLSX.utils.aoa_to_sheet(eqSheet);
+    ws2['!cols'] = [{ wch: 24 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 8 }, { wch: 18 }, { wch: 18 }, { wch: 16 }, { wch: 16 }, { wch: 18 }, { wch: 16 }, { wch: 12 }];
+    const ws3 = XLSX.utils.aoa_to_sheet(codSheet);
+    ws3['!cols'] = [{ wch: 22 }, { wch: 12 }, { wch: 38 }, { wch: 8 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }];
+    XLSX.utils.book_append_sheet(wb, ws1, 'Resumo_Financeiro');
+    XLSX.utils.book_append_sheet(wb, ws2, 'Financeiro_Por_Equipa');
+    XLSX.utils.book_append_sheet(wb, ws3, 'Detalhe_Por_Codigo');
+    XLSX.writeFile(wb, 'Relatorio_Financeiro_' + S.mes + (filEmp ? '_' + filEmp : '') + '.xlsx');
   }
 
   /* ---------- WOs (administrador) ---------- */
@@ -4079,12 +4867,15 @@
     const ok = VISTAS[S.user.papel], h = (location.hash || '').slice(1), v = ok.includes(h) ? h : ok[0];
     Object.keys(VISTAS).forEach(p => VISTAS[p].forEach(n => { $('#v-' + n).hidden = n !== v; const a = $('#t-' + n); a.hidden = p !== S.user.papel; if (n === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }));
     if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
+    if ($('#sidebar')) $('#sidebar').classList.remove('open');
+    if ($('#sb-backdrop')) $('#sb-backdrop').classList.remove('open');
   }
   function popularSelects() {
     const hojeYm = agoraTs().slice(0, 7);
     const ultimos12 = [];
     for (let i = 0; i < 12; i++) ultimos12.push(shiftMonthIso(hojeYm, -i));
-    const meses = Array.from(new Set(ultimos12.concat(S.wos.map(w => (w.data || '').slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)), [S.mes]))).filter(m => /^\d{4}-\d{2}$/.test(m)).sort().reverse();
+    const ajMesesAll = Object.keys(S.autoAjustes || {}).map(k => k.split('|')[0]).filter(m => /^\d{4}-\d{2}$/.test(m));
+    const meses = Array.from(new Set(ultimos12.concat(S.wos.map(w => (w.data || '').slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)), ajMesesAll, [S.mes]))).filter(m => /^\d{4}-\d{2}$/.test(m)).sort().reverse();
     if (!meses.includes(S.mes)) S.mes = meses[0];
     $('#mes').innerHTML = meses.map(m => '<option value="' + m + '"' + (m === S.mes ? ' selected' : '') + '>' + mesLabel(m) + '</option>').join('');
     if ($('#a-mes-livre')) $('#a-mes-livre').value = S.mes;
@@ -4106,6 +4897,11 @@
     const curEmp = $('#a-emp').value;
     $('#a-emp').innerHTML = '<option value="">Todas</option>' + optEmp;
     if (S.empreiteiras.includes(curEmp)) $('#a-emp').value = curEmp;
+    if ($('#p-fil-emp')) {
+      const curPEmp = $('#p-fil-emp').value;
+      $('#p-fil-emp').innerHTML = '<option value="">Todas as empreiteiras</option>' + optEmp;
+      if (S.empreiteiras.includes(curPEmp)) $('#p-fil-emp').value = curPEmp;
+    }
 
     const optEq = equipasAtivas().map(e => '<option value="' + esc(e.nif) + '">' + esc(e.nome + (e.zona ? ' · ' + e.zona : '') + ' (' + e.empreiteira + ')') + '</option>').join('');
     $('#f-eq').innerHTML = '<option value="">Todas</option>' + optEq;
@@ -4132,15 +4928,25 @@
   }
   function entrar(u) {
     S.user = u; S.nova = novoFluxo(); S.sel = null; S.detMsg = null;
+    if ($('#login-shell')) $('#login-shell').hidden = true;
     $('#login').hidden = true; $('#app').hidden = false; $('#ctl-user').hidden = false;
-    $('#user-nome').textContent = u.nome + (u.papel === 'escritorio' ? ' · Admin' : (' · ' + (u.empreiteira || 'Wondercom')));
+    $('#user-nome').textContent = u.nome;
+    const ini = String(u.nome || 'IT').trim().split(/\s+/).map(p => p[0]).join('').slice(0, 2).toUpperCase();
+    if ($('#sb-avatar')) $('#sb-avatar').textContent = ini || 'IT';
+    if ($('#user-role-sub')) $('#user-role-sub').textContent = u.papel === 'escritorio' ? 'Administrador' : (u.empreiteira || 'Equipa Técnica');
+    if ($('#sb-sub-lbl')) $('#sb-sub-lbl').textContent = u.papel === 'escritorio' ? 'Admin Center' : 'Área da Equipa';
+    if ($('#sb-grp-sys')) $('#sb-grp-sys').hidden = u.papel !== 'escritorio';
+    if ($('#tb-cta-btn')) $('#tb-cta-btn').textContent = u.papel === 'escritorio' ? '+ Carregar Auto' : '+ Nova WO';
+    if ($('#tb-search-wrap')) $('#tb-search-wrap').hidden = u.papel !== 'escritorio';
     $('#mes-wrap').hidden = u.papel !== 'escritorio';
     popularSelects(); renderAll(); vista(); window.scrollTo({ top: 0 });
   }
   function sair() {
     S.user = null; S.nova = null; S.users = []; S.wos = [];
     setAuthToken('');
-    $('#app').hidden = true; $('#ctl-user').hidden = true; $('#login').hidden = false;
+    $('#app').hidden = true; $('#ctl-user').hidden = true;
+    if ($('#login-shell')) $('#login-shell').hidden = false;
+    $('#login').hidden = false;
     $('#l-senha').value = ''; $('#l-msg').innerHTML = ''; verLogin(true);
   }
   function verLogin(on) { $('#login-form').hidden = !on; $('#pa-form').hidden = on; $('#login-titulo').textContent = on ? 'Entrar' : 'Primeiro acesso'; }
@@ -4181,6 +4987,58 @@
     if (act === 'ver-login') return verLogin(true);
     if (act === 'sair') return sair();
     if (act === 'sync-notion') return sincronizarNotion(false);
+    if (act === 'toggle-theme') return toggleTema();
+    if (act === 'toggle-sidebar') {
+      if ($('#sidebar')) $('#sidebar').classList.toggle('open');
+      if ($('#sb-backdrop')) $('#sb-backdrop').classList.toggle('open');
+      return;
+    }
+    if (act === 'close-sidebar') {
+      if ($('#sidebar')) $('#sidebar').classList.remove('open');
+      if ($('#sb-backdrop')) $('#sb-backdrop').classList.remove('open');
+      return;
+    }
+    if (act === 'tb-cta') {
+      if (S.user && S.user.papel === 'escritorio') {
+        S.autoTab = 'empreiteira'; location.hash = 'autos'; renderAutos(); vista();
+      } else {
+        location.hash = 'nova'; vista();
+      }
+      return;
+    }
+    if (act === 'fin-chart-modo') { S.finChartModo = el.dataset.modo || 'mensal'; return renderPainel(); }
+    if (act === 'fin-chart-per') { S.finChartPeriodo = parseInt(el.dataset.per, 10) || 6; return renderPainel(); }
+    if (act === 'sel-fin-mes') {
+      const ym = el.dataset.ym;
+      if (/^\d{4}-\d{2}$/.test(ym)) { S.mes = ym; popularSelects(); renderAll(); }
+      return;
+    }
+    if (act === 'toggle-fin-det') { S.finDetalheNif = S.finDetalheNif === el.dataset.nif ? null : el.dataset.nif; return renderPainel(); }
+    if (act === 'toggle-custos-op') { const b = $('#custos-op-box'); if (b) b.hidden = !b.hidden; return; }
+    if (act === 'exportar-fin-xlsx') return exportarRelatorioFinanceiroExcel();
+    if (act === 'imprimir-fin') { window.print(); return; }
+    if (act === 'salvar-custos-mes') {
+      const out = $('#co-msg'), btn = $('#btn-save-custos');
+      const cm = Object.assign({}, (S.globalCfg && S.globalCfg.custosMensais) ? S.globalCfg.custosMensais : {});
+      cm[S.mes] = {
+        combustivel: round2(parseFloat($('#co-comb').value) || 0),
+        frota: round2(parseFloat($('#co-frota').value) || 0),
+        renda: round2(parseFloat($('#co-renda').value) || 0),
+        outros: round2(parseFloat($('#co-outros').value) || 0),
+        nota: ($('#co-nota').value || '').trim().slice(0, 120)
+      };
+      const nextGlobal = Object.assign({}, S.globalCfg, { custosMensais: cm });
+      if (btn) btn.disabled = true;
+      msgTxt(out, 'info', 'A guardar custos operacionais no Notion…');
+      try {
+        const res = await apiCall('saveGlobalConfig', { globalCfg: nextGlobal });
+        S.globalCfg = res.globalCfg || nextGlobal;
+        renderPainel();
+        msgTxt(out, 'ok', 'Custos operacionais de ' + mesLabel(S.mes) + ' guardados no Notion!');
+      } catch (err) { msgTxt(out, 'bad', err.message); }
+      finally { if (btn) btn.disabled = false; }
+      return;
+    }
     if (act === 'toggle-nova-emp') { const f = $('#emp-form'); f.hidden = !f.hidden; $('#emp-msg').textContent = ''; if (!f.hidden) $('#em-nome').focus(); return; }
     if (act === 'toggle-incentivo') { S.incFechado = !S.incFechado; return renderIncentivoTecnico(); }
     if (act === 'min-per') { S.minPeriodo = el.dataset.per || 'mes'; return renderMinhas(); }
@@ -4569,6 +5427,7 @@
         inst_1p: parseFloat($('#gc-v-1p').value) || 0, sup_add: parseFloat($('#gc-v-sup').value) || 0
       },
       bonusHorarioEmValor: false,
+      custosMensais: (S.globalCfg && S.globalCfg.custosMensais) ? S.globalCfg.custosMensais : {},
       metas: {
         adminPontosMes: parseFloat($('#gc-adm-pts').value) || 0, adminValorMes: parseFloat($('#gc-adm-val').value) || 0,
         taxaSucesso: Math.min(100, Math.max(0, parseFloat($('#gc-adm-taxa').value) || 90)),
@@ -4590,6 +5449,20 @@
   });
   $('#u-fil-emp').addEventListener('change', renderTecnicos);
   $('#p-fil-tec').addEventListener('change', renderPainel);
+  if ($('#p-fil-emp')) $('#p-fil-emp').addEventListener('change', renderPainel);
+  if ($('#global-search')) {
+    $('#global-search').addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      const q = e.target.value.trim();
+      if (!q) return;
+      const eqMatch = S.wos.some(w => (w.equip || []).some(x => x.serial.toUpperCase().includes(q.toUpperCase())));
+      if (eqMatch) {
+        $('#e-q').value = q; location.hash = 'equipamentos'; renderEquip(); vista();
+      } else {
+        $('#f-q').value = q; S.limite = 40; location.hash = 'wos'; renderLista(); vista();
+      }
+    });
+  }
 
   $('#imp-eq-file').addEventListener('change', async e => {
     const file = e.target.files && e.target.files[0]; if (!file) return;
