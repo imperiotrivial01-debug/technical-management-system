@@ -96,7 +96,20 @@ function normalizeTeamCfg(raw, globalCfg) {
       pctBonificacao: Math.min(200, numOr(ap.pctBonificacao, 100)),
       pctPenalizacao: Math.min(200, numOr(ap.pctPenalizacao, 100)),
       configurado: Boolean(ap.configurado)
-    }
+    },
+    codigosRegras: (function() {
+      const cr = r.codigosRegras && typeof r.codigosRegras === 'object' ? r.codigosRegras : {};
+      const out = {};
+      Object.keys(cr).slice(0, 45).forEach(k => {
+        const key = String(k || '').trim().slice(0, 32);
+        const val = cr[k];
+        if (!key || !Array.isArray(val) || val.length < 2) return;
+        const mode = val[0] === 'F' || val[0] === 'E' || val[0] === 'I' ? val[0] : 'F';
+        const amount = Number(val[1]);
+        out[key] = [mode, Number.isFinite(amount) ? Math.round(amount * 100) / 100 : 0];
+      });
+      return out;
+    })()
   };
 }
 
@@ -642,28 +655,52 @@ module.exports = async function handler(req, res) {
       let savedCount = 0;
       const savedMap = {};
 
+      const cleanServ = (arr) => (Array.isArray(arr) ? arr : []).slice(0, 25).map(x => ({
+        cod: String(x.cod || '').slice(0, 20),
+        desc: String(x.desc || 'Serviço').slice(0, 65),
+        qtd: Number(x.qtd || 0),
+        unit: Math.round(Number(x.unit || 0) * 100) / 100,
+        total: Math.round(Number(x.total || 0) * 100) / 100
+      })).filter(x => x.qtd > 0);
+
       for (const it of items) {
         const nif = String(it.nif || '').replace(/\D/g, '');
         if (!/^\d{9}$/.test(nif)) continue;
         const key = `AJUSTE|${ym}|${nif}`;
+        const servicosDet = cleanServ(it.servicosDet);
         const bonificacoes = cleanList(it.bonificacoes);
         const penalizacoes = cleanList(it.penalizacoes);
+        const totalServicos = Math.round(servicosDet.reduce((s, x) => s + Number(x.total || 0), 0) * 100) / 100;
         const totalBonif = Math.round(bonificacoes.reduce((s, x) => s + Math.abs(x.valor), 0) * 100) / 100;
         const totalPenal = Math.round(penalizacoes.reduce((s, x) => s + Math.abs(x.valor), 0) * 100) / 100;
 
         let payload = {
           empreiteira: String(it.empreiteira || '').slice(0, 40),
+          servicosDet,
           bonificacoes,
           penalizacoes,
+          totalServicos,
           totalBonif,
           totalPenal,
           updatedAt: new Date().toISOString().slice(0, 16)
         };
 
-        // Garantir que cabe no limite de 1900 caracteres do Notion rich_text
+        // Garantir SEMPRE JSON válido abaixo do limite de 1900 caracteres do Notion rich_text
         if (JSON.stringify(payload).length > 1800) {
-          payload.bonificacoes = bonificacoes.slice(0, 8);
-          payload.penalizacoes = penalizacoes.slice(0, 8);
+          payload.servicosDet = servicosDet.slice(0, 14).map(x => ({ cod: x.cod, desc: x.desc.slice(0, 30), qtd: x.qtd, unit: x.unit, total: x.total }));
+          payload.bonificacoes = bonificacoes.slice(0, 8).map(x => ({ desc: x.desc.slice(0, 30), valor: x.valor }));
+          payload.penalizacoes = penalizacoes.slice(0, 8).map(x => ({ desc: x.desc.slice(0, 30), valor: x.valor }));
+        }
+        while (JSON.stringify(payload).length > 1820) {
+          if (payload.penalizacoes.length > 3) payload.penalizacoes.pop();
+          else if (payload.bonificacoes.length > 3) payload.bonificacoes.pop();
+          else if (payload.servicosDet.length > 5) payload.servicosDet.pop();
+          else {
+            payload.servicosDet = payload.servicosDet.map(x => ({ cod: x.cod, desc: x.desc.slice(0, 16), qtd: x.qtd, unit: x.unit, total: x.total }));
+            payload.bonificacoes = payload.bonificacoes.map(x => ({ desc: x.desc.slice(0, 16), valor: x.valor }));
+            payload.penalizacoes = payload.penalizacoes.map(x => ({ desc: x.desc.slice(0, 16), valor: x.valor }));
+            break;
+          }
         }
 
         const packed = packSaltAndCfg('', payload);
