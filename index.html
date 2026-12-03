@@ -182,6 +182,84 @@
   .codes { display: flex; gap: 8px; flex-wrap: wrap; }
   .pend-card { border: 1px solid var(--bad); background: var(--surface); border-radius: 10px; padding: 14px; display: grid; gap: 10px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+
+  /* Dashboard Moderno, Incentivo & Configuração de Equipas (v5) */
+  .bento-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.45fr); align-items: stretch; }
+  @media (max-width: 780px) { .bento-grid { grid-template-columns: minmax(0, 1fr); } }
+  .hero-card {
+    background: radial-gradient(circle at 95% 8%, var(--accent-soft) 0%, var(--surface) 58%);
+    border: 1px solid var(--line); border-radius: 14px; padding: 18px;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 14px; position: relative; overflow: hidden;
+  }
+  .incentive-card {
+    background: linear-gradient(145deg, var(--surface) 0%, var(--surface-2) 100%);
+    border: 1px solid var(--line); border-left: 4px solid var(--accent);
+    border-radius: 14px; padding: 16px; display: grid; gap: 14px;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.04);
+  }
+  .ring-wrap { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .ring-svg { width: 112px; height: 112px; flex-shrink: 0; transform: rotate(-90deg); }
+  .ring-svg.sm { width: 78px; height: 78px; }
+  .ring-bg { fill: none; stroke: var(--surface-2); stroke-width: 10; }
+  .ring-fg { fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset 0.5s ease; }
+  .ring-fg.ok { stroke: var(--ok); }
+  .ring-fg.warn { stroke: var(--warn); }
+  .ring-box { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .ring-lbl { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
+  .ring-lbl strong { font: 700 20px/1.05 var(--font-head); font-variant-numeric: tabular-nums; }
+  .ring-lbl.sm strong { font-size: 15px; }
+  .ring-lbl span { font-size: 10.5px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; margin-top: 2px; }
+
+  .seg-tabs { display: inline-flex; background: var(--surface-2); padding: 4px; border-radius: 10px; border: 1px solid var(--line); gap: 4px; flex-wrap: wrap; }
+  .seg-btn {
+    background: transparent; border: 0; color: var(--muted); font-weight: 600; font-size: 13px;
+    padding: 6px 14px; border-radius: 7px; cursor: pointer; min-height: 32px;
+  }
+  .seg-btn:hover { color: var(--fg); }
+  .seg-btn.on { background: var(--accent); color: var(--on-accent); box-shadow: 0 2px 6px rgba(210,73,10,0.25); }
+
+  .vchart-wrap { position: relative; padding-top: 22px; }
+  .vchart {
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(28px, 1fr);
+    gap: 8px; align-items: end; height: 176px; padding: 18px 6px 0;
+    border-bottom: 1px solid var(--line); position: relative; overflow-x: auto;
+  }
+  .vchart.compact { height: 108px; gap: 6px; padding-top: 14px; }
+  .vcol { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; gap: 4px; cursor: default; }
+  .vcol.clickable { cursor: pointer; }
+  .vcol .vval { font: 600 10.5px/1 var(--font-mono); color: var(--muted); white-space: nowrap; }
+  .vcol.sel .vval, .vcol.today .vval { color: var(--accent-ink); font-weight: 700; }
+  .vbar-track { width: 100%; max-width: 34px; flex: 1; display: flex; align-items: flex-end; justify-content: center; position: relative; z-index: 2; }
+  .vbar {
+    width: 100%; border-radius: 6px 6px 2px 2px; background: var(--line);
+    min-height: 4px; transition: height 0.35s ease, background 0.2s ease;
+  }
+  .vcol.has .vbar { background: var(--accent); opacity: 0.78; }
+  .vcol.hit .vbar { background: var(--ok); opacity: 0.92; }
+  .vcol.today .vbar, .vcol.sel .vbar { background: var(--accent); opacity: 1; box-shadow: 0 0 0 2px var(--accent-soft); }
+  .vcol.today.hit .vbar, .vcol.sel.hit .vbar { background: var(--ok); box-shadow: 0 0 0 2px var(--ok-soft); }
+  .vchart-lbls { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(28px, 1fr); gap: 8px; padding: 6px 6px 0; text-align: center; }
+  .vchart-lbls.compact { gap: 6px; }
+  .vchart-lbls span { font-size: 11px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vchart-lbls span.on { color: var(--accent-ink); font-weight: 700; }
+  .goal-line {
+    position: absolute; left: 0; right: 0; border-top: 2px dashed var(--ok);
+    pointer-events: none; z-index: 1; opacity: 0.85;
+  }
+  .goal-tag {
+    position: absolute; right: 4px; top: -18px; background: var(--ok-soft); color: var(--ok);
+    font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+  }
+
+  .mini-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .mini-stat { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; }
+  .mini-stat .k { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .mini-stat .v { font: 700 16px/1.25 var(--font-head); font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .mini-stat .s { font-size: 11px; color: var(--muted); }
+
+  .cfg-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--surface); display: grid; gap: 12px; }
+  .cfg-card.open { border-color: var(--accent); box-shadow: 0 4px 16px rgba(0,0,0,0.05); }
+  .cfg-box { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 10px; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 </head>
@@ -221,9 +299,8 @@
       <button type="button" class="linkish" data-act="ver-primeiro">Primeiro acesso? Criar palavra-passe</button>
     </form>
     <form id="pa-form" autocomplete="off" hidden>
-      <p class="muted" style="margin:0">O administrador regista o seu NIF e dá-lhe um código de ativação (válido 48 horas). Introduza-o aqui e escolha a sua palavra-passe.</p>
+      <p class="muted" style="margin:0">O administrador tem de ter registado o seu NIF no Notion. Depois escolhe aqui a sua palavra-passe.</p>
       <div class="field"><label for="p-nif">NIF</label><input id="p-nif" type="text" inputmode="numeric" maxlength="9" placeholder="9 dígitos"></div>
-      <div class="field"><label for="p-cod">Código de ativação</label><input id="p-cod" type="text" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="8 caracteres"></div>
       <div class="field"><label for="p-s1">Nova palavra-passe (mínimo 8 caracteres, com letras e números)</label><input id="p-s1" type="password" autocomplete="new-password"></div>
       <div class="field"><label for="p-s2">Repetir palavra-passe</label><input id="p-s2" type="password" autocomplete="new-password"></div>
       <button type="submit" class="btn pri lg block">Criar acesso</button>
@@ -240,11 +317,10 @@
       <a id="t-autos" data-papel="escritorio" href="#autos">Autos &amp; Conferência</a>
       <a id="t-tecnicos" data-papel="escritorio" href="#tecnicos">Equipas &amp; Utilizadores</a>
       <a id="t-config" data-papel="escritorio" href="#config">Configuração de Equipas</a>
-      <a id="t-relatorios" data-papel="ambos" href="#relatorios">Relatórios</a>
-      <a id="t-inicio" data-papel="tecnico" href="#inicio">Meu desempenho</a>
       <a id="t-nova" data-papel="tecnico" href="#nova">Nova WO</a>
       <a id="t-minhas" data-papel="tecnico" href="#minhas">As minhas WOs</a>
       <a id="t-pendencias" data-papel="tecnico" href="#pendencias">Pendências / Correções <span id="badge-tec-pend" class="badge-cnt" hidden>0</span></a>
+      <a id="t-relatorio" data-papel="tecnico" href="#relatorio">Relatório mensal</a>
     </nav>
 
     <div class="sync-bar" id="sync-banner" role="status" style="margin-bottom:14px" hidden>
@@ -266,6 +342,7 @@
             </div>
           </div>
         </div>
+        <div id="painel-saude"></div>
         <div id="painel-kpis" class="kpis"></div>
         <div class="cols">
           <div class="panel">
@@ -395,6 +472,18 @@
             <div class="field"><label for="tc-nif">NIF</label><input id="tc-nif" type="text" inputmode="numeric" maxlength="9" placeholder="9 dígitos" required></div>
             <div class="field" id="tc-emp-wrap"><label for="tc-emp">Empreiteira</label><select id="tc-emp"></select></div>
             <div class="field" id="tc-zona-wrap"><label for="tc-zona">Zona</label><input id="tc-zona" type="text" placeholder="Ex.: Porto"></div>
+            <div class="field" id="tc-tipo-wrap"><label for="tc-tipo-eq">Tipo de Equipa</label>
+              <select id="tc-tipo-eq">
+                <option value="dupla">Equipa Dupla</option>
+                <option value="individual">Individual (1 Técnico)</option>
+              </select>
+            </div>
+            <div class="field" id="tc-mod-wrap"><label for="tc-contrato">Modelo de Contrato</label>
+              <select id="tc-contrato">
+                <option value="pontos">Por Pontuação (Padrão)</option>
+                <option value="valor">Por Valor de Serviço (€)</option>
+              </select>
+            </div>
             <div class="row"><button type="submit" class="btn pri" id="btn-auth-nif">Autorizar NIF</button></div>
           </form>
           <div id="tec-msg" role="status" style="margin-top:10px"></div>
@@ -412,62 +501,87 @@
         </div>
       </section>
 
-      <!-- TÉCNICO: INÍCIO / DESEMPENHO -->
-      <section id="v-inicio" class="stack" aria-label="Meu desempenho" hidden>
-        <div id="inicio-kpis" class="kpis"></div>
+      
+      <!-- CONFIGURAÇÃO DE EQUIPAS, PERFIS DE CONTRATO E METAS SAUDÁVEIS -->
+      <section id="v-config" class="stack" aria-label="Configuração de equipas e metas" hidden>
         <div class="panel">
-          <div class="panel-head"><h2>Progresso da meta mensal</h2><span id="inicio-meta-label" class="small muted"></span></div>
-          <div id="inicio-meta-bar"></div><div id="inicio-grafico" style="margin-top:16px"></div>
-        </div>
-        <div class="panel"><div class="panel-head"><h2>Últimas WOs</h2><span class="small muted">Atividade recente</span></div><div id="inicio-recentes"></div></div>
-      </section>
+          <div class="panel-head">
+            <div>
+              <h2>Parâmetros Globais · Predefinições &amp; Meta Saudável</h2>
+              <span class="small muted">Defina os valores padrão em euros (€) para novos contratos por valor e os referenciais de Meta Saudável para o Administrador, Equipas Individuais e Duplas.</span>
+            </div>
+          </div>
+          <form id="global-cfg-form" class="stack">
+            <div class="cfg-box">
+              <h3>1. Predefinição de Valores por Serviço (€) — Contrato por Valor</h3>
+              <p class="small muted" style="margin:0">Estes valores já vêm pré-carregados ao mudar uma equipa para o perfil por valor, podendo depois ser ajustados equipa a equipa. O perfil por pontuação mantém os pontos atuais (5,0 · 3,5 · 3,2 · 1,5 pts).</p>
+              <div class="grid-form">
+                <div class="field"><label for="gc-v-inst">Instalação Padrão (€)</label><input id="gc-v-inst" type="number" step="0.5" min="0"></div>
+                <div class="field"><label for="gc-v-drop">Troca de Drop (€)</label><input id="gc-v-drop" type="number" step="0.5" min="0"></div>
+                <div class="field"><label for="gc-v-1p">Instalação 1P (€)</label><input id="gc-v-1p" type="number" step="0.5" min="0"></div>
+                <div class="field"><label for="gc-v-sup">Suporte / Adicional (€)</label><input id="gc-v-sup" type="number" step="0.5" min="0"></div>
+              </div>
+              <label class="row small" style="cursor:pointer;color:var(--fg);margin-top:4px">
+                <input id="gc-bonus-val" type="checkbox" style="min-height:18px;width:18px">
+                Aplicar por predefinição os acréscimos de Pós-Horário (+25%) e Sábado (+50%) também nos contratos por valor (€)
+              </label>
+            </div>
 
-      <!-- CONFIGURAÇÃO DE EQUIPAS (ADMIN) -->
-      <section id="v-config" class="stack" aria-label="Configuração de Equipas" hidden>
-        <div class="panel">
-          <div class="panel-head"><h2>Configuração de Equipas e Pontuação</h2><span class="small muted">Mantém os técnicos e empreiteiras já registados</span></div>
-          <div class="msg info" style="margin-bottom:14px">Os valores predefinidos são aplicados quando não existe uma personalização para o técnico selecionado. As alterações não recalculam WOs históricas já gravadas.</div>
-          <div class="grid-form">
-            <div class="field"><label for="cfg-tec">Perfil existente (técnico)</label><select id="cfg-tec"></select></div>
-            <div class="field"><label for="cfg-emp">Empreiteira</label><select id="cfg-emp"></select></div>
-            <div class="field"><label for="cfg-meta-default">Meta predefinida (pontos/mês)</label><input id="cfg-meta-default" type="number" min="0" step="1"></div>
-            <div class="field"><label for="cfg-meta-admin">Meta de sucesso da operação (%)</label><input id="cfg-meta-admin" type="number" min="0" max="100" step="1"></div>
-            <div class="field"><label for="cfg-meta-emp">Meta da empreiteira (pontos/mês)</label><input id="cfg-meta-emp" type="number" min="0" step="1" placeholder="Usar meta predefinida"></div>
-            <div class="field"><label for="cfg-meta-tec">Meta deste técnico (pontos/mês)</label><input id="cfg-meta-tec" type="number" min="0" step="1" placeholder="Usar meta da empreiteira/predefinida"></div>
-          </div>
-        </div>
-        <div class="panel">
-          <div class="panel-head"><h2>Valor de cada serviço</h2><span class="small muted">Pontos base antes dos bónus de horário</span></div>
-          <div class="grid-form">
-            <div class="field"><label for="cfg-p-inst_padrao">Instalação Padrão</label><input id="cfg-p-inst_padrao" type="number" min="0" max="1000" step="0.1"></div>
-            <div class="field"><label for="cfg-p-troca_drop">Troca de Drop</label><input id="cfg-p-troca_drop" type="number" min="0" max="1000" step="0.1"></div>
-            <div class="field"><label for="cfg-p-inst_1p">Instalação 1P</label><input id="cfg-p-inst_1p" type="number" min="0" max="1000" step="0.1"></div>
-            <div class="field"><label for="cfg-p-sup_add">Suporte / Adicional</label><input id="cfg-p-sup_add" type="number" min="0" max="1000" step="0.1"></div>
-          </div>
-          <div class="rules-box" style="margin-top:14px"><strong>Regras atuais preservadas</strong><span>Sábado: +50% · A partir das 18h: +25% · Os dois bónus acumulam quando aplicável.</span></div>
-          <div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn" data-act="cfg-reset">Repor valores predefinidos</button><button type="button" class="btn pri" data-act="cfg-save">Guardar configurações</button></div>
-          <div id="cfg-msg" role="status" style="margin-top:12px"></div>
-        </div>
-      </section>
+            <div class="cfg-box">
+              <h3>2. Meta Saudável do Administrador (Objetivo Global da Operação)</h3>
+              <div class="grid-form">
+                <div class="field"><label for="gc-adm-pts">Meta Saudável Global Mensal (Pontos)</label><input id="gc-adm-pts" type="number" step="10" min="0"></div>
+                <div class="field"><label for="gc-adm-val">Meta Saudável Global Mensal (€)</label><input id="gc-adm-val" type="number" step="50" min="0"></div>
+                <div class="field"><label for="gc-adm-taxa">Meta de Taxa de Sucesso (%)</label><input id="gc-adm-taxa" type="number" step="1" min="0" max="100"></div>
+              </div>
+            </div>
 
-      <!-- RELATÓRIOS DIÁRIO / SEMANAL / MENSAL -->
-      <section id="v-relatorios" class="stack" aria-label="Relatórios" hidden>
-        <div class="panel">
-          <div class="panel-head"><h2>Relatórios de desempenho</h2><span class="small muted">Dados de WOs existentes e pontos validados</span></div>
-          <div class="toolbar">
-            <div class="field"><label for="rel-periodo">Período</label><select id="rel-periodo"><option value="diario">Diário</option><option value="semanal">Semanal</option><option value="mensal" selected>Mensal</option></select></div>
-            <div class="field"><label for="rel-data">Data de referência</label><input id="rel-data" type="date"></div>
-            <div class="field" id="rel-filtro-wrap"><label for="rel-tec">Técnico</label><select id="rel-tec"></select></div>
-          </div>
+            <div class="cols">
+              <div class="cfg-box">
+                <h3>3. Meta Saudável Padrão · Equipa Individual</h3>
+                <div class="grid-form">
+                  <div class="field"><label for="gc-ind-pd">Pontos / Dia</label><input id="gc-ind-pd" type="number" step="0.5" min="0"></div>
+                  <div class="field"><label for="gc-ind-pm">Pontos / Mês</label><input id="gc-ind-pm" type="number" step="5" min="0"></div>
+                  <div class="field"><label for="gc-ind-vd">Valor (€) / Dia</label><input id="gc-ind-vd" type="number" step="5" min="0"></div>
+                  <div class="field"><label for="gc-ind-vm">Valor (€) / Mês</label><input id="gc-ind-vm" type="number" step="25" min="0"></div>
+                </div>
+              </div>
+              <div class="cfg-box">
+                <h3>4. Meta Saudável Padrão · Equipa Dupla</h3>
+                <div class="grid-form">
+                  <div class="field"><label for="gc-dup-pd">Pontos / Dia</label><input id="gc-dup-pd" type="number" step="0.5" min="0"></div>
+                  <div class="field"><label for="gc-dup-pm">Pontos / Mês</label><input id="gc-dup-pm" type="number" step="5" min="0"></div>
+                  <div class="field"><label for="gc-dup-vd">Valor (€) / Dia</label><input id="gc-dup-vd" type="number" step="5" min="0"></div>
+                  <div class="field"><label for="gc-dup-vm">Valor (€) / Mês</label><input id="gc-dup-vm" type="number" step="25" min="0"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="row">
+              <button type="submit" class="btn pri" id="btn-save-global">Guardar Parâmetros Globais no Notion</button>
+              <div id="gc-msg" role="status"></div>
+            </div>
+          </form>
         </div>
-        <div id="rel-kpis" class="kpis"></div>
-        <div class="panel"><div class="panel-head"><h2>Evolução no período</h2></div><div id="rel-grafico"></div></div>
-        <div class="panel"><div class="panel-head"><h2>Resumo por serviço</h2></div><div id="rel-tabela" class="tw"></div></div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Perfis de Contrato &amp; Metas por Equipa</h2>
+              <span class="small muted">Personalize o contrato (Pontuação vs Valor por serviço em €), composição (Individual vs Dupla) e variação de Meta Saudável equipa a equipa.</span>
+            </div>
+            <div class="row">
+              <input id="cfg-q" type="search" placeholder="Pesquisar equipa ou NIF…" autocomplete="off">
+              <select id="cfg-emp"></select>
+            </div>
+          </div>
+          <div id="cfg-equipas-lista" class="stack"></div>
+        </div>
       </section>
 
       <!-- TÉCNICO: NOVA WO -->
       <section id="v-nova" aria-label="Nova WO" hidden>
-        <div class="tech" id="nova-body"></div>
+        <div class="tech"><div id="nova-incentivo"></div><div id="nova-body"></div></div>
         <input type="file" id="foto-in" accept="image/*" capture="environment" hidden>
       </section>
 
@@ -501,6 +615,10 @@
         </div>
       </section>
 
+      <!-- TÉCNICO: RELATÓRIO MENSAL -->
+      <section id="v-relatorio" aria-label="Relatório mensal do técnico" hidden>
+        <div class="tech" id="rel-body"></div>
+      </section>
     </main>
   </div>
 </div>
@@ -604,23 +722,33 @@
   }
   function agoraTs() { return formatarLocalTs(new Date()); }
 
-  /* ---------- Servidor de Hora (Europe/Lisbon) + Fallback Telemóvel ---------- */
-  async function obterDataHoraOficial() {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 3000);
-    try {
-      const resp = await fetch('https://worldtimeapi.org/api/timezone/Europe/Lisbon', {
-        signal: ctrl.signal, cache: 'no-store'
-      });
-      clearTimeout(timer);
-      if (resp.ok) {
-        const json = await resp.json();
-        if (json && typeof json.datetime === 'string' && json.datetime.length >= 16) {
-          return { ts: json.datetime.slice(0, 16), fonte: 'Servidor' };
+  /* ---------- Fila Offline para Técnicos sem Rede ---------- */
+  const OFFLINE_QUEUE_KEY = 'wo-imperio-offline-queue';
+  function getOfflineQueue() {
+    try { return JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || '[]'); } catch (e) { return []; }
+  }
+  function setOfflineQueue(q) {
+    try { localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(q)); } catch (e) {}
+  }
+  async function flushOfflineQueue() {
+    if (!navigator.onLine || !getAuthToken()) return 0;
+    const q = getOfflineQueue();
+    if (!q.length) return 0;
+    const rest = [];
+    let sent = 0;
+    for (const item of q) {
+      try {
+        await apiCall('saveWo', { wo: item });
+        sent++;
+      } catch (err) {
+        // Se for erro de rede, mantém na fila; se for erro definitivo (ex. duplicado), descarta
+        if (err.message && (err.message.includes('Failed to fetch') || err.message.includes('NetworkError'))) {
+          rest.push(item);
         }
       }
-    } catch (e) { clearTimeout(timer); }
-    return { ts: agoraTs(), fonte: 'Telemóvel' };
+    }
+    setOfflineQueue(rest);
+    return sent;
   }
 
   /* ---------- Cálculo de Pontos e Regras Extraordinárias ---------- */
@@ -643,20 +771,8 @@
     return { isSabado, isPosHorario, bonusPct, mult, etiqueta: etiquetas.length ? etiquetas.join(' + ') : 'Horário normal' };
   }
 
-  function pontosDoPerfil(tipoKey, nif) {
-    const custom = nif && S.settings.technicianServices && S.settings.technicianServices[nif];
-    const v = custom && custom[tipoKey] != null ? custom[tipoKey] : (S.settings.services || {})[tipoKey];
-    return Number(v != null ? v : ((TIPOS[tipoKey] && TIPOS[tipoKey].pts) || 0));
-  }
-  function metaDoPerfil(nif, empreiteira) {
-    const g = S.settings.goals || {};
-    const v = (nif && g.technicians && g.technicians[nif] != null) ? g.technicians[nif]
-      : (empreiteira && g.contractors && g.contractors[empreiteira] != null) ? g.contractors[empreiteira]
-      : (g.default != null ? g.default : 90);
-    return Math.max(0, Number(v) || 0);
-  }
-  function calcularPontosWo(tipoKey, tsIso, nif) {
-    const base = pontosDoPerfil(tipoKey, nif);
+  function calcularPontosWo(tipoKey, tsIso) {
+    const base = (TIPOS[tipoKey] && TIPOS[tipoKey].pts) || 0;
     const regra = analisarRegrasHorario(tsIso);
     const total = round2(base * regra.mult);
     return { base, mult: regra.mult, bonusPct: regra.bonusPct, total, etiqueta: regra.etiqueta };
@@ -664,15 +780,133 @@
 
 
 
+  /* ---------- Configuração de Perfis, Contratos (€ / Pts) e Metas Saudáveis ---------- */
+  const DEFAULT_GLOBAL_CFG = {
+    valoresPadrao: { inst_padrao: 45.0, troca_drop: 30.0, inst_1p: 28.0, sup_add: 15.0 },
+    bonusHorarioEmValor: false,
+    metas: {
+      adminPontosMes: 1500, adminValorMes: 12000, taxaSucesso: 90,
+      indPontosDia: 15, indPontosMes: 330, indValorDia: 135, indValorMes: 2970,
+      dupPontosDia: 25, dupPontosMes: 550, dupValorDia: 225, dupValorMes: 4950
+    }
+  };
+
+  function cloneObj(o) { return JSON.parse(JSON.stringify(o)); }
+  const fmtEur = n => Number(n || 0).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  const fmtUnid = (n, modo) => modo === 'valor' ? fmtEur(n) : (fmtPts(n) + ' pts');
+  const fmtUnidCurto = (n, modo) => modo === 'valor' ? (Number(n || 0).toLocaleString('pt-PT', { minimumFractionDigits: 0, maximumFractionDigits: 1 }) + '€') : fmtPts(n);
+
+  function normalizeTeamCfgClient(raw) {
+    const g = (S && S.globalCfg) ? S.globalCfg : DEFAULT_GLOBAL_CFG;
+    const r = raw && typeof raw === 'object' ? raw : {};
+    const v = r.valores && typeof r.valores === 'object' ? r.valores : {};
+    const numOr = (val, def) => { const n = Number(val); return Number.isFinite(n) && n >= 0 ? round2(n) : def; };
+    return {
+      contrato: r.contrato === 'valor' ? 'valor' : 'pontos',
+      tipoEquipa: r.tipoEquipa === 'individual' ? 'individual' : 'dupla',
+      valores: {
+        inst_padrao: numOr(v.inst_padrao, g.valoresPadrao.inst_padrao),
+        troca_drop: numOr(v.troca_drop, g.valoresPadrao.troca_drop),
+        inst_1p: numOr(v.inst_1p, g.valoresPadrao.inst_1p),
+        sup_add: numOr(v.sup_add, g.valoresPadrao.sup_add)
+      },
+      bonusValor: r.bonusValor !== undefined ? Boolean(r.bonusValor) : Boolean(g.bonusHorarioEmValor),
+      metaCustom: Boolean(r.metaCustom),
+      metaDia: numOr(r.metaDia, 0),
+      metaMes: numOr(r.metaMes, 0)
+    };
+  }
+
+  function getTeamCfg(nif) {
+    const u = (S.user && S.user.nif === nif) ? S.user : getEquipaByNif(nif);
+    return normalizeTeamCfgClient(u && u.teamCfg ? u.teamCfg : null);
+  }
+
+  function getMetaEquipa(nif) {
+    const cfg = getTeamCfg(nif);
+    const m = S.globalCfg.metas;
+    const isInd = cfg.tipoEquipa === 'individual';
+    const isVal = cfg.contrato === 'valor';
+    let dia = isInd ? (isVal ? m.indValorDia : m.indPontosDia) : (isVal ? m.dupValorDia : m.dupPontosDia);
+    let mes = isInd ? (isVal ? m.indValorMes : m.indPontosMes) : (isVal ? m.dupValorMes : m.dupPontosMes);
+    if (cfg.metaCustom) {
+      if (cfg.metaDia > 0 && cfg.metaMes > 0) { dia = cfg.metaDia; mes = cfg.metaMes; }
+      else if (cfg.metaMes > 0) { mes = cfg.metaMes; dia = round2(mes / 22); }
+      else if (cfg.metaDia > 0) { dia = cfg.metaDia; mes = round2(dia * 22); }
+    }
+    const sem = round2(mes / 4.33);
+    return { modo: cfg.contrato, tipoEquipa: cfg.tipoEquipa, metaCustom: cfg.metaCustom, dia: round2(dia), sem, mes: round2(mes) };
+  }
+
+  function calcWoValorEuro(w, cfgOverride) {
+    if (!w || w.estado !== 'concluida') return { previsto: 0, validado: 0, efetivo: 0 };
+    const cfg = cfgOverride || getTeamCfg(w.equipa);
+    const base = (cfg.valores && cfg.valores[w.tipo] != null) ? Number(cfg.valores[w.tipo]) : (S.globalCfg.valoresPadrao[w.tipo] || 0);
+    const tsRef = w.enviadoEm || (w.data + 'T10:00');
+    const mult = cfg.bonusValor ? analisarRegrasHorario(tsRef).mult : 1;
+    const previsto = round2(base * mult);
+    let validado = 0;
+    if (faturavel(w)) {
+      const fator = Number(w.pontos) > 0 ? (Number(w.validados || 0) / Number(w.pontos)) : 1;
+      validado = round2(previsto * fator);
+    }
+    const efetivo = w.pendencia ? 0 : (w.validada ? validado : previsto);
+    return { previsto, validado, efetivo };
+  }
+
+  function calcWoUnidadeEquipa(w, nifOverride) {
+    const nif = nifOverride || (w ? w.equipa : '');
+    const cfg = getTeamCfg(nif);
+    if (!w || w.estado !== 'concluida') return { modo: cfg.contrato, previsto: 0, validado: 0, efetivo: 0 };
+    if (cfg.contrato === 'valor') {
+      const v = calcWoValorEuro(w, cfg);
+      return { modo: 'valor', previsto: v.previsto, validado: v.validado, efetivo: v.efetivo };
+    }
+    const previsto = round2(Number(w.pontos || 0));
+    const validado = faturavel(w) ? round2(Number(w.validados || 0)) : 0;
+    const efetivo = w.pendencia ? 0 : (w.validada ? validado : previsto);
+    return { modo: 'pontos', previsto, validado, efetivo };
+  }
+
+  function calcPremioPontos(pts) {
+    if (pts >= 530) return { valor: 650, faixa: '≥ 530 pts (Escalão Máximo)' };
+    if (pts >= 430) return { valor: 500, faixa: '430 a 529,9 pts' };
+    if (pts >= 330) return { valor: 240, faixa: '330 a 429,9 pts' };
+    return { valor: 0, faixa: 'Abaixo de 330 pts (faltam ' + fmtPts(Math.max(0, 330 - pts)) + ' pts p/ 240 €)' };
+  }
+
+  function svgRing(pctRaw, sizeSm) {
+    const pct = Math.max(0, Number(pctRaw || 0));
+    const clamped = Math.min(100, pct);
+    const r = 44, c = 2 * Math.PI * r;
+    const off = round2(c * (1 - clamped / 100));
+    const cls = pct >= 100 ? 'ok' : pct >= 70 ? '' : 'warn';
+    const pctTxt = Math.round(pct) + '%';
+    return '<div class="ring-box">' +
+      '<svg class="ring-svg' + (sizeSm ? ' sm' : '') + '" viewBox="0 0 100 100" aria-hidden="true">' +
+      '<circle class="ring-bg" cx="50" cy="50" r="' + r + '"></circle>' +
+      '<circle class="ring-fg ' + cls + '" cx="50" cy="50" r="' + r + '" stroke-dasharray="' + round2(c) + '" stroke-dashoffset="' + off + '"></circle>' +
+      '</svg>' +
+      '<div class="ring-lbl' + (sizeSm ? ' sm' : '') + '"><strong>' + pctTxt + '</strong><span>Meta</span></div></div>';
+  }
+
+  function statusSaudePill(pct) {
+    if (pct >= 100) return pill('ok', 'Meta Saudável Atingida');
+    if (pct >= 75) return pill('info', 'Ritmo Saudável');
+    if (pct >= 45) return pill('warn', 'Em evolução');
+    return pill('bad', 'Abaixo da Meta Saudável');
+  }
+
   /* ---------- Estado ---------- */
   const S = {
     empreiteiras: EMPREITEIRAS_BASE.slice(),
+    globalCfg: cloneObj(DEFAULT_GLOBAL_CFG),
     wos: [], users: [], fechados: {},
     mes: agoraTs().slice(0, 7), relMes: agoraTs().slice(0, 7),
+    relPeriodo: 'diario', relDiaSel: agoraTs().slice(0, 10),
+    incFechado: false, cfgOpenNif: null,
     meta: 90, user: null, sel: null, detMsg: null, limite: 40, copiaTxt: null, falhas: {}, nova: null,
-    conferencia: null,
-    settings: { services: { inst_padrao: 5, troca_drop: 3.5, inst_1p: 3.2, sup_add: 1.5 }, technicianServices: {}, goals: { default: 90, adminSuccess: 90, contractors: {}, technicians: {} } },
-    cfgTec: '', cfgEmp: ''
+    conferencia: null
   };
 
   function saveLocalPrefs() {
@@ -708,16 +942,29 @@
     if (!silencioso && st) { st.hidden = false; st.className = 'msg info'; st.textContent = 'A carregar dados da sessão…'; }
     setSyncMsg('A sincronizar com o Notion…');
     try {
+      const flushed = await flushOfflineQueue();
       const res = await apiCall('bootstrap');
       S.users = res.users || [];
       S.wos = res.wos || [];
-      if (res.settings) { S.settings = res.settings; S.meta = Number(res.settings.goals?.adminSuccess ?? S.meta); $('#meta').value = S.meta; }
-      Object.keys(TIPOS).forEach(k => { TIPOS[k].pts = pontosDoPerfil(k, ''); });
+      if (res.fechados && typeof res.fechados === 'object') {
+        S.fechados = res.fechados;
+      }
+      if (res.globalCfg && typeof res.globalCfg === 'object') {
+        S.globalCfg = Object.assign(cloneObj(DEFAULT_GLOBAL_CFG), res.globalCfg);
+        S.globalCfg.valoresPadrao = Object.assign({}, DEFAULT_GLOBAL_CFG.valoresPadrao, res.globalCfg.valoresPadrao || {});
+        S.globalCfg.metas = Object.assign({}, DEFAULT_GLOBAL_CFG.metas, res.globalCfg.metas || {});
+        S.meta = S.globalCfg.metas.taxaSucesso;
+        const metaInp = $('#meta');
+        if (metaInp) metaInp.value = S.meta;
+      }
       const empsNotion = Array.from(new Set(
         EMPREITEIRAS_BASE.concat(S.empreiteiras, S.users.map(u => u.empreiteira), S.wos.map(w => w.empreiteira)).filter(Boolean)
       ));
       S.empreiteiras = empsNotion;
       saveLocalPrefs();
+      if (flushed > 0) {
+        setSyncMsg(flushed + ' WO(s) pendentes offline sincronizadas com o Notion!', 'ok');
+      }
       if (st) st.hidden = true;
       setSyncMsg('Sincronizado com o Notion (' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) + ').', 'ok');
       popularSelects();
@@ -764,14 +1011,19 @@
     }
   }
 
-  /* ---------- Painel (Admin - com filtro por Técnico/Equipa) ---------- */
+  /* ---------- Painel (Admin - com Meta Saudável Global e por Equipa) ---------- */
   function estatEquipa(lista) {
     const c = lista.filter(w => w.estado === 'concluida').length, i = lista.filter(w => w.estado === 'insucesso').length;
     const fech = lista.filter(w => !aberta(w));
+    const vv = round2(lista.reduce((a, w) => a + calcWoValorEuro(w).validado, 0));
+    const vp = round2(fech.reduce((a, w) => a + calcWoValorEuro(w).previsto, 0));
+    const pe = round2(lista.reduce((a, w) => a + (w.estado === 'concluida' && !w.pendencia ? (w.validada ? Number(w.validados || 0) : Number(w.pontos || 0)) : 0), 0));
+    const ve = round2(lista.reduce((a, w) => a + calcWoValorEuro(w).efetivo, 0));
     return {
       total: lista.length, c, i, taxa: ratio(c, c + i),
       pv: round2(lista.reduce((a, w) => a + (faturavel(w) ? Number(w.validados || 0) : 0), 0)),
       pp: round2(fech.reduce((a, w) => a + Number(w.pontos || 0), 0)),
+      pe, vv, vp, ve,
       eq: lista.reduce((a, w) => a + w.equip.length, 0),
       pvd: lista.filter(porValidar).length
     };
@@ -782,6 +1034,44 @@
     const lista = filTec ? listaBase.filter(w => w.equipa === filTec) : listaBase;
     const t = estatEquipa(lista), meta = S.meta / 100;
 
+    // Banner Executivo de Meta Saudável (Global Admin ou Equipa Filtrada)
+    const saudeEl = $('#painel-saude');
+    if (saudeEl) {
+      if (filTec) {
+        const eq = getEquipaByNif(filTec);
+        const mt = getMetaEquipa(filTec);
+        const prod = mt.modo === 'valor' ? t.ve : t.pe;
+        const valConf = mt.modo === 'valor' ? t.vv : t.pv;
+        const pctMeta = mt.mes > 0 ? (prod / mt.mes) * 100 : 0;
+        saudeEl.innerHTML = '<div class="hero-card">' +
+          '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
+          '<div class="ring-wrap">' + svgRing(pctMeta, true) +
+          '<div><div class="row" style="gap:6px;margin-bottom:4px"><strong>Meta Saudável · ' + esc(eq ? eq.nome : filTec) + '</strong> ' +
+          pill('mut', mt.tipoEquipa === 'individual' ? 'Individual' : 'Equipa Dupla') + ' ' +
+          pill('info', mt.modo === 'valor' ? 'Contrato Valor (€)' : 'Contrato Pontos') + '</div>' +
+          '<div style="font:700 22px/1.2 var(--font-head)">' + fmtUnid(prod, mt.modo) + ' <span class="muted small" style="font-weight:500">de ' + fmtUnid(mt.mes, mt.modo) + '/mês</span></div>' +
+          '<div class="small muted">Confirmado em auto: <strong>' + fmtUnid(valConf, mt.modo) + '</strong> · Referência diária: <strong>' + fmtUnid(mt.dia, mt.modo) + '/dia</strong></div></div></div>' +
+          '<div class="row">' + statusSaudePill(pctMeta) + '<a href="#config" class="btn sm">Ajustar Meta</a></div></div></div>';
+      } else {
+        const gm = S.globalCfg.metas;
+        const pctGlobalPts = gm.adminPontosMes > 0 ? (t.pe / gm.adminPontosMes) * 100 : 0;
+        const eqs = equipasAtivas();
+        const eqsSaudaveis = eqs.filter(e => {
+          const se = estatEquipa(listaBase.filter(w => w.equipa === e.nif));
+          const me = getMetaEquipa(e.nif);
+          const pr = me.modo === 'valor' ? se.ve : se.pe;
+          return me.mes > 0 && (pr / me.mes) >= 0.75;
+        }).length;
+        saudeEl.innerHTML = '<div class="hero-card">' +
+          '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
+          '<div class="ring-wrap">' + svgRing(pctGlobalPts, true) +
+          '<div><div class="row" style="gap:6px;margin-bottom:4px"><strong>Meta Saudável da Operação · ' + esc(mesLabel(S.mes)) + '</strong> ' + statusSaudePill(pctGlobalPts) + '</div>' +
+          '<div style="font:700 22px/1.2 var(--font-head)">' + fmtPts(t.pe) + ' pts <span class="muted small" style="font-weight:500">de ' + fmtPts(gm.adminPontosMes) + ' pts (meta global)</span></div>' +
+          '<div class="small muted">Equivalente equipas em valor: <strong>' + fmtEur(t.ve) + '</strong> (meta: ' + fmtEur(gm.adminValorMes) + ') · <strong>' + eqsSaudaveis + ' de ' + eqs.length + '</strong> equipas em ritmo saudável</div></div></div>' +
+          '<a href="#config" class="btn sm">Configurar Equipas &amp; Metas</a></div></div>';
+      }
+    }
+
     $('#painel-kpis').innerHTML =
       '<div class="kpi"><div class="l">WOs no mês' + (filTec ? ' (equipa selecionada)' : '') + '</div><div class="v">' + t.total + '</div><div class="s">' + lista.filter(aberta).length + ' abertas · ' + t.pvd + ' por validar</div></div>' +
       '<div class="kpi"><div class="l">Taxa de sucesso</div><div class="v">' + fmtPct(t.taxa) + '</div><div class="s">' + t.c + ' concluídas · ' + t.i + ' insucessos</div></div>' +
@@ -789,16 +1079,21 @@
       '<div class="kpi"><div class="l">Equipamentos registados</div><div class="v">' + t.eq + '</div><div class="s">instalados e recolhidos</div></div>';
 
     const eqsMostrar = filTec ? equipasAtivas().filter(e => e.nif === filTec) : equipasAtivas();
-    const linhas = eqsMostrar.map(e => ({ e, s: estatEquipa(listaBase.filter(w => w.equipa === e.nif)) })).sort((a, b) => (b.s.pv - a.s.pv));
+    const linhas = eqsMostrar.map(e => ({ e, s: estatEquipa(listaBase.filter(w => w.equipa === e.nif)), m: getMetaEquipa(e.nif) })).sort((a, b) => (b.s.pe - a.s.pe));
 
-    $('#painel-equipas').innerHTML = '<table><thead><tr><th>Equipa</th><th>Empreiteira</th><th>Taxa de sucesso</th><th class="n">WOs</th><th class="n">Pontos validados</th><th>Meta</th></tr></thead><tbody>' +
-      linhas.map(({ e, s }) => {
+    $('#painel-equipas').innerHTML = '<table><thead><tr><th>Equipa &amp; Perfil</th><th>Empreiteira</th><th>Taxa de sucesso</th><th class="n">WOs</th><th class="n">Produção (Contrato)</th><th>Meta Saudável</th></tr></thead><tbody>' +
+      linhas.map(({ e, s, m }) => {
         const ok = s.taxa != null && s.taxa >= meta;
-        return '<tr><td><strong>' + esc(e.nome) + '</strong><div class="small muted">' + esc(e.zona || e.nif) + '</div></td>' +
+        const prodEfetiva = m.modo === 'valor' ? s.ve : s.pe;
+        const prodVal = m.modo === 'valor' ? s.vv : s.pv;
+        const pctM = m.mes > 0 ? Math.round((prodEfetiva / m.mes) * 100) : 0;
+        const fillCls = pctM >= 100 ? '' : pctM >= 70 ? ' acc' : ' bad';
+        return '<tr><td><strong>' + esc(e.nome) + '</strong><div class="small muted">' + esc(e.zona || e.nif) + ' · ' + (m.tipoEquipa === 'individual' ? 'Individual' : 'Dupla') + ' · ' + (m.modo === 'valor' ? 'Valor (€)' : 'Pontos') + '</div></td>' +
           '<td>' + pill('info', e.empreiteira || '–') + '</td>' +
           '<td><div class="bar"><div class="track"><div class="fill' + (ok ? '' : ' bad') + '" style="width:' + (s.taxa == null ? 0 : Math.round(s.taxa * 100)) + '%"></div></div><span class="t">' + fmtPct(s.taxa) + '</span></div></td>' +
-          '<td class="n">' + s.total + '</td><td class="n"><strong>' + fmtPts(s.pv) + '</strong> / ' + fmtPts(s.pp) + '</td>' +
-          '<td>' + (s.taxa == null ? pill('mut', 'Sem dados') : ok ? pill('ok', 'Na meta') : pill('bad', 'Abaixo da meta')) + '</td></tr>';
+          '<td class="n">' + s.total + '</td>' +
+          '<td class="n"><strong>' + fmtUnid(prodVal, m.modo) + '</strong><div class="small muted">prev.: ' + fmtUnid(prodEfetiva, m.modo) + '</div></td>' +
+          '<td><div class="bar"><div class="track"><div class="fill' + fillCls + '" style="width:' + Math.min(100, pctM) + '%"></div></div><span class="t">' + pctM + '%</span></div><div class="small muted">meta: ' + fmtUnid(m.mes, m.modo) + '</div></td></tr>';
       }).join('') + '</tbody></table>';
     const cont = {}; lista.filter(w => w.estado === 'insucesso').forEach(w => { cont[w.motivo] = (cont[w.motivo] || 0) + 1; });
     const ord = Object.entries(cont).sort((a, b) => b[1] - a[1]), max = ord.length ? ord[0][1] : 1;
@@ -962,17 +1257,14 @@
     if (paraValidarAuto.length) {
       setSyncMsg('A validar automaticamente ' + paraValidarAuto.length + ' WOs no Notion…');
       try {
-        const vres = await apiCall('batchValidateWos', { ids: paraValidarAuto.map(w => w.id) });
-        const okIds = new Set((vres.validadas || []).map(x => String(x).toUpperCase()));
+        await apiCall('batchValidateWos', { ids: paraValidarAuto.map(w => w.id) });
         paraValidarAuto.forEach(w => {
-          if (!okIds.has(w.id.toUpperCase())) return;
           w.validados = w.pontos;
           w.validada = true;
           w.pendencia = false;
         });
-        autoValidCount = okIds.size;
-        const nIgn = (vres.ignoradas || []).length;
-        setSyncMsg(autoValidCount + ' WOs validadas no Notion' + (nIgn ? '; ' + nIgn + ' ignoradas (' + vres.ignoradas.slice(0, 3).map(x => x.id + ': ' + x.motivo).join(', ') + (nIgn > 3 ? '…' : '') + ')' : '.'), nIgn ? 'bad' : 'ok');
+        autoValidCount = paraValidarAuto.length;
+        setSyncMsg(autoValidCount + ' WOs validadas automaticamente no Notion.', 'ok');
       } catch (err) {
         setSyncMsg('Erro ao validar lote no Notion: ' + err.message, 'bad');
       }
@@ -1085,16 +1377,135 @@
         const est = !u.ativo ? pill('bad', 'Desativado') : u.hasPassword ? pill('ok', 'Ativo') : pill('warn', 'Por ativar');
         const isAdmin = u.papel === 'escritorio';
         const isSelf = u.nif === S.user.nif;
-        return '<tr><td><strong>' + esc(u.nome) + '</strong></td><td class="mono">' + esc(u.nif) + '</td>' +
-          '<td>' + (isAdmin ? pill('mut', 'Administrador') : pill('ok', 'Equipa / Técnico')) + '</td>' +
+        const tc = !isAdmin ? getTeamCfg(u.nif) : null;
+        return '<tr><td><strong>' + esc(u.nome) + '</strong>' + (tc ? '<div class="small muted">' + (tc.tipoEquipa === 'individual' ? 'Individual' : 'Equipa Dupla') + ' · ' + (tc.contrato === 'valor' ? 'Contrato por Valor (€)' : 'Contrato por Pontuação') + '</div>' : '') + '</td><td class="mono">' + esc(u.nif) + '</td>' +
+          '<td>' + (isAdmin ? pill('mut', 'Administrador') : pill('ok', 'Equipa / Técnico')) + ' ' + (!isAdmin ? '<button type="button" class="btn sm" data-act="ir-cfg-equipa" data-nif="' + esc(u.nif) + '">Perfil &amp; Meta</button>' : '') + '</td>' +
           '<td>' + (u.empreiteira ? pill('info', u.empreiteira) : '–') + '</td>' +
           '<td>' + esc(u.zona || '–') + '</td>' +
           '<td>' + est + '</td><td class="n"><div class="row" style="justify-content:flex-end">' +
-          ('<button type="button" class="btn sm" data-act="repor-senha" data-nif="' + esc(u.nif) + '">' + (u.hasPassword ? 'Repor senha' : 'Novo código') + '</button>') +
+          (u.hasPassword ? '<button type="button" class="btn sm" data-act="repor-senha" data-nif="' + esc(u.nif) + '">Repor senha</button>' : '') +
           (!isSelf ? '<button type="button" class="btn sm" data-act="toggle-user" data-nif="' + esc(u.nif) + '">' + (u.ativo ? 'Desativar' : 'Ativar') + '</button>' : '') +
           (!isSelf ? '<button type="button" class="btn sm danger" data-act="excluir-user" data-nif="' + esc(u.nif) + '" data-nome="' + esc(u.nome) + '">Excluir</button>' : '') +
           '</div></td></tr>';
       }).join('') + '</tbody></table>' : '<p class="empty">Nenhuma equipa encontrada para esta empreiteira.</p>';
+  }
+
+
+  /* ---------- Aba Configuração de Equipas, Contratos (€ / Pts) e Metas Saudáveis ---------- */
+  function fillGlobalCfgForm() {
+    const g = S.globalCfg || DEFAULT_GLOBAL_CFG;
+    const setV = (id, val) => { const el = $(id); if (el) el.value = val; };
+    setV('#gc-v-inst', g.valoresPadrao.inst_padrao);
+    setV('#gc-v-drop', g.valoresPadrao.troca_drop);
+    setV('#gc-v-1p', g.valoresPadrao.inst_1p);
+    setV('#gc-v-sup', g.valoresPadrao.sup_add);
+    const chk = $('#gc-bonus-val');
+    if (chk) chk.checked = Boolean(g.bonusHorarioEmValor);
+    setV('#gc-adm-pts', g.metas.adminPontosMes);
+    setV('#gc-adm-val', g.metas.adminValorMes);
+    setV('#gc-adm-taxa', g.metas.taxaSucesso);
+    setV('#gc-ind-pd', g.metas.indPontosDia);
+    setV('#gc-ind-pm', g.metas.indPontosMes);
+    setV('#gc-ind-vd', g.metas.indValorDia);
+    setV('#gc-ind-vm', g.metas.indValorMes);
+    setV('#gc-dup-pd', g.metas.dupPontosDia);
+    setV('#gc-dup-pm', g.metas.dupPontosMes);
+    setV('#gc-dup-vd', g.metas.dupValorDia);
+    setV('#gc-dup-vm', g.metas.dupValorMes);
+  }
+
+  function renderConfigEquipas() {
+    fillGlobalCfgForm();
+    const q = ($('#cfg-q') ? $('#cfg-q').value : '').trim().toLowerCase();
+    const emp = $('#cfg-emp') ? $('#cfg-emp').value : '';
+    const equipas = equipasAtivas().filter(u =>
+      (!emp || u.empreiteira === emp) &&
+      (!q || u.nome.toLowerCase().includes(q) || u.nif.includes(q) || (u.zona || '').toLowerCase().includes(q))
+    );
+
+    const el = $('#cfg-equipas-lista');
+    if (!el) return;
+    if (!equipas.length) {
+      el.innerHTML = '<p class="empty">Nenhuma equipa registada com este filtro.</p>';
+      return;
+    }
+
+    el.innerHTML = equipas.map(u => {
+      const cfg = getTeamCfg(u.nif);
+      const mt = getMetaEquipa(u.nif);
+      const isOpen = S.cfgOpenNif === u.nif;
+      const resumoServicos = cfg.contrato === 'valor'
+        ? Object.keys(TIPOS).map(k => TIPOS[k].nome + ': ' + fmtEur(cfg.valores[k])).join(' · ')
+        : Object.keys(TIPOS).map(k => TIPOS[k].nome + ': ' + fmtPts(TIPOS[k].pts) + ' pts').join(' · ');
+
+      let bodyHtml = '';
+      if (isOpen) {
+        bodyHtml = '<div class="hr" style="margin:4px 0"></div>' +
+          '<div class="grid-form">' +
+          '<div class="field"><label>Composição da Equipa</label>' +
+          '<select id="te-tipo-' + esc(u.nif) + '" data-cfg-preview="' + esc(u.nif) + '">' +
+          '<option value="dupla"' + (cfg.tipoEquipa === 'dupla' ? ' selected' : '') + '>Equipa Dupla (2+ Técnicos)</option>' +
+          '<option value="individual"' + (cfg.tipoEquipa === 'individual' ? ' selected' : '') + '>Equipa Individual (1 Técnico)</option>' +
+          '</select></div>' +
+          '<div class="field"><label>Modelo de Contrato</label>' +
+          '<select id="te-mod-' + esc(u.nif) + '" data-cfg-preview="' + esc(u.nif) + '">' +
+          '<option value="pontos"' + (cfg.contrato === 'pontos' ? ' selected' : '') + '>1º Contrato por Pontuação (Dados atuais)</option>' +
+          '<option value="valor"' + (cfg.contrato === 'valor' ? ' selected' : '') + '>2º Contrato por Valor de Serviço (€)</option>' +
+          '</select></div>' +
+          '<div class="field"><label>Meta Saudável desta Equipa</label>' +
+          '<select id="te-mcustom-' + esc(u.nif) + '" data-cfg-preview="' + esc(u.nif) + '">' +
+          '<option value="auto"' + (!cfg.metaCustom ? ' selected' : '') + '>Usar Meta Padrão (' + (cfg.tipoEquipa === 'individual' ? 'Individual' : 'Dupla') + ')</option>' +
+          '<option value="custom"' + (cfg.metaCustom ? ' selected' : '') + '>Personalizar Meta desta Equipa</option>' +
+          '</select></div>' +
+          '</div>' +
+
+          '<div id="te-valbox-' + esc(u.nif) + '" class="cfg-box"' + (cfg.contrato === 'valor' ? '' : ' hidden') + '>' +
+          '<div class="row" style="justify-content:space-between"><strong>Tabela de Valores por Serviço desta Equipa (€)</strong>' +
+          '<button type="button" class="btn sm" data-act="repor-val-padrao" data-nif="' + esc(u.nif) + '">Carregar Predefinição Global</button></div>' +
+          '<div class="grid-form">' +
+          '<div class="field"><label>Instalação Padrão (€)</label><input id="te-vi-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + cfg.valores.inst_padrao + '"></div>' +
+          '<div class="field"><label>Troca de Drop (€)</label><input id="te-vd-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + cfg.valores.troca_drop + '"></div>' +
+          '<div class="field"><label>Instalação 1P (€)</label><input id="te-v1-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + cfg.valores.inst_1p + '"></div>' +
+          '<div class="field"><label>Suporte / Adicional (€)</label><input id="te-vs-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + cfg.valores.sup_add + '"></div>' +
+          '</div>' +
+          '<label class="row small" style="cursor:pointer;color:var(--fg)">' +
+          '<input id="te-bval-' + esc(u.nif) + '" type="checkbox" style="min-height:18px;width:18px"' + (cfg.bonusValor ? ' checked' : '') + '>' +
+          'Aplicar acréscimos de Pós-Horário (+25%) e Sábado (+50%) aos valores em € desta equipa</label>' +
+          '</div>' +
+
+          '<div id="te-ptsbox-' + esc(u.nif) + '" class="cfg-box"' + (cfg.contrato === 'pontos' ? '' : ' hidden') + '>' +
+          '<strong>Tabela de Pontuação Ativa (Padrão Império Trivial)</strong>' +
+          '<div class="small muted">Instalação Padrão: <strong>5,0 pts</strong> · Troca de Drop: <strong>3,5 pts</strong> · Instalação 1P: <strong>3,2 pts</strong> · Suporte / Adicional: <strong>1,5 pts</strong> · Pós-Horário ≥18h (+25%) e Sábado (+50%).</div>' +
+          '</div>' +
+
+          '<div id="te-metabox-' + esc(u.nif) + '" class="cfg-box"' + (cfg.metaCustom ? '' : ' hidden') + '>' +
+          '<strong>Meta Saudável Personalizada (' + (cfg.contrato === 'valor' ? 'em Euros €' : 'em Pontos') + ')</strong>' +
+          '<div class="grid-form">' +
+          '<div class="field"><label>Meta Saudável Diária</label><input id="te-mdia-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + (cfg.metaDia || mt.dia) + '"></div>' +
+          '<div class="field"><label>Meta Saudável Mensal</label><input id="te-mmes-' + esc(u.nif) + '" type="number" step="1" min="0" value="' + (cfg.metaMes || mt.mes) + '"></div>' +
+          '</div></div>' +
+
+          '<div class="row" style="justify-content:space-between">' +
+          '<div id="te-msg-' + esc(u.nif) + '"></div>' +
+          '<div class="row">' +
+          '<button type="button" class="btn" data-act="toggle-cfg-equipa" data-nif="' + esc(u.nif) + '">Fechar</button>' +
+          '<button type="button" class="btn pri" data-act="salvar-cfg-equipa" data-nif="' + esc(u.nif) + '">Guardar Perfil no Notion</button>' +
+          '</div></div>';
+      }
+
+      return '<div class="cfg-card' + (isOpen ? ' open' : '') + '" id="cfg-card-' + esc(u.nif) + '">' +
+        '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
+        '<div><div class="row" style="gap:8px"><strong>' + esc(u.nome) + '</strong> <span class="mono small muted">NIF ' + esc(u.nif) + '</span> ' +
+        pill('info', u.empreiteira || 'Wondercom') + ' ' +
+        pill('mut', cfg.tipoEquipa === 'individual' ? 'Equipa Individual' : 'Equipa Dupla') + ' ' +
+        pill(cfg.contrato === 'valor' ? 'ok' : 'warn', cfg.contrato === 'valor' ? 'Contrato por Valor (€)' : 'Contrato por Pontuação') +
+        (cfg.metaCustom ? ' ' + pill('info', 'Meta Personalizada') : '') + '</div>' +
+        '<div class="small muted" style="margin-top:4px">' + esc(resumoServicos) + '</div>' +
+        '<div class="small" style="margin-top:3px"><strong>Meta Saudável ativa:</strong> ' + fmtUnid(mt.dia, mt.modo) + '/dia · ' + fmtUnid(mt.sem, mt.modo) + '/semana · <strong>' + fmtUnid(mt.mes, mt.modo) + '/mês</strong></div>' +
+        '</div>' +
+        '<button type="button" class="btn sm' + (isOpen ? '' : ' pri') + '" data-act="toggle-cfg-equipa" data-nif="' + esc(u.nif) + '">' + (isOpen ? 'Minimizar' : 'Configurar Perfil & Meta') + '</button>' +
+        '</div>' + bodyHtml + '</div>';
+    }).join('');
   }
 
   /* ---------- Técnico: análise da foto ---------- */
@@ -1139,6 +1550,130 @@
     return { problemas, codigos: lido.codigos, suportado: lido.suportado, thumb: c2.toDataURL('image/jpeg', 0.72), nitidez: Math.round(nitidez), media: Math.round(media) };
   }
 
+
+  /* ---------- Helpers de Datas & Dashboard Técnico (Diário, Semanal, Mensal) ---------- */
+  const DIAS_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+  function shiftDateIso(isoDate, deltaDays) {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const dt = new Date(y, m - 1, d + deltaDays);
+    return dt.getFullYear() + '-' + pad(dt.getMonth() + 1, 2) + '-' + pad(dt.getDate(), 2);
+  }
+  function shiftMonthIso(ym, deltaMonths) {
+    const [y, m] = ym.split('-').map(Number);
+    const dt = new Date(y, m - 1 + deltaMonths, 1);
+    return dt.getFullYear() + '-' + pad(dt.getMonth() + 1, 2);
+  }
+  function getMondayIso(isoDate) {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    const day = dt.getDay();
+    const diff = day === 0 ? -6 : 1 - day;
+    dt.setDate(dt.getDate() + diff);
+    return dt.getFullYear() + '-' + pad(dt.getMonth() + 1, 2) + '-' + pad(dt.getDate(), 2);
+  }
+
+  function renderVerticalBarChart(bars, goalVal, modo, compact, clickAct) {
+    const maxBar = bars.reduce((m, b) => Math.max(m, b.val), 0);
+    const topRef = Math.max(maxBar, goalVal || 0, 1) * 1.15;
+    const goalBottomPct = goalVal > 0 ? Math.min(92, Math.round((goalVal / topRef) * 100)) : 0;
+
+    let h = '<div class="vchart-wrap"><div class="vchart' + (compact ? ' compact' : '') + '">';
+    if (goalVal > 0) {
+      h += '<div class="goal-line" style="bottom:' + goalBottomPct + '%"><span class="goal-tag">Meta ' + esc(fmtUnidCurto(goalVal, modo)) + '</span></div>';
+    }
+    bars.forEach(b => {
+      const hPct = b.val > 0 ? Math.max(6, Math.round((b.val / topRef) * 100)) : 3;
+      const cls = ['vcol'];
+      if (b.val > 0) cls.push('has');
+      if (goalVal > 0 && b.val >= goalVal) cls.push('hit');
+      if (b.today) cls.push('today');
+      if (b.sel) cls.push('sel');
+      if (clickAct) cls.push('clickable');
+      const attr = clickAct ? ' data-act="' + clickAct + '" data-dia="' + esc(b.key) + '"' : '';
+      h += '<div class="' + cls.join(' ') + '"' + attr + ' title="' + esc(b.tooltip || (b.label + ': ' + fmtUnid(b.val, modo))) + '">' +
+        '<span class="vval">' + (b.val > 0 ? esc(fmtUnidCurto(b.val, modo)) : '–') + '</span>' +
+        '<div class="vbar-track"><div class="vbar" style="height:' + hPct + '%"></div></div>' +
+        '</div>';
+    });
+    h += '</div><div class="vchart-lbls' + (compact ? ' compact' : '') + '">' +
+      bars.map(b => '<span class="' + ((b.today || b.sel) ? 'on' : '') + '">' + esc(b.label) + '</span>').join('') +
+      '</div></div>';
+    return h;
+  }
+
+  function renderIncentivoTecnico() {
+    const box = $('#nova-incentivo');
+    if (!box || !S.user || S.user.papel !== 'tecnico') return;
+    const nif = S.user.nif;
+    const mt = getMetaEquipa(nif);
+    const hojeIso = agoraTs().slice(0, 10);
+    const mesAtual = hojeIso.slice(0, 7);
+    const segIso = getMondayIso(hojeIso);
+
+    const minhas = S.wos.filter(w => w.equipa === nif || w.registadoPor === nif);
+    const somar = lista => round2(lista.reduce((a, w) => a + calcWoUnidadeEquipa(w, nif).efetivo, 0));
+
+    const prodHoje = somar(minhas.filter(w => w.data === hojeIso));
+    const prodSem = somar(minhas.filter(w => w.data >= segIso && w.data <= shiftDateIso(segIso, 6)));
+    const prodMes = somar(minhas.filter(w => w.data.startsWith(mesAtual)));
+
+    const pctHoje = mt.dia > 0 ? (prodHoje / mt.dia) * 100 : 0;
+    const pctMes = mt.mes > 0 ? (prodMes / mt.mes) * 100 : 0;
+    const faltaHoje = Math.max(0, round2(mt.dia - prodHoje));
+
+    let frase = '';
+    if (pctHoje >= 100) {
+      frase = 'Meta Saudável de hoje superada! Excelente ritmo — tudo o que fizer agora reforça o acumulado do mês.';
+    } else if (prodHoje > 0) {
+      frase = 'Bom ritmo! Faltam apenas ' + fmtUnid(faltaHoje, mt.modo) + ' hoje para atingir a sua Meta Saudável diária.';
+    } else {
+      frase = 'Bom trabalho hoje! A sua Meta Saudável diária é de ' + fmtUnid(mt.dia, mt.modo) + '. Registe a primeira WO para iniciar o gráfico!';
+    }
+
+    if (S.incFechado) {
+      box.innerHTML = '<div class="incentive-card" style="padding:10px 14px">' +
+        '<div class="row" style="justify-content:space-between">' +
+        '<div class="small"><strong>Hoje:</strong> ' + fmtUnid(prodHoje, mt.modo) + ' / ' + fmtUnid(mt.dia, mt.modo) + ' (' + Math.round(pctHoje) + '%) · <strong>Mês:</strong> ' + fmtUnid(prodMes, mt.modo) + '</div>' +
+        '<div class="row"><button type="button" class="btn sm" data-act="toggle-incentivo">Ver gráfico</button>' +
+        '<a href="#relatorio" class="btn sm pri">Relatório</a></div></div></div>';
+      return;
+    }
+
+    const ult7 = [];
+    for (let i = 6; i >= 0; i--) {
+      const dIso = shiftDateIso(hojeIso, -i);
+      const [y, m, d] = dIso.split('-').map(Number);
+      const wd = DIAS_CURTOS[new Date(y, m - 1, d).getDay()];
+      const v = somar(minhas.filter(w => w.data === dIso));
+      ult7.push({ key: dIso, label: i === 0 ? 'Hoje' : wd, val: v, today: i === 0, tooltip: fmtData(dIso) + ': ' + fmtUnid(v, mt.modo) });
+    }
+
+    box.innerHTML = '<div class="incentive-card">' +
+      '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
+      '<div class="ring-wrap">' + svgRing(pctHoje, true) +
+      '<div style="flex:1;min-width:190px">' +
+      '<div class="row" style="gap:6px;margin-bottom:3px"><strong>O seu Ritmo Diário</strong> ' +
+      pill('mut', mt.tipoEquipa === 'individual' ? 'Individual' : 'Equipa Dupla') + ' ' +
+      statusSaudePill(pctHoje) + '</div>' +
+      '<div style="font:700 20px/1.2 var(--font-head)">' + fmtUnid(prodHoje, mt.modo) + ' <span class="small muted" style="font-weight:500">de ' + fmtUnid(mt.dia, mt.modo) + ' hoje</span></div>' +
+      '<div class="small muted" style="margin-top:3px">' + esc(frase) + '</div>' +
+      '</div></div>' +
+      '<button type="button" class="btn sm" data-act="toggle-incentivo" title="Minimizar cartão">Minimizar</button>' +
+      '</div>' +
+
+      '<div class="mini-stats">' +
+      '<div class="mini-stat"><div class="k">Hoje</div><div class="v">' + fmtUnid(prodHoje, mt.modo) + '</div><div class="s">meta ' + fmtUnidCurto(mt.dia, mt.modo) + '</div></div>' +
+      '<div class="mini-stat"><div class="k">Esta Semana</div><div class="v">' + fmtUnid(prodSem, mt.modo) + '</div><div class="s">meta ' + fmtUnidCurto(mt.sem, mt.modo) + '</div></div>' +
+      '<div class="mini-stat"><div class="k">Mês (' + Math.round(pctMes) + '%)</div><div class="v">' + fmtUnid(prodMes, mt.modo) + '</div><div class="s">meta ' + fmtUnidCurto(mt.mes, mt.modo) + '</div></div>' +
+      '</div>' +
+
+      '<div><div class="row" style="justify-content:space-between;margin-bottom:2px"><span class="small muted" style="font-weight:600">Evolução dos últimos 7 dias</span>' +
+      '<a href="#relatorio" class="linkish small">Ver relatório Diário, Semanal e Mensal →</a></div>' +
+      renderVerticalBarChart(ult7, mt.dia, mt.modo, true, 'ir-dia-rel') +
+      '</div></div>';
+  }
+
   /* ---------- Técnico: assistente Nova WO ---------- */
   function novoFluxo() { return { step: 1, wo: '', resultado: '', tipo: '', usou: '', motivo: '', inst: [], rec: [], pend: null, msg: null, enviada: null, enviando: false }; }
   const radios = (nome, lista, val) => '<div class="opts" role="radiogroup">' + lista.map(([v, t, s, c]) => '<label class="opt ' + (c || '') + '"><input type="radio" name="n-' + nome + '" data-bind="' + nome + '" value="' + v + '"' + (val === v ? ' checked' : '') + '><span>' + esc(t) + (s ? '<small>' + esc(s) + '</small>' : '') + '</span></label>').join('') + '</div>';
@@ -1169,13 +1704,19 @@
     return h + '</div>';
   }
   function renderNova() {
+    renderIncentivoTecnico();
     const n = S.nova, el = $('#nova-body'); let h = '';
     if (n.enviada) {
       const ev = n.enviada;
+      const cfgTec = getTeamCfg(S.user.nif);
+      const woSaved = byId(ev.id);
+      const metricaTxt = cfgTec.contrato === 'valor'
+        ? 'Valor previsto do serviço: <strong>' + fmtEur(woSaved ? calcWoValorEuro(woSaved, cfgTec).previsto : 0) + '</strong>'
+        : 'Pontuação prevista: <strong>' + fmtPts(ev.pontos) + ' pts</strong>';
       el.innerHTML = '<div class="panel" style="display:grid;gap:14px">' +
         '<div class="msg ok" role="status"><strong>WO ' + esc(ev.id) + ' gravada no Notion com sucesso.</strong>' +
         '<div class="small" style="margin-top:8px">Hora registada: <strong>' + esc(ev.ts.replace('T', ' ')) + '</strong> (' + esc(ev.fonteHora) + ') · Regra: <strong>' + esc(ev.etiqueta) + '</strong></div>' +
-        '<div class="small" style="margin-top:4px">Pontuação prevista: <strong>' + fmtPts(ev.pontos) + ' pts</strong> (validada automaticamente após conferência com o auto da empreiteira).</div></div>' +
+        '<div class="small" style="margin-top:4px">' + metricaTxt + ' (validada automaticamente após conferência com o auto da empreiteira).</div></div>' +
         '<button type="button" class="btn pri lg block" data-act="outra-wo">Registar outra WO</button></div>';
       return;
     }
@@ -1235,10 +1776,9 @@
     if (n.enviando) return;
     n.enviando = true; n.msg = null; renderNova();
 
-    const horaOficial = await obterDataHoraOficial();
-    const tsEnvio = horaOficial.ts;
-    const hoje = tsEnvio.slice(0, 10);
-    const calc = calcularPontosWo(n.tipo, tsEnvio);
+    const tsLocal = agoraTs();
+    const hoje = tsLocal.slice(0, 10);
+    const calc = calcularPontosWo(n.tipo, tsLocal);
     const emp = user.empreiteira || 'Wondercom';
 
     let w = byId(n.wo);
@@ -1248,7 +1788,7 @@
       estado: n.resultado === 'sucesso' ? 'concluida' : 'insucesso',
       motivo: n.resultado === 'insucesso' ? n.motivo : '',
       usouEquip: n.usou === 'sim',
-      equip: n.usou === 'sim' ? n.inst.concat(n.rec).map(e => Object.assign({}, e, { ts: tsEnvio })) : [],
+      equip: n.usou === 'sim' ? n.inst.concat(n.rec).map(e => Object.assign({}, e, { ts: tsLocal })) : [],
       validada: false,
       pendencia: false,
       justificativa: '',
@@ -1256,8 +1796,8 @@
       pontos: n.resultado === 'sucesso' ? calc.total : 0,
       validados: 0,
       registadoPor: user.nif,
-      enviadoEm: tsEnvio,
-      fonteHora: horaOficial.fonte
+      enviadoEm: tsLocal,
+      fonteHora: 'Servidor'
     };
 
     if (w) {
@@ -1274,22 +1814,44 @@
       if (dup) { n.enviando = false; n.msg = 'O número ' + e.serial + ' já foi registado na WO ' + dup.w.id + '.'; return renderNova(); }
     }
 
+    const guardarOffline = () => {
+      const q = getOfflineQueue().filter(x => x.id !== w.id);
+      const itemOffline = Object.assign({}, w, { offlineQueued: true, offlineTs: tsLocal, fonteHora: 'Telemóvel', pendencia: true });
+      q.push(itemOffline);
+      setOfflineQueue(q);
+      if (!byId(w.id)) S.wos.push(itemOffline);
+      n.enviando = false;
+      n.enviada = {
+        id: w.id, ts: tsLocal, fonteHora: 'Telemóvel (Fila Offline)',
+        etiqueta: calc.etiqueta, pontos: w.pontos
+      };
+      setSyncMsg('Sem internet: WO ' + w.id + ' guardada na fila offline e será enviada automaticamente assim que houver sinal.', 'warn');
+      renderNova();
+    };
+
+    if (!navigator.onLine) {
+      return guardarOffline();
+    }
+
     try {
       const saved = await apiCall('saveWo', { wo: w });
-      const finalTs = saved.serverTs || tsEnvio;
+      const finalTs = saved.serverTs || tsLocal;
       const finalCalc = calcularPontosWo(n.tipo, finalTs);
       w.enviadoEm = finalTs;
       w.data = finalTs.slice(0, 10);
-      w.fonteHora = 'Servidor';
+      w.fonteHora = saved.fonteHora || 'Servidor';
       if (typeof saved.pontos === 'number') w.pontos = saved.pontos;
       if (!byId(w.id)) S.wos.push(w);
       n.enviando = false;
       n.enviada = {
-        id: w.id, ts: finalTs, fonteHora: 'Servidor',
+        id: w.id, ts: finalTs, fonteHora: w.fonteHora,
         etiqueta: finalCalc.etiqueta, pontos: w.pontos
       };
       renderNova();
     } catch (err) {
+      if (err.message && (err.message.includes('Failed to fetch') || err.message.includes('NetworkError'))) {
+        return guardarOffline();
+      }
       n.enviando = false;
       n.msg = 'Falha ao gravar no Notion: ' + err.message;
       renderNova();
@@ -1337,11 +1899,12 @@
     $('#min-lista').innerHTML = filtradas.length ? filtradas.map(w => {
       const tsRef = w.enviadoEm || (w.data + 'T10:00');
       const regra = analisarRegrasHorario(tsRef);
-      const ptsMostrar = w.estado === 'concluida' ? (w.validada && !w.pendencia ? w.validados : w.pontos) : 0;
+      const met = calcWoUnidadeEquipa(w, S.user.nif);
+      const valMostrar = w.estado === 'concluida' ? (w.validada && !w.pendencia ? met.validado : met.previsto) : 0;
       const eqInfo = (w.equip && w.equip.length)
         ? '<div class="small muted">Equip.: ' + w.equip.map(e => esc(e.serial) + ' (' + (e.mov === 'instalado' ? 'Inst.' : 'Rec.') + ')').join(', ') + '</div>'
         : '';
-      return '<div class="eqitem"><div class="info"><div class="mono">' + esc(w.id) + ' · <strong>' + fmtPts(ptsMostrar) + ' pts</strong></div>' +
+      return '<div class="eqitem"><div class="info"><div class="mono">' + esc(w.id) + ' · <strong>' + fmtUnid(valMostrar, met.modo) + '</strong></div>' +
         '<div class="small muted">' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + ' · ' + esc(tsRef.replace('T', ' ')) + (w.fonteHora ? ' (' + esc(w.fonteHora) + ')' : '') + ' · ' + esc(regra.etiqueta) + '</div>' +
         eqInfo + '</div>' + estadoPill(w) + '</div>';
     }).join('') : '<p class="empty">' + (q ? 'Nenhuma WO ou equipamento encontrado.' : 'Ainda não enviou nenhuma WO.') + '</p>';
@@ -1377,136 +1940,221 @@
     }).join('');
   }
 
-  /* ---------- Técnico: dashboard inicial ---------- */
-  function renderInicio() {
+  /* ---------- Técnico: Dashboard de Performance Diário, Semanal e Mensal ---------- */
+  function renderRelatorioTecnico() {
     const nif = S.user.nif;
-    const minhas = S.wos.filter(w => w.equipa === nif || w.registadoPor === nif);
-    const ym = agoraTs().slice(0, 7);
-    const mes = minhas.filter(w => w.data && w.data.startsWith(ym));
-    const validas = mes.filter(w => w.estado === 'concluida' && w.validada && !w.pendencia);
-    const pts = round2(validas.reduce((a,w) => a + Number(w.validados || 0), 0));
-    const meta = metaDoPerfil(nif, S.user.empreiteira);
-    const progresso = meta > 0 ? Math.min(100, pts / meta * 100) : 0;
-    const ok = mes.filter(w => w.estado === 'concluida').length;
-    const nok = mes.filter(w => w.estado === 'insucesso').length;
-    $('#inicio-kpis').innerHTML =
-      '<div class="kpi"><div class="l">Pontos validados este mês</div><div class="v">' + fmtPts(pts) + '</div><div class="s">Só WOs validadas</div></div>' +
-      '<div class="kpi"><div class="l">Meta mensal</div><div class="v">' + fmtPts(meta) + '</div><div class="s">' + progresso.toLocaleString('pt-PT',{maximumFractionDigits:1}) + '% alcançado</div></div>' +
-      '<div class="kpi"><div class="l">Serviços concluídos</div><div class="v">' + ok + '</div><div class="s">' + mes.filter(w => porValidar(w)).length + ' por validar</div></div>' +
-      '<div class="kpi"><div class="l">Taxa de sucesso</div><div class="v">' + fmtPct(ratio(ok,ok+nok)) + '</div><div class="s">' + nok + ' insucessos</div></div>';
-    $('#inicio-meta-label').textContent = fmtPts(pts) + ' / ' + fmtPts(meta) + ' pontos';
-    $('#inicio-meta-bar').innerHTML = '<div class="bar" style="min-width:0"><div class="track" style="height:12px"><div class="fill acc" style="width:' + progresso + '%"></div></div><span class="t">' + progresso.toLocaleString('pt-PT',{maximumFractionDigits:1}) + '%</span></div>';
-    const days = [];
-    for (let i=6;i>=0;i--) { const d = new Date(); d.setDate(d.getDate()-i); const key = d.getFullYear()+'-'+pad(d.getMonth()+1,2)+'-'+pad(d.getDate(),2); const dayWos = minhas.filter(w => w.data === key && w.estado === 'concluida' && w.validada && !w.pendencia); days.push({key,label:key.slice(8,10)+'/'+key.slice(5,7),value:round2(dayWos.reduce((a,w)=>a+Number(w.validados||0),0))}); }
-    const max = Math.max(1,...days.map(x=>x.value));
-    $('#inicio-grafico').innerHTML = '<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:end;height:145px">' +
-      days.map(d=>'<div style="display:flex;flex-direction:column;justify-content:end;align-items:center;height:100%;gap:6px"><span class="small num">'+fmtPts(d.value)+'</span><div style="width:100%;height:'+Math.max(3,d.value/max*88)+'px;max-height:88px;background:var(--accent);border-radius:6px 6px 2px 2px"></div><span class="small muted">'+d.label+'</span></div>').join('') +
-      '</div><p class="small muted" style="margin-bottom:0">Pontos validados por dia · últimos 7 dias</p>';
-    const recent = minhas.slice().sort((a,b)=>(b.enviadoEm||b.data||'').localeCompare(a.enviadoEm||a.data||'')).slice(0,5);
-    $('#inicio-recentes').innerHTML = recent.length ? '<div class="tw"><table><thead><tr><th>WO</th><th>Serviço</th><th>Estado</th><th class="n">Pontos</th></tr></thead><tbody>' + recent.map(w=>'<tr><td class="mono">'+esc(w.id)+'</td><td>'+esc((TIPOS[w.tipo]||{}).nome||w.tipo)+'</td><td>'+estadoPill(w)+'</td><td class="n">'+fmtPts(w.validada&&!w.pendencia?w.validados:w.pontos)+'</td></tr>').join('')+'</tbody></table></div>' : '<p class="empty">Ainda não existem WOs registadas.</p>';
-  }
+    const cfg = getTeamCfg(nif);
+    const mt = getMetaEquipa(nif);
+    const hojeIso = agoraTs().slice(0, 10);
+    const meses = Array.from(new Set(S.wos.map(w => w.data.slice(0, 7)).concat([hojeIso.slice(0, 7)]))).sort().reverse();
+    if (!meses.includes(S.relMes)) S.relMes = meses[0];
+    if (!S.relDiaSel) S.relDiaSel = hojeIso;
 
-  /* ---------- Configuração de equipa e metas (admin) ---------- */
-  function renderConfig() {
-    const tecs = equipasAtivas();
-    const tecSel = $('#cfg-tec'), empSel = $('#cfg-emp');
-    if (!tecSel || !empSel) return;
-    const keepTec = S.cfgTec || tecSel.value;
-    tecSel.innerHTML = '<option value="">Predefinição geral</option>' + tecs.map(u=>'<option value="'+esc(u.nif)+'">'+esc(u.nome+' · '+u.empreiteira)+'</option>').join('');
-    if (tecs.some(u=>u.nif===keepTec)) tecSel.value=keepTec; else tecSel.value='';
-    const keepEmp = S.cfgEmp || empSel.value;
-    empSel.innerHTML = '<option value="">Sem empreiteira selecionada</option>' + S.empreiteiras.map(e=>'<option value="'+esc(e)+'">'+esc(e)+'</option>').join('');
-    if (S.empreiteiras.includes(keepEmp)) empSel.value=keepEmp; else empSel.value='';
-    const cfgNif=tecSel.value, custom=cfgNif && S.settings.technicianServices[cfgNif] || {};
-    Object.keys(TIPOS).forEach(k=>{ const el=$('#cfg-p-'+k); if(el) el.value=(custom[k] != null ? custom[k] : S.settings.services[k]); });
-    $('#cfg-meta-default').value=S.settings.goals.default ?? 90;
-    $('#cfg-meta-admin').value=S.settings.goals.adminSuccess ?? 90;
-    $('#cfg-meta-emp').value=empSel.value && S.settings.goals.contractors[empSel.value] != null ? S.settings.goals.contractors[empSel.value] : '';
-    $('#cfg-meta-tec').value=cfgNif && S.settings.goals.technicians[cfgNif] != null ? S.settings.goals.technicians[cfgNif] : '';
-  }
-  async function guardarConfig() {
-    const nif=$('#cfg-tec').value, emp=$('#cfg-emp').value;
-    const next=JSON.parse(JSON.stringify(S.settings));
-    next.services=next.services||{}; next.technicianServices=next.technicianServices||{};
-    next.goals=next.goals||{default:90,contractors:{},technicians:{}};
-    next.goals.contractors=next.goals.contractors||{}; next.goals.technicians=next.goals.technicians||{};
-    const vals={};
-    for (const k of Object.keys(TIPOS)) {
-      const v=Number($('#cfg-p-'+k).value);
-      if (!Number.isFinite(v)||v<0||v>1000) { msgTxt($('#cfg-msg'),'bad','Os valores de pontos devem estar entre 0 e 1000.'); return; }
-      vals[k]=round2(v);
-    }
-    const metaDefault=Number($('#cfg-meta-default').value);
-    if (!Number.isFinite(metaDefault)||metaDefault<0) { msgTxt($('#cfg-msg'),'bad','Indique uma meta predefinida válida.'); return; }
-    next.goals.default=metaDefault;
-    const adminGoal=Number($('#cfg-meta-admin').value); if(!Number.isFinite(adminGoal)||adminGoal<0||adminGoal>100){msgTxt($('#cfg-msg'),'bad','A meta de sucesso da operação deve estar entre 0 e 100%.');return;} next.goals.adminSuccess=adminGoal;
-    if (nif) next.technicianServices[nif]=vals; else next.services=vals;
-    if (emp) { const v=$('#cfg-meta-emp').value; if(v.trim()==='') delete next.goals.contractors[emp]; else if(Number.isFinite(Number(v))&&Number(v)>=0) next.goals.contractors[emp]=Number(v); }
-    if (nif) { const v=$('#cfg-meta-tec').value; if(v.trim()==='') delete next.goals.technicians[nif]; else if(Number.isFinite(Number(v))&&Number(v)>=0) next.goals.technicians[nif]=Number(v); }
-    msgTxt($('#cfg-msg'),'info','A guardar no Notion…');
-    try {
-      const res=await apiCall('saveSettings',{settings:next});
-      S.settings=res.settings; S.meta=Number(res.settings.goals?.adminSuccess ?? S.meta); $('#meta').value=S.meta;
-      Object.keys(TIPOS).forEach(k=>{TIPOS[k].pts=pontosDoPerfil(k,'');});
-      msgTxt($('#cfg-msg'),'ok','Configurações guardadas. Aplicam-se às novas WOs; o histórico mantém os pontos originais.');
-      renderAll();
-    } catch(err) { msgTxt($('#cfg-msg'),'bad',err.message); }
-  }
+    const todasMinhas = S.wos.filter(w => w.equipa === nif || w.registadoPor === nif);
+    const per = S.relPeriodo || 'diario';
 
-  /* ---------- Relatórios diário, semanal e mensal ---------- */
-  function renderRelatorios() {
-    const admin=S.user.papel==='escritorio';
-    const filtro=$('#rel-tec');
-    if(admin) {
-      const keep=filtro.value;
-      filtro.innerHTML='<option value="">Todas as equipas/técnicos</option>'+equipasAtivas().map(u=>'<option value="'+esc(u.nif)+'">'+esc(u.nome)+'</option>').join('');
-      if(equipasAtivas().some(u=>u.nif===keep)) filtro.value=keep;
-      $('#rel-filtro-wrap').hidden=false;
+    // Definir conjunto de WOs do período ativo, meta de referência e barras do gráfico principal
+    let wosPeriodo = [];
+    let metaAlvo = mt.mes;
+    let tituloPeriodo = '';
+    let chartTitulo = '';
+    let chartHtml = '';
+    let extraDetalheHtml = '';
+
+    const somarEfetivo = arr => round2(arr.reduce((a, w) => a + calcWoUnidadeEquipa(w, nif).efetivo, 0));
+    const somarValidado = arr => round2(arr.reduce((a, w) => a + calcWoUnidadeEquipa(w, nif).validado, 0));
+
+    if (per === 'diario') {
+      metaAlvo = mt.dia;
+      const diaAtivo = S.relDiaSel || hojeIso;
+      wosPeriodo = todasMinhas.filter(w => w.data === diaAtivo);
+      tituloPeriodo = diaAtivo === hojeIso ? 'Hoje (' + fmtData(diaAtivo) + ')' : 'Dia ' + diaAtivo.split('-').reverse().join('/');
+      chartTitulo = 'Últimos 10 dias (toque numa barra para ver o dia)';
+      const bars10 = [];
+      for (let i = 9; i >= 0; i--) {
+        const dIso = shiftDateIso(hojeIso, -i);
+        const v = somarEfetivo(todasMinhas.filter(w => w.data === dIso));
+        bars10.push({
+          key: dIso,
+          label: dIso === hojeIso ? 'Hoje' : fmtData(dIso),
+          val: v,
+          today: dIso === hojeIso,
+          sel: dIso === diaAtivo,
+          tooltip: dIso.split('-').reverse().join('/') + ': ' + fmtUnid(v, mt.modo)
+        });
+      }
+      chartHtml = renderVerticalBarChart(bars10, mt.dia, mt.modo, false, 'sel-dia-rel');
+
+      extraDetalheHtml = '<div class="panel"><div class="panel-head"><h3>Serviços registados em ' + esc(tituloPeriodo) + '</h3>' +
+        (diaAtivo !== hojeIso ? '<button type="button" class="btn sm" data-act="sel-dia-rel" data-dia="' + hojeIso + '">Voltar para Hoje</button>' : '') +
+        '</div>' +
+        (wosPeriodo.length ? wosPeriodo.map(w => {
+          const met = calcWoUnidadeEquipa(w, nif);
+          const tsRef = w.enviadoEm || (w.data + 'T10:00');
+          return '<div class="eqitem"><div class="info"><div class="mono">' + esc(w.id) + ' · <strong>' + fmtUnid(met.efetivo, mt.modo) + '</strong></div>' +
+            '<div class="small muted">' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + ' · às ' + esc(tsRef.slice(11, 16)) + '</div></div>' + estadoPill(w) + '</div>';
+        }).join('') : '<p class="empty">Nenhuma WO registada neste dia.</p>') + '</div>';
+
+    } else if (per === 'semanal') {
+      metaAlvo = mt.sem;
+      const segAtual = getMondayIso(hojeIso);
+      const domAtual = shiftDateIso(segAtual, 6);
+      const usarSemanaAtual = S.relMes === hojeIso.slice(0, 7);
+
+      if (usarSemanaAtual) {
+        wosPeriodo = todasMinhas.filter(w => w.data >= segAtual && w.data <= domAtual);
+        tituloPeriodo = 'Semana atual (' + fmtData(segAtual) + ' a ' + fmtData(domAtual) + ')';
+        chartTitulo = 'Produção diária desta semana (Seg a Dom)';
+        const barsSem = [];
+        for (let i = 0; i < 7; i++) {
+          const dIso = shiftDateIso(segAtual, i);
+          const [y, m, d] = dIso.split('-').map(Number);
+          const v = somarEfetivo(todasMinhas.filter(w => w.data === dIso));
+          barsSem.push({
+            key: dIso,
+            label: DIAS_CURTOS[new Date(y, m - 1, d).getDay()],
+            val: v,
+            today: dIso === hojeIso,
+            tooltip: fmtData(dIso) + ': ' + fmtUnid(v, mt.modo)
+          });
+        }
+        chartHtml = renderVerticalBarChart(barsSem, mt.dia, mt.modo, false, '');
+      } else {
+        const wosDoMes = todasMinhas.filter(w => w.data.startsWith(S.relMes));
+        wosPeriodo = wosDoMes;
+        metaAlvo = mt.mes;
+        tituloPeriodo = 'Semanas de ' + mesLabel(S.relMes);
+      }
+
+      // Comparativo das Semanas do Mês selecionado
+      const wosMesSel = todasMinhas.filter(w => w.data.startsWith(S.relMes));
+      const semBuckets = [1, 2, 3, 4, 5].map(idx => {
+        const ini = (idx - 1) * 7 + 1, fim = idx === 5 ? 31 : idx * 7;
+        const ws = wosMesSel.filter(w => {
+          const d = Number(w.data.slice(8, 10));
+          return d >= ini && d <= fim;
+        });
+        const v = somarEfetivo(ws);
+        return { key: 'S' + idx, label: 'Sem ' + idx, val: v, today: false, tooltip: 'Dias ' + ini + ' a ' + fim + ': ' + fmtUnid(v, mt.modo) };
+      }).filter((b, i) => i < 4 || b.val > 0);
+
+      if (!usarSemanaAtual) {
+        chartTitulo = 'Comparativo por Semana · ' + mesLabel(S.relMes);
+        chartHtml = renderVerticalBarChart(semBuckets, mt.sem, mt.modo, false, '');
+      } else {
+        extraDetalheHtml = '<div class="panel"><div class="panel-head"><h3>Comparativo das Semanas de ' + esc(mesLabel(S.relMes)) + '</h3><span class="small muted">Meta Saudável Semanal: ' + fmtUnid(mt.sem, mt.modo) + '</span></div>' +
+          renderVerticalBarChart(semBuckets, mt.sem, mt.modo, true, '') + '</div>';
+      }
+
     } else {
-      $('#rel-filtro-wrap').hidden=true;
-      filtro.innerHTML='<option value="'+esc(S.user.nif)+'">'+esc(S.user.nome)+'</option>';
+      // MENSAL
+      metaAlvo = mt.mes;
+      wosPeriodo = todasMinhas.filter(w => w.data.startsWith(S.relMes));
+      tituloPeriodo = mesLabel(S.relMes);
+      chartTitulo = 'Evolução Mensal (Últimos 6 Meses)';
+      const bars6m = [];
+      for (let i = 5; i >= 0; i--) {
+        const ym = shiftMonthIso(S.relMes, -i);
+        const v = somarEfetivo(todasMinhas.filter(w => w.data.startsWith(ym)));
+        const lbl = MESES[Number(ym.slice(5, 7)) - 1].slice(0, 3) + '/' + ym.slice(2, 4);
+        bars6m.push({ key: ym, label: lbl, val: v, today: ym === S.relMes, tooltip: mesLabel(ym) + ': ' + fmtUnid(v, mt.modo) });
+      }
+      chartHtml = renderVerticalBarChart(bars6m, mt.mes, mt.modo, false, '');
+
+      if (mt.modo === 'pontos') {
+        const ptsTot = somarEfetivo(wosPeriodo);
+        const pr = calcPremioPontos(ptsTot);
+        extraDetalheHtml = '<div class="panel"><div class="row" style="justify-content:space-between">' +
+          '<div><strong>Referência de Prémio Mensal (Contrato por Pontuação)</strong><div class="small muted">Faixa atual (' + fmtPts(ptsTot) + ' pts): ' + esc(pr.faixa) + '</div></div>' +
+          (pr.valor > 0 ? pill('ok', 'Prémio estimado: ' + fmtEur(pr.valor)) : pill('mut', 'Em progressão')) +
+          '</div></div>';
+      }
     }
-    if(!$('#rel-data').value) $('#rel-data').value=agoraTs().slice(0,10);
-    const period=$('#rel-periodo').value, ref=$('#rel-data').value || agoraTs().slice(0,10);
-    const d0=new Date(ref+'T12:00:00'); let from,to;
-    if(period==='diario') { from=ref; to=ref; }
-    else if(period==='semanal') {
-      const day=(d0.getDay()+6)%7; const a=new Date(d0); a.setDate(a.getDate()-day);
-      const b=new Date(a); b.setDate(b.getDate()+6);
-      from=a.getFullYear()+'-'+pad(a.getMonth()+1,2)+'-'+pad(a.getDate(),2);
-      to=b.getFullYear()+'-'+pad(b.getMonth()+1,2)+'-'+pad(b.getDate(),2);
-    } else { from=ref.slice(0,7)+'-01'; const b=new Date(d0.getFullYear(),d0.getMonth()+1,0); to=b.getFullYear()+'-'+pad(b.getMonth()+1,2)+'-'+pad(b.getDate(),2); }
-    const nif=admin?filtro.value:S.user.nif;
-    const list=S.wos.filter(w=>w.data>=from&&w.data<=to&&(!nif||w.equipa===nif));
-    const concl=list.filter(w=>w.estado==='concluida'), fail=list.filter(w=>w.estado==='insucesso');
-    const validated=concl.filter(w=>w.validada&&!w.pendencia);
-    const pts=round2(validated.reduce((a,w)=>a+Number(w.validados||0),0));
-    const pending=round2(concl.filter(w=>!w.validada||w.pendencia).reduce((a,w)=>a+Number(w.pontos||0),0));
-    $('#rel-kpis').innerHTML=
-      '<div class="kpi"><div class="l">WOs</div><div class="v">'+list.length+'</div><div class="s">'+from+' a '+to+'</div></div>'+
-      '<div class="kpi"><div class="l">Pontos validados</div><div class="v">'+fmtPts(pts)+'</div><div class="s">'+fmtPts(pending)+' pendentes</div></div>'+
-      '<div class="kpi"><div class="l">Concluídas</div><div class="v">'+concl.length+'</div><div class="s">Taxa '+fmtPct(ratio(concl.length,concl.length+fail.length))+'</div></div>'+
-      '<div class="kpi"><div class="l">Insucessos</div><div class="v">'+fail.length+'</div><div class="s">no período</div></div>';
-    const buckets={};
-    list.forEach(w=>{const key=w.data||'Sem data'; if(!buckets[key])buckets[key]={count:0,points:0}; buckets[key].count++; if(w.validada&&!w.pendencia)buckets[key].points+=Number(w.validados||0);});
-    const rows=Object.entries(buckets).sort((a,b)=>a[0].localeCompare(b[0]));
-    const max=Math.max(1,...rows.map(x=>x[1].points));
-    $('#rel-grafico').innerHTML=rows.length?'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(50px,1fr));gap:8px;align-items:end;min-height:145px">'+rows.map(([d,v])=>'<div style="display:flex;flex-direction:column;align-items:center;justify-content:end;gap:5px"><span class="small">'+fmtPts(v.points)+'</span><div style="width:100%;height:'+Math.max(3,v.points/max*90)+'px;background:var(--accent);border-radius:5px 5px 0 0"></div><span class="small muted">'+d.slice(8,10)+'/'+d.slice(5,7)+'</span></div>').join('')+'</div>':'<p class="empty">Sem dados neste período.</p>';
-    $('#rel-tabela').innerHTML='<table><thead><tr><th>Serviço</th><th class="n">WOs</th><th class="n">Concluídas</th><th class="n">Pontos validados</th><th class="n">Pendentes</th></tr></thead><tbody>'+Object.keys(TIPOS).map(k=>{const ws=list.filter(w=>w.tipo===k);return '<tr><td>'+esc(TIPOS[k].nome)+'</td><td class="n">'+ws.length+'</td><td class="n">'+ws.filter(w=>w.estado==='concluida').length+'</td><td class="n">'+fmtPts(ws.filter(w=>w.validada&&!w.pendencia).reduce((a,w)=>a+Number(w.validados||0),0))+'</td><td class="n">'+fmtPts(ws.filter(w=>w.estado==='concluida'&&(!w.validada||w.pendencia)).reduce((a,w)=>a+Number(w.pontos||0),0))+'</td></tr>';}).join('')+'</tbody></table>';
+
+    const concluidas = wosPeriodo.filter(w => w.estado === 'concluida');
+    const insucessos = wosPeriodo.filter(w => w.estado === 'insucesso');
+    const prodEfetiva = somarEfetivo(wosPeriodo);
+    const prodValidada = somarValidado(wosPeriodo);
+    const prodAguarda = Math.max(0, round2(prodEfetiva - prodValidada));
+    const pctAlvo = metaAlvo > 0 ? (prodEfetiva / metaAlvo) * 100 : 0;
+    const faltaAlvo = Math.max(0, round2(metaAlvo - prodEfetiva));
+    const taxa = ratio(concluidas.length, concluidas.length + insucessos.length);
+
+    let h = '<div class="panel" style="padding:14px 16px">' +
+      '<div class="row" style="justify-content:space-between;gap:12px">' +
+      '<div><h2 style="margin-bottom:2px">Dashboard de Performance · ' + esc(S.user.nome) + '</h2>' +
+      '<div class="small muted">' + (mt.tipoEquipa === 'individual' ? 'Equipa Individual' : 'Equipa Dupla') + ' · ' +
+      (mt.modo === 'valor' ? 'Contrato por Valor de Serviço (€)' : 'Contrato por Pontuação') + '</div></div>' +
+      '<div class="row">' +
+      '<div class="seg-tabs" role="tablist" aria-label="Período do relatório">' +
+      '<button type="button" class="seg-btn' + (per === 'diario' ? ' on' : '') + '" data-act="rel-per" data-per="diario">Diário</button>' +
+      '<button type="button" class="seg-btn' + (per === 'semanal' ? ' on' : '') + '" data-act="rel-per" data-per="semanal">Semanal</button>' +
+      '<button type="button" class="seg-btn' + (per === 'mensal' ? ' on' : '') + '" data-act="rel-per" data-per="mensal">Mensal</button>' +
+      '</div>' +
+      (per !== 'diario' ? '<select id="rel-mes-sel" aria-label="Mês">' + meses.map(m => '<option value="' + m + '"' + (m === S.relMes ? ' selected' : '') + '>' + mesLabel(m) + '</option>').join('') + '</select>' : '') +
+      '</div></div></div>';
+
+    // Bento Grid: Hero Meta Saudável + Gráfico Principal
+    h += '<div class="bento-grid">' +
+      '<div class="hero-card">' +
+      '<div class="row" style="justify-content:space-between"><span class="small muted" style="font-weight:700;text-transform:uppercase;letter-spacing:0.5px">' + esc(tituloPeriodo) + '</span>' + statusSaudePill(pctAlvo) + '</div>' +
+      '<div class="ring-wrap">' + svgRing(pctAlvo, false) +
+      '<div style="flex:1;min-width:140px">' +
+      '<div class="small muted">Produzido no período</div>' +
+      '<div style="font:700 28px/1.15 var(--font-head);margin:2px 0">' + fmtUnid(prodEfetiva, mt.modo) + '</div>' +
+      '<div class="small muted">Meta Saudável: <strong>' + fmtUnid(metaAlvo, mt.modo) + '</strong></div>' +
+      '</div></div>' +
+      '<div class="rules-box">' +
+      '<div>' + (faltaAlvo > 0 ? 'Faltam <strong>' + fmtUnid(faltaAlvo, mt.modo) + '</strong> para atingir 100% da Meta Saudável deste período.' : '<strong style="color:var(--ok)">Parabéns! Superou a Meta Saudável em ' + fmtUnid(round2(prodEfetiva - metaAlvo), mt.modo) + '.</strong>') + '</div>' +
+      '<div class="small muted">Confirmado em auto: <strong>' + fmtUnid(prodValidada, mt.modo) + '</strong>' + (prodAguarda > 0 ? ' · Aguarda auto: <strong>' + fmtUnid(prodAguarda, mt.modo) + '</strong>' : '') + '</div>' +
+      '</div></div>' +
+
+      '<div class="panel" style="display:flex;flex-direction:column;justify-content:space-between">' +
+      '<div class="panel-head" style="margin-bottom:4px"><h3>' + esc(chartTitulo) + '</h3></div>' +
+      chartHtml +
+      '<div class="small muted" style="margin-top:10px">Metas de referência da sua equipa: <strong>' + fmtUnid(mt.dia, mt.modo) + '/dia</strong> · <strong>' + fmtUnid(mt.sem, mt.modo) + '/sem</strong> · <strong>' + fmtUnid(mt.mes, mt.modo) + '/mês</strong></div>' +
+      '</div></div>';
+
+    // KPIs do período selecionado
+    h += '<div class="kpis">' +
+      '<div class="kpi"><div class="l">WOs no período</div><div class="v">' + wosPeriodo.length + '</div><div class="s">' + concluidas.length + ' com sucesso · ' + insucessos.length + ' sem sucesso</div></div>' +
+      '<div class="kpi"><div class="l">Taxa de Sucesso</div><div class="v" style="color:' + (taxa == null || taxa >= (S.globalCfg.metas.taxaSucesso / 100) ? 'var(--ok)' : 'var(--warn)') + '">' + fmtPct(taxa) + '</div><div class="s">meta saudável: ' + S.globalCfg.metas.taxaSucesso + '%</div></div>' +
+      '<div class="kpi"><div class="l">Validado no Auto</div><div class="v">' + fmtUnid(prodValidada, mt.modo) + '</div><div class="s">' + (prodAguarda > 0 ? '+ ' + fmtUnid(prodAguarda, mt.modo) + ' aguardam auto' : 'tudo conferido') + '</div></div>' +
+      '<div class="kpi"><div class="l">Bónus de Horário</div><div class="v">' + concluidas.filter(w => analisarRegrasHorario(w.enviadoEm || (w.data + 'T10:00')).bonusPct > 0).length + '</div><div class="s">WOs pós-18h ou sábado</div></div>' +
+      '</div>';
+
+    h += extraDetalheHtml;
+
+    // Resumo por Tipo de Serviço no período selecionado
+    h += '<div class="panel"><div class="panel-head"><h3>Resumo por Tipo de Serviço · ' + esc(tituloPeriodo) + '</h3>' +
+      '<span class="small muted">' + (mt.modo === 'valor' ? 'Valores do perfil da sua equipa (€)' : 'Pontuação do perfil da sua equipa') + '</span></div>' +
+      '<div class="tw"><table><thead><tr><th>Serviço</th><th class="n">Base Perfil</th><th class="n">Sucesso</th><th class="n">Insucesso</th><th class="n">Total Acumulado</th></tr></thead><tbody>' +
+      Object.keys(TIPOS).map(k => {
+        const ws = wosPeriodo.filter(w => w.tipo === k);
+        const ok = ws.filter(w => w.estado === 'concluida');
+        const nok = ws.filter(w => w.estado === 'insucesso');
+        const tot = somarEfetivo(ok);
+        const unitBase = mt.modo === 'valor' ? fmtEur(cfg.valores[k]) : (fmtPts(TIPOS[k].pts) + ' pts');
+        return '<tr><td>' + esc(TIPOS[k].nome) + '</td><td class="n muted">' + unitBase + '</td><td class="n">' + ok.length + '</td><td class="n">' + nok.length + '</td><td class="n"><strong>' + fmtUnid(tot, mt.modo) + '</strong></td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+
+    $('#rel-body').innerHTML = h;
+    const sel = $('#rel-mes-sel');
+    if (sel) sel.addEventListener('change', e => { S.relMes = e.target.value; renderRelatorioTecnico(); });
   }
 
   /* ---------- Orquestração ---------- */
   function renderAll() {
     atualizarBadges();
     if (!S.user) return;
-    if (S.user.papel === 'escritorio') { renderPainel(); renderLista(); renderDetalhe(); renderEquip(); renderAutos(); renderConferencia(); renderTecnicos(); renderConfig(); renderRelatorios(); }
-    else { renderInicio(); renderNova(); renderMinhas(); renderPendencias(); renderRelatorios(); }
+    if (S.user.papel === 'escritorio') { renderPainel(); renderLista(); renderDetalhe(); renderEquip(); renderAutos(); renderConferencia(); renderTecnicos(); renderConfigEquipas(); }
+    else { renderNova(); renderMinhas(); renderPendencias(); renderRelatorioTecnico(); }
   }
-  const VISTAS = { escritorio: ['painel', 'wos', 'equipamentos', 'autos', 'tecnicos', 'config', 'relatorios'], tecnico: ['inicio', 'nova', 'minhas', 'pendencias', 'relatorios'] };
+  const VISTAS = { escritorio: ['painel', 'wos', 'equipamentos', 'autos', 'tecnicos', 'config'], tecnico: ['nova', 'minhas', 'pendencias', 'relatorio'] };
   function vista() {
     if (!S.user) return;
     const ok = VISTAS[S.user.papel], h = (location.hash || '').slice(1), v = ok.includes(h) ? h : ok[0];
-    Object.keys(VISTAS).forEach(p => VISTAS[p].forEach(n => { $('#v-' + n).hidden = n !== v; const a = $('#t-' + n); a.hidden = !(p === S.user.papel || (a.dataset.papel === 'ambos')); if (n === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }));
+    Object.keys(VISTAS).forEach(p => VISTAS[p].forEach(n => { $('#v-' + n).hidden = n !== v; const a = $('#t-' + n); a.hidden = p !== S.user.papel; if (n === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }));
     if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
   }
   function popularSelects() {
@@ -1520,6 +2168,12 @@
     const curFilEmp = $('#u-fil-emp').value;
     $('#u-fil-emp').innerHTML = '<option value="">Todas</option>' + optEmp;
     if (S.empreiteiras.includes(curFilEmp)) $('#u-fil-emp').value = curFilEmp;
+    const cfgEmpEl = $('#cfg-emp');
+    if (cfgEmpEl) {
+      const curCfgEmp = cfgEmpEl.value;
+      cfgEmpEl.innerHTML = '<option value="">Todas as empreiteiras</option>' + optEmp;
+      if (S.empreiteiras.includes(curCfgEmp)) cfgEmpEl.value = curCfgEmp;
+    }
 
     const curEmp = $('#a-emp').value;
     $('#a-emp').innerHTML = '<option value="">Todas</option>' + optEmp;
@@ -1568,7 +2222,7 @@
       entrar(res.user);
       await sincronizarNotion(true);
     } catch (err) {
-      msgTxt(out, 'bad', err.message);
+      msgTxt(out, err.code === 'NEEDS_PASSWORD' ? 'warn' : 'bad', err.message);
     } finally {
       btn.disabled = false;
     }
@@ -1576,17 +2230,16 @@
 
   async function primeiroAcesso(ev) {
     ev.preventDefault();
-    const cod = $('#p-cod').value.trim(), nif = $('#p-nif').value.replace(/\D/g, ''), s1 = $('#p-s1').value.trim(), s2 = $('#p-s2').value.trim(), out = $('#p-msg');
+    const nif = $('#p-nif').value.replace(/\D/g, ''), s1 = $('#p-s1').value.trim(), s2 = $('#p-s2').value.trim(), out = $('#p-msg');
     if (!nifValido(nif)) return msgTxt(out, 'bad', 'NIF inválido. Confirme os 9 dígitos.');
-    if (cod.length < 8) return msgTxt(out, 'bad', 'Introduza o código de ativação que o administrador lhe deu.');
     if (!SENHA_OK(s1)) return msgTxt(out, 'bad', 'A palavra-passe precisa de 8 ou mais caracteres, com letras e números.');
     if (s1 !== s2) return msgTxt(out, 'bad', 'As palavras-passe não coincidem.');
 
     msgTxt(out, 'info', 'A criar acesso seguro no Notion…');
     try {
-      const res = await apiCall('firstAccess', { nif, senha: s1, codigo: cod });
+      const res = await apiCall('firstAccess', { nif, senha: s1 });
       setAuthToken(res.token);
-      $('#p-s1').value = ''; $('#p-s2').value = ''; $('#p-cod').value = '';
+      $('#p-s1').value = ''; $('#p-s2').value = '';
       out.innerHTML = '';
       entrar(res.user);
       await sincronizarNotion(true);
@@ -1602,17 +2255,71 @@
     if (act === 'sair') return sair();
     if (act === 'sync-notion') return sincronizarNotion(false);
     if (act === 'toggle-nova-emp') { const f = $('#emp-form'); f.hidden = !f.hidden; $('#emp-msg').textContent = ''; if (!f.hidden) $('#em-nome').focus(); return; }
-
-    /* administrador */
-    if (act === 'cfg-save') return guardarConfig();
-    if (act === 'cfg-reset') {
-      const nif=$('#cfg-tec').value;
-      if(nif) delete S.settings.technicianServices[nif];
-      else S.settings.services={inst_padrao:5,troca_drop:3.5,inst_1p:3.2,sup_add:1.5};
-      renderConfig();
-      msgTxt($('#cfg-msg'),'info','Valores predefinidos carregados. Clique em Guardar configurações para confirmar.');
+    if (act === 'toggle-incentivo') { S.incFechado = !S.incFechado; return renderIncentivoTecnico(); }
+    if (act === 'rel-per') { S.relPeriodo = el.dataset.per || 'diario'; return renderRelatorioTecnico(); }
+    if (act === 'sel-dia-rel') { S.relDiaSel = el.dataset.dia || agoraTs().slice(0, 10); S.relPeriodo = 'diario'; return renderRelatorioTecnico(); }
+    if (act === 'ir-dia-rel') { S.relDiaSel = el.dataset.dia || agoraTs().slice(0, 10); S.relPeriodo = 'diario'; location.hash = 'relatorio'; renderRelatorioTecnico(); vista(); window.scrollTo({ top: 0 }); return; }
+    if (act === 'ir-cfg-equipa') {
+      S.cfgOpenNif = el.dataset.nif;
+      location.hash = 'config';
+      renderConfigEquipas(); vista();
+      const card = $('#cfg-card-' + el.dataset.nif);
+      if (card) card.scrollIntoView({ block: 'center' });
       return;
     }
+    if (act === 'toggle-cfg-equipa') {
+      const nif = el.dataset.nif;
+      S.cfgOpenNif = S.cfgOpenNif === nif ? null : nif;
+      return renderConfigEquipas();
+    }
+    if (act === 'repor-val-padrao') {
+      const nif = el.dataset.nif;
+      const vp = S.globalCfg.valoresPadrao;
+      if ($('#te-vi-' + nif)) $('#te-vi-' + nif).value = vp.inst_padrao;
+      if ($('#te-vd-' + nif)) $('#te-vd-' + nif).value = vp.troca_drop;
+      if ($('#te-v1-' + nif)) $('#te-v1-' + nif).value = vp.inst_1p;
+      if ($('#te-vs-' + nif)) $('#te-vs-' + nif).value = vp.sup_add;
+      if ($('#te-bval-' + nif)) $('#te-bval-' + nif).checked = Boolean(S.globalCfg.bonusHorarioEmValor);
+      return;
+    }
+    if (act === 'salvar-cfg-equipa') {
+      const nif = el.dataset.nif;
+      const u = getEquipaByNif(nif);
+      if (!u) return;
+      const msgEl = $('#te-msg-' + nif);
+      const tipoEquipa = $('#te-tipo-' + nif).value;
+      const contrato = $('#te-mod-' + nif).value;
+      const metaCustom = $('#te-mcustom-' + nif).value === 'custom';
+      const teamCfg = normalizeTeamCfgClient({
+        contrato,
+        tipoEquipa,
+        valores: {
+          inst_padrao: parseFloat($('#te-vi-' + nif).value) || 0,
+          troca_drop: parseFloat($('#te-vd-' + nif).value) || 0,
+          inst_1p: parseFloat($('#te-v1-' + nif).value) || 0,
+          sup_add: parseFloat($('#te-vs-' + nif).value) || 0
+        },
+        bonusValor: Boolean($('#te-bval-' + nif).checked),
+        metaCustom,
+        metaDia: metaCustom ? (parseFloat($('#te-mdia-' + nif).value) || 0) : 0,
+        metaMes: metaCustom ? (parseFloat($('#te-mmes-' + nif).value) || 0) : 0
+      });
+      el.disabled = true;
+      msgTxt(msgEl, 'info', 'A guardar perfil no Notion…');
+      try {
+        const res = await apiCall('saveTeamConfig', { nif, teamCfg });
+        u.teamCfg = res.teamCfg || teamCfg;
+        renderAll();
+        const newMsgEl = $('#te-msg-' + nif);
+        if (newMsgEl) msgTxt(newMsgEl, 'ok', 'Perfil e Meta Saudável guardados no Notion!');
+      } catch (err) {
+        el.disabled = false;
+        msgTxt(msgEl, 'bad', 'Erro ao guardar: ' + err.message);
+      }
+      return;
+    }
+
+    /* administrador */
     if (act === 'nova') { const f = $('#nova-form'); f.hidden = !f.hidden; $('#nova-msg').innerHTML = ''; if (!f.hidden) $('#nw-local').focus(); return; }
     if (act === 'mais') { S.limite += 40; return renderLista(); }
     if (act === 'abrir-wo') { S.sel = id; S.detMsg = null; location.hash = 'wos'; renderAll(); const p = $('#det-panel'); if (p) p.scrollIntoView({ block: 'start' }); return; }
@@ -1620,8 +2327,15 @@
     if (act === 'fechar-det') { S.sel = null; renderLista(); return renderDetalhe(); }
 
     if (act === 'iniciar' && w) {
-      w.estado = 'curso'; S.detMsg = { t: 'info', m: 'A atualizar no Notion…' }; renderDetalhe();
-      await apiCall('saveWo', { wo: w }); S.detMsg = null; renderAll(); return;
+      S.detMsg = { t: 'info', m: 'A atualizar no Notion…' }; renderDetalhe();
+      try {
+        const draft = Object.assign({}, w, { estado: 'curso' });
+        await apiCall('saveWo', { wo: draft });
+        w.estado = 'curso'; S.detMsg = null; renderAll();
+      } catch (err) {
+        S.detMsg = { t: 'bad', m: 'Erro ao iniciar WO: ' + err.message }; renderDetalhe();
+      }
+      return;
     }
     if (act === 'validar' && w && !bloqueada(w)) {
       let v = 0;
@@ -1630,35 +2344,84 @@
         v = inp ? parseFloat(inp.value) : w.pontos;
         if (isNaN(v) || v <= 0) { S.detMsg = { t: 'bad', m: 'Indique uma pontuação válida superior a 0.' }; return renderDetalhe(); }
       }
-      w.validados = round2(v); w.validada = true; w.pendencia = false;
       S.detMsg = { t: 'info', m: 'A gravar validação no Notion…' }; renderDetalhe();
-      await apiCall('saveWo', { wo: w });
-      S.detMsg = { t: 'ok', m: 'WO validada com ' + fmtPts(w.validados) + ' pts.' }; renderAll(); return;
+      try {
+        const draft = Object.assign({}, w, { validados: round2(v), validada: true, pendencia: false });
+        await apiCall('saveWo', { wo: draft });
+        Object.assign(w, draft);
+        S.detMsg = { t: 'ok', m: 'WO validada com ' + fmtPts(w.validados) + ' pts.' }; renderAll();
+      } catch (err) {
+        S.detMsg = { t: 'bad', m: 'Erro ao validar WO: ' + err.message }; renderDetalhe();
+      }
+      return;
     }
     if (act === 'marcar-pendencia' && w && !bloqueada(w)) {
       const mot = ($('#d-pend-mot') ? $('#d-pend-mot').value : '').trim();
       if (!mot) { S.detMsg = { t: 'bad', m: 'Indique o motivo para enviar para as pendências do técnico.' }; return renderDetalhe(); }
-      w.validada = false; w.validados = 0; w.pendencia = true; w.motivo = mot;
       S.detMsg = { t: 'info', m: 'A enviar pendência para o técnico…' }; renderDetalhe();
-      await apiCall('saveWo', { wo: w });
-      S.detMsg = { t: 'warn', m: 'WO marcada como não validada e enviada para Pendências do técnico.' }; renderAll(); return;
+      try {
+        const draft = Object.assign({}, w, { validada: false, validados: 0, pendencia: true, motivo: mot });
+        await apiCall('saveWo', { wo: draft });
+        Object.assign(w, draft);
+        S.detMsg = { t: 'warn', m: 'WO marcada como não validada e enviada para Pendências do técnico.' }; renderAll();
+      } catch (err) {
+        S.detMsg = { t: 'bad', m: 'Erro ao enviar pendência: ' + err.message }; renderDetalhe();
+      }
+      return;
     }
     if (act === 'concluir' && w) {
       const v = parseFloat($('#d-val').value);
       if (isNaN(v) || v <= 0) { S.detMsg = { t: 'bad', m: 'Nenhum ponto validado. Registe a WO como insucesso.' }; return renderDetalhe(); }
-      w.estado = 'concluida'; w.validados = round2(v); w.motivo = ''; w.validada = true; w.pendencia = false;
       S.detMsg = { t: 'info', m: 'A gravar no Notion…' }; renderDetalhe();
-      await apiCall('saveWo', { wo: w });
-      S.detMsg = { t: 'ok', m: 'WO concluída com ' + fmtPts(w.validados) + ' pts validados.' }; renderAll(); return;
+      try {
+        const draft = Object.assign({}, w, { estado: 'concluida', validados: round2(v), motivo: '', validada: true, pendencia: false });
+        await apiCall('saveWo', { wo: draft });
+        Object.assign(w, draft);
+        S.detMsg = { t: 'ok', m: 'WO concluída com ' + fmtPts(w.validados) + ' pts validados.' }; renderAll();
+      } catch (err) {
+        S.detMsg = { t: 'bad', m: 'Erro ao concluir WO: ' + err.message }; renderDetalhe();
+      }
+      return;
     }
     if (act === 'insucesso' && w) {
-      w.estado = 'insucesso'; w.validados = 0; w.validada = true; w.pendencia = false; w.motivo = $('#d-mot').value;
+      const mot = $('#d-mot').value;
       S.detMsg = { t: 'info', m: 'A gravar no Notion…' }; renderDetalhe();
-      await apiCall('saveWo', { wo: w });
-      S.detMsg = { t: 'warn', m: 'Insucesso registado: ' + w.motivo + '.' }; renderAll(); return;
+      try {
+        const draft = Object.assign({}, w, { estado: 'insucesso', validados: 0, validada: true, pendencia: false, motivo: mot });
+        await apiCall('saveWo', { wo: draft });
+        Object.assign(w, draft);
+        S.detMsg = { t: 'warn', m: 'Insucesso registado: ' + w.motivo + '.' }; renderAll();
+      } catch (err) {
+        S.detMsg = { t: 'bad', m: 'Erro ao registar insucesso: ' + err.message }; renderDetalhe();
+      }
+      return;
     }
-    if (act === 'fechar-auto') { const c = $('#a-emp').value; if (c) { S.fechados[chaveAuto(S.mes, c)] = true; S.copiaTxt = null; saveLocalPrefs(); renderAll(); } return; }
-    if (act === 'reabrir-auto') { const c = $('#a-emp').value; if (c) { delete S.fechados[chaveAuto(S.mes, c)]; saveLocalPrefs(); renderAll(); } return; }
+    if (act === 'fechar-auto') {
+      const c = $('#a-emp').value;
+      if (c) {
+        setSyncMsg('A fechar auto no Notion…');
+        try {
+          await apiCall('toggleAutoClose', { ym: S.mes, empreiteira: c, close: true });
+          S.fechados[chaveAuto(S.mes, c)] = true; S.copiaTxt = null; saveLocalPrefs();
+          setSyncMsg('Auto de ' + mesLabel(S.mes) + ' (' + c + ') fechado no servidor.', 'ok');
+          renderAll();
+        } catch (err) { setSyncMsg('Erro ao fechar auto: ' + err.message, 'bad'); }
+      }
+      return;
+    }
+    if (act === 'reabrir-auto') {
+      const c = $('#a-emp').value;
+      if (c) {
+        setSyncMsg('A reabrir auto no Notion…');
+        try {
+          await apiCall('toggleAutoClose', { ym: S.mes, empreiteira: c, close: false });
+          delete S.fechados[chaveAuto(S.mes, c)]; saveLocalPrefs();
+          setSyncMsg('Auto de ' + mesLabel(S.mes) + ' (' + c + ') reaberto.', 'ok');
+          renderAll();
+        } catch (err) { setSyncMsg('Erro ao reabrir auto: ' + err.message, 'bad'); }
+      }
+      return;
+    }
     if (act === 'copiar-auto') {
       const t = textoAuto(), mostrar = () => { S.copiaTxt = t; renderAutos(); };
       try { navigator.clipboard.writeText(t).then(() => { S.copiaTxt = null; renderAutos(); const b = $('[data-act="copiar-auto"]'); if (b) b.textContent = 'Copiado'; }, mostrar); } catch (e) { mostrar(); }
@@ -1670,10 +2433,10 @@
     if (act === 'repor-senha') {
       const u = S.users.find(x => x.nif === el.dataset.nif);
       if (u) {
-        const rr = await apiCall('saveUser', { user: Object.assign({}, u, { resetPassword: true }) });
+        await apiCall('saveUser', { user: Object.assign({}, u, { resetPassword: true }) });
         u.hasPassword = false;
         renderTecnicos();
-        msgTxt($('#tec-msg'), 'ok', 'Palavra-passe de ' + u.nome + ' reposta. Código de ativação (válido 48 h, só aparece agora): ' + rr.codigo + '. Entregue-o ao utilizador, que deve usar "Primeiro acesso".');
+        msgTxt($('#tec-msg'), 'ok', 'Palavra-passe de ' + u.nome + ' reposta no Notion. O utilizador deve usar "Primeiro acesso".');
       }
       return;
     }
@@ -1762,26 +2525,74 @@
       const w = byId(t.dataset.woHora);
       if (w && t.value) {
         w.enviadoEm = w.data + 'T' + t.value;
-        w.pontos = calcularPontosWo(w.tipo, w.enviadoEm, w.equipa).total;
+        w.pontos = calcularPontosWo(w.tipo, w.enviadoEm).total;
         renderDetalhe(); renderLista();
       }
     }
     if (t.dataset.bind && S.nova) { S.nova[t.dataset.bind] = t.value; if (t.type === 'radio') { if (t.dataset.bind === 'resultado' && t.value === 'sucesso') S.nova.motivo = ''; renderNova(); } }
     if (t.dataset.bindpend && S.nova && S.nova.pend && t.tagName === 'SELECT') S.nova.pend[t.dataset.bindpend] = t.value;
+    if (t.dataset.cfgPreview) {
+      const nif = t.dataset.cfgPreview;
+      const mod = $('#te-mod-' + nif) ? $('#te-mod-' + nif).value : 'pontos';
+      const mc = $('#te-mcustom-' + nif) ? $('#te-mcustom-' + nif).value === 'custom' : false;
+      if ($('#te-valbox-' + nif)) $('#te-valbox-' + nif).hidden = mod !== 'valor';
+      if ($('#te-ptsbox-' + nif)) $('#te-ptsbox-' + nif).hidden = mod !== 'pontos';
+      if ($('#te-metabox-' + nif)) $('#te-metabox-' + nif).hidden = !mc;
+    }
   });
 
   $('#tc-papel').addEventListener('change', e => {
     const isTec = e.target.value === 'tecnico';
     $('#tc-emp-wrap').hidden = !isTec;
     $('#tc-zona-wrap').hidden = !isTec;
+    $('#tc-tipo-wrap').hidden = !isTec;
+    $('#tc-mod-wrap').hidden = !isTec;
+  });
+  if ($('#cfg-q')) $('#cfg-q').addEventListener('input', renderConfigEquipas);
+  if ($('#cfg-emp')) $('#cfg-emp').addEventListener('change', renderConfigEquipas);
+
+  $('#global-cfg-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = $('#btn-save-global'), out = $('#gc-msg');
+    const globalCfg = {
+      valoresPadrao: {
+        inst_padrao: parseFloat($('#gc-v-inst').value) || 0,
+        troca_drop: parseFloat($('#gc-v-drop').value) || 0,
+        inst_1p: parseFloat($('#gc-v-1p').value) || 0,
+        sup_add: parseFloat($('#gc-v-sup').value) || 0
+      },
+      bonusHorarioEmValor: Boolean($('#gc-bonus-val').checked),
+      metas: {
+        adminPontosMes: parseFloat($('#gc-adm-pts').value) || 0,
+        adminValorMes: parseFloat($('#gc-adm-val').value) || 0,
+        taxaSucesso: Math.min(100, Math.max(0, parseFloat($('#gc-adm-taxa').value) || 90)),
+        indPontosDia: parseFloat($('#gc-ind-pd').value) || 0,
+        indPontosMes: parseFloat($('#gc-ind-pm').value) || 0,
+        indValorDia: parseFloat($('#gc-ind-vd').value) || 0,
+        indValorMes: parseFloat($('#gc-ind-vm').value) || 0,
+        dupPontosDia: parseFloat($('#gc-dup-pd').value) || 0,
+        dupPontosMes: parseFloat($('#gc-dup-pm').value) || 0,
+        dupValorDia: parseFloat($('#gc-dup-vd').value) || 0,
+        dupValorMes: parseFloat($('#gc-dup-vm').value) || 0
+      }
+    };
+    btn.disabled = true;
+    msgTxt(out, 'info', 'A guardar parâmetros globais no Notion…');
+    try {
+      const res = await apiCall('saveGlobalConfig', { globalCfg });
+      S.globalCfg = res.globalCfg || globalCfg;
+      S.meta = S.globalCfg.metas.taxaSucesso;
+      if ($('#meta')) $('#meta').value = S.meta;
+      renderAll();
+      msgTxt(out, 'ok', 'Parâmetros globais e Metas Saudáveis guardados no Notion!');
+    } catch (err) {
+      msgTxt(out, 'bad', 'Erro ao guardar parâmetros: ' + err.message);
+    } finally {
+      btn.disabled = false;
+    }
   });
   $('#u-fil-emp').addEventListener('change', renderTecnicos);
   $('#p-fil-tec').addEventListener('change', renderPainel);
-  $('#cfg-tec').addEventListener('change', e => { S.cfgTec=e.target.value; renderConfig(); });
-  $('#cfg-emp').addEventListener('change', e => { S.cfgEmp=e.target.value; renderConfig(); });
-  $('#rel-periodo').addEventListener('change', renderRelatorios);
-  $('#rel-data').addEventListener('change', renderRelatorios);
-  $('#rel-tec').addEventListener('change', renderRelatorios);
 
   $('#excel-in').addEventListener('change', e => {
     const file = e.target.files && e.target.files[0];
@@ -1828,14 +2639,19 @@
 
     btn.disabled = true;
     msgTxt(out, 'info', 'A gravar no Notion…');
-    const novoUser = { nif, nome, zona, empreiteira, papel, ativo: true, salt: '', hash: '' };
+    const initTeamCfg = papel === 'tecnico' ? normalizeTeamCfgClient({
+      tipoEquipa: $('#tc-tipo-eq').value,
+      contrato: $('#tc-contrato').value
+    }) : null;
+    const novoUser = { nif, nome, zona, empreiteira, papel, ativo: true, salt: '', hash: '', teamCfg: initTeamCfg };
     try {
       const res = await apiCall('saveUser', { user: novoUser });
       novoUser.pageId = res.pageId;
+      novoUser.teamCfg = res.teamCfg || initTeamCfg;
       S.users.push(novoUser);
       $('#tc-nome').value = ''; $('#tc-nif').value = ''; $('#tc-zona').value = '';
       popularSelects(); renderAll();
-      msgTxt(out, 'ok', nome + ' (NIF ' + nif + ') autorizado. Código de ativação (válido 48 h, só aparece agora): ' + res.codigo + '. Entregue-o ao utilizador para o "Primeiro acesso".');
+      msgTxt(out, 'ok', nome + ' (NIF ' + nif + ') autorizado no Notion.');
     } catch (err) {
       msgTxt(out, 'bad', 'Erro ao gravar no Notion: ' + err.message);
     } finally {
@@ -1849,7 +2665,7 @@
     if (!local || !data || !equipaNif) { $('#nova-msg').innerHTML = '<div class="msg bad">Preencha a equipa, localidade e data.</div>'; return; }
     const ym = data.slice(0, 7), n = S.wos.filter(w => w.id.startsWith('WO-' + ym.replace('-', '') + '-')).length + 1;
     const enviadoEm = data + 'T' + hora;
-    const calc = calcularPontosWo(tipo, enviadoEm, equipaNif);
+    const calc = calcularPontosWo(tipo, enviadoEm);
     const emp = eqEmp(equipaNif);
     const w = {
       id: 'WO-' + ym.replace('-', '') + '-' + pad(n, 4),
@@ -1870,6 +2686,7 @@
   });
 
   window.addEventListener('hashchange', vista);
+  window.addEventListener('online', () => sincronizarNotion(true));
 
   loadLocalPrefs();
   sincronizarNotion(false);
