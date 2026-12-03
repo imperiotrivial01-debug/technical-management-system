@@ -221,8 +221,9 @@
       <button type="button" class="linkish" data-act="ver-primeiro">Primeiro acesso? Criar palavra-passe</button>
     </form>
     <form id="pa-form" autocomplete="off" hidden>
-      <p class="muted" style="margin:0">O administrador tem de ter registado o seu NIF no Notion. Depois escolhe aqui a sua palavra-passe.</p>
+      <p class="muted" style="margin:0">O administrador regista o seu NIF e dá-lhe um código de ativação (válido 48 horas). Introduza-o aqui e escolha a sua palavra-passe.</p>
       <div class="field"><label for="p-nif">NIF</label><input id="p-nif" type="text" inputmode="numeric" maxlength="9" placeholder="9 dígitos"></div>
+      <div class="field"><label for="p-cod">Código de ativação</label><input id="p-cod" type="text" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="8 caracteres"></div>
       <div class="field"><label for="p-s1">Nova palavra-passe (mínimo 8 caracteres, com letras e números)</label><input id="p-s1" type="password" autocomplete="new-password"></div>
       <div class="field"><label for="p-s2">Repetir palavra-passe</label><input id="p-s2" type="password" autocomplete="new-password"></div>
       <button type="submit" class="btn pri lg block">Criar acesso</button>
@@ -894,14 +895,17 @@
     if (paraValidarAuto.length) {
       setSyncMsg('A validar automaticamente ' + paraValidarAuto.length + ' WOs no Notion…');
       try {
-        await apiCall('batchValidateWos', { ids: paraValidarAuto.map(w => w.id) });
+        const vres = await apiCall('batchValidateWos', { ids: paraValidarAuto.map(w => w.id) });
+        const okIds = new Set((vres.validadas || []).map(x => String(x).toUpperCase()));
         paraValidarAuto.forEach(w => {
+          if (!okIds.has(w.id.toUpperCase())) return;
           w.validados = w.pontos;
           w.validada = true;
           w.pendencia = false;
         });
-        autoValidCount = paraValidarAuto.length;
-        setSyncMsg(autoValidCount + ' WOs validadas automaticamente no Notion.', 'ok');
+        autoValidCount = okIds.size;
+        const nIgn = (vres.ignoradas || []).length;
+        setSyncMsg(autoValidCount + ' WOs validadas no Notion' + (nIgn ? '; ' + nIgn + ' ignoradas (' + vres.ignoradas.slice(0, 3).map(x => x.id + ': ' + x.motivo).join(', ') + (nIgn > 3 ? '…' : '') + ')' : '.'), nIgn ? 'bad' : 'ok');
       } catch (err) {
         setSyncMsg('Erro ao validar lote no Notion: ' + err.message, 'bad');
       }
@@ -1019,7 +1023,7 @@
           '<td>' + (u.empreiteira ? pill('info', u.empreiteira) : '–') + '</td>' +
           '<td>' + esc(u.zona || '–') + '</td>' +
           '<td>' + est + '</td><td class="n"><div class="row" style="justify-content:flex-end">' +
-          (u.hasPassword ? '<button type="button" class="btn sm" data-act="repor-senha" data-nif="' + esc(u.nif) + '">Repor senha</button>' : '') +
+          ('<button type="button" class="btn sm" data-act="repor-senha" data-nif="' + esc(u.nif) + '">' + (u.hasPassword ? 'Repor senha' : 'Novo código') + '</button>') +
           (!isSelf ? '<button type="button" class="btn sm" data-act="toggle-user" data-nif="' + esc(u.nif) + '">' + (u.ativo ? 'Desativar' : 'Ativar') + '</button>' : '') +
           (!isSelf ? '<button type="button" class="btn sm danger" data-act="excluir-user" data-nif="' + esc(u.nif) + '" data-nome="' + esc(u.nome) + '">Excluir</button>' : '') +
           '</div></td></tr>';
@@ -1420,7 +1424,7 @@
       entrar(res.user);
       await sincronizarNotion(true);
     } catch (err) {
-      msgTxt(out, err.code === 'NEEDS_PASSWORD' ? 'warn' : 'bad', err.message);
+      msgTxt(out, 'bad', err.message);
     } finally {
       btn.disabled = false;
     }
@@ -1428,16 +1432,17 @@
 
   async function primeiroAcesso(ev) {
     ev.preventDefault();
-    const nif = $('#p-nif').value.replace(/\D/g, ''), s1 = $('#p-s1').value.trim(), s2 = $('#p-s2').value.trim(), out = $('#p-msg');
+    const cod = $('#p-cod').value.trim(), nif = $('#p-nif').value.replace(/\D/g, ''), s1 = $('#p-s1').value.trim(), s2 = $('#p-s2').value.trim(), out = $('#p-msg');
     if (!nifValido(nif)) return msgTxt(out, 'bad', 'NIF inválido. Confirme os 9 dígitos.');
+    if (cod.length < 8) return msgTxt(out, 'bad', 'Introduza o código de ativação que o administrador lhe deu.');
     if (!SENHA_OK(s1)) return msgTxt(out, 'bad', 'A palavra-passe precisa de 8 ou mais caracteres, com letras e números.');
     if (s1 !== s2) return msgTxt(out, 'bad', 'As palavras-passe não coincidem.');
 
     msgTxt(out, 'info', 'A criar acesso seguro no Notion…');
     try {
-      const res = await apiCall('firstAccess', { nif, senha: s1 });
+      const res = await apiCall('firstAccess', { nif, senha: s1, codigo: cod });
       setAuthToken(res.token);
-      $('#p-s1').value = ''; $('#p-s2').value = '';
+      $('#p-s1').value = ''; $('#p-s2').value = ''; $('#p-cod').value = '';
       out.innerHTML = '';
       entrar(res.user);
       await sincronizarNotion(true);
@@ -1512,10 +1517,10 @@
     if (act === 'repor-senha') {
       const u = S.users.find(x => x.nif === el.dataset.nif);
       if (u) {
-        await apiCall('saveUser', { user: Object.assign({}, u, { resetPassword: true }) });
+        const rr = await apiCall('saveUser', { user: Object.assign({}, u, { resetPassword: true }) });
         u.hasPassword = false;
         renderTecnicos();
-        msgTxt($('#tec-msg'), 'ok', 'Palavra-passe de ' + u.nome + ' reposta no Notion. O utilizador deve usar "Primeiro acesso".');
+        msgTxt($('#tec-msg'), 'ok', 'Palavra-passe de ' + u.nome + ' reposta. Código de ativação (válido 48 h, só aparece agora): ' + rr.codigo + '. Entregue-o ao utilizador, que deve usar "Primeiro acesso".');
       }
       return;
     }
@@ -1672,7 +1677,7 @@
       S.users.push(novoUser);
       $('#tc-nome').value = ''; $('#tc-nif').value = ''; $('#tc-zona').value = '';
       popularSelects(); renderAll();
-      msgTxt(out, 'ok', nome + ' (NIF ' + nif + ') autorizado no Notion.');
+      msgTxt(out, 'ok', nome + ' (NIF ' + nif + ') autorizado. Código de ativação (válido 48 h, só aparece agora): ' + res.codigo + '. Entregue-o ao utilizador para o "Primeiro acesso".');
     } catch (err) {
       msgTxt(out, 'bad', 'Erro ao gravar no Notion: ' + err.message);
     } finally {
