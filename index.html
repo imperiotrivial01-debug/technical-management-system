@@ -239,10 +239,12 @@
       <a id="t-equipamentos" data-papel="escritorio" href="#equipamentos">Equipamentos</a>
       <a id="t-autos" data-papel="escritorio" href="#autos">Autos &amp; Conferência</a>
       <a id="t-tecnicos" data-papel="escritorio" href="#tecnicos">Equipas &amp; Utilizadores</a>
+      <a id="t-config" data-papel="escritorio" href="#config">Configuração de Equipas</a>
+      <a id="t-relatorios" data-papel="ambos" href="#relatorios">Relatórios</a>
+      <a id="t-inicio" data-papel="tecnico" href="#inicio">Meu desempenho</a>
       <a id="t-nova" data-papel="tecnico" href="#nova">Nova WO</a>
       <a id="t-minhas" data-papel="tecnico" href="#minhas">As minhas WOs</a>
       <a id="t-pendencias" data-papel="tecnico" href="#pendencias">Pendências / Correções <span id="badge-tec-pend" class="badge-cnt" hidden>0</span></a>
-      <a id="t-relatorio" data-papel="tecnico" href="#relatorio">Relatório mensal</a>
     </nav>
 
     <div class="sync-bar" id="sync-banner" role="status" style="margin-bottom:14px" hidden>
@@ -410,6 +412,59 @@
         </div>
       </section>
 
+      <!-- TÉCNICO: INÍCIO / DESEMPENHO -->
+      <section id="v-inicio" class="stack" aria-label="Meu desempenho" hidden>
+        <div id="inicio-kpis" class="kpis"></div>
+        <div class="panel">
+          <div class="panel-head"><h2>Progresso da meta mensal</h2><span id="inicio-meta-label" class="small muted"></span></div>
+          <div id="inicio-meta-bar"></div><div id="inicio-grafico" style="margin-top:16px"></div>
+        </div>
+        <div class="panel"><div class="panel-head"><h2>Últimas WOs</h2><span class="small muted">Atividade recente</span></div><div id="inicio-recentes"></div></div>
+      </section>
+
+      <!-- CONFIGURAÇÃO DE EQUIPAS (ADMIN) -->
+      <section id="v-config" class="stack" aria-label="Configuração de Equipas" hidden>
+        <div class="panel">
+          <div class="panel-head"><h2>Configuração de Equipas e Pontuação</h2><span class="small muted">Mantém os técnicos e empreiteiras já registados</span></div>
+          <div class="msg info" style="margin-bottom:14px">Os valores predefinidos são aplicados quando não existe uma personalização para o técnico selecionado. As alterações não recalculam WOs históricas já gravadas.</div>
+          <div class="grid-form">
+            <div class="field"><label for="cfg-tec">Perfil existente (técnico)</label><select id="cfg-tec"></select></div>
+            <div class="field"><label for="cfg-emp">Empreiteira</label><select id="cfg-emp"></select></div>
+            <div class="field"><label for="cfg-meta-default">Meta predefinida (pontos/mês)</label><input id="cfg-meta-default" type="number" min="0" step="1"></div>
+            <div class="field"><label for="cfg-meta-admin">Meta de sucesso da operação (%)</label><input id="cfg-meta-admin" type="number" min="0" max="100" step="1"></div>
+            <div class="field"><label for="cfg-meta-emp">Meta da empreiteira (pontos/mês)</label><input id="cfg-meta-emp" type="number" min="0" step="1" placeholder="Usar meta predefinida"></div>
+            <div class="field"><label for="cfg-meta-tec">Meta deste técnico (pontos/mês)</label><input id="cfg-meta-tec" type="number" min="0" step="1" placeholder="Usar meta da empreiteira/predefinida"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>Valor de cada serviço</h2><span class="small muted">Pontos base antes dos bónus de horário</span></div>
+          <div class="grid-form">
+            <div class="field"><label for="cfg-p-inst_padrao">Instalação Padrão</label><input id="cfg-p-inst_padrao" type="number" min="0" max="1000" step="0.1"></div>
+            <div class="field"><label for="cfg-p-troca_drop">Troca de Drop</label><input id="cfg-p-troca_drop" type="number" min="0" max="1000" step="0.1"></div>
+            <div class="field"><label for="cfg-p-inst_1p">Instalação 1P</label><input id="cfg-p-inst_1p" type="number" min="0" max="1000" step="0.1"></div>
+            <div class="field"><label for="cfg-p-sup_add">Suporte / Adicional</label><input id="cfg-p-sup_add" type="number" min="0" max="1000" step="0.1"></div>
+          </div>
+          <div class="rules-box" style="margin-top:14px"><strong>Regras atuais preservadas</strong><span>Sábado: +50% · A partir das 18h: +25% · Os dois bónus acumulam quando aplicável.</span></div>
+          <div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn" data-act="cfg-reset">Repor valores predefinidos</button><button type="button" class="btn pri" data-act="cfg-save">Guardar configurações</button></div>
+          <div id="cfg-msg" role="status" style="margin-top:12px"></div>
+        </div>
+      </section>
+
+      <!-- RELATÓRIOS DIÁRIO / SEMANAL / MENSAL -->
+      <section id="v-relatorios" class="stack" aria-label="Relatórios" hidden>
+        <div class="panel">
+          <div class="panel-head"><h2>Relatórios de desempenho</h2><span class="small muted">Dados de WOs existentes e pontos validados</span></div>
+          <div class="toolbar">
+            <div class="field"><label for="rel-periodo">Período</label><select id="rel-periodo"><option value="diario">Diário</option><option value="semanal">Semanal</option><option value="mensal" selected>Mensal</option></select></div>
+            <div class="field"><label for="rel-data">Data de referência</label><input id="rel-data" type="date"></div>
+            <div class="field" id="rel-filtro-wrap"><label for="rel-tec">Técnico</label><select id="rel-tec"></select></div>
+          </div>
+        </div>
+        <div id="rel-kpis" class="kpis"></div>
+        <div class="panel"><div class="panel-head"><h2>Evolução no período</h2></div><div id="rel-grafico"></div></div>
+        <div class="panel"><div class="panel-head"><h2>Resumo por serviço</h2></div><div id="rel-tabela" class="tw"></div></div>
+      </section>
+
       <!-- TÉCNICO: NOVA WO -->
       <section id="v-nova" aria-label="Nova WO" hidden>
         <div class="tech" id="nova-body"></div>
@@ -446,10 +501,6 @@
         </div>
       </section>
 
-      <!-- TÉCNICO: RELATÓRIO MENSAL -->
-      <section id="v-relatorio" aria-label="Relatório mensal do técnico" hidden>
-        <div class="tech" id="rel-body"></div>
-      </section>
     </main>
   </div>
 </div>
@@ -592,8 +643,20 @@
     return { isSabado, isPosHorario, bonusPct, mult, etiqueta: etiquetas.length ? etiquetas.join(' + ') : 'Horário normal' };
   }
 
-  function calcularPontosWo(tipoKey, tsIso) {
-    const base = (TIPOS[tipoKey] && TIPOS[tipoKey].pts) || 0;
+  function pontosDoPerfil(tipoKey, nif) {
+    const custom = nif && S.settings.technicianServices && S.settings.technicianServices[nif];
+    const v = custom && custom[tipoKey] != null ? custom[tipoKey] : (S.settings.services || {})[tipoKey];
+    return Number(v != null ? v : ((TIPOS[tipoKey] && TIPOS[tipoKey].pts) || 0));
+  }
+  function metaDoPerfil(nif, empreiteira) {
+    const g = S.settings.goals || {};
+    const v = (nif && g.technicians && g.technicians[nif] != null) ? g.technicians[nif]
+      : (empreiteira && g.contractors && g.contractors[empreiteira] != null) ? g.contractors[empreiteira]
+      : (g.default != null ? g.default : 90);
+    return Math.max(0, Number(v) || 0);
+  }
+  function calcularPontosWo(tipoKey, tsIso, nif) {
+    const base = pontosDoPerfil(tipoKey, nif);
     const regra = analisarRegrasHorario(tsIso);
     const total = round2(base * regra.mult);
     return { base, mult: regra.mult, bonusPct: regra.bonusPct, total, etiqueta: regra.etiqueta };
@@ -607,7 +670,9 @@
     wos: [], users: [], fechados: {},
     mes: agoraTs().slice(0, 7), relMes: agoraTs().slice(0, 7),
     meta: 90, user: null, sel: null, detMsg: null, limite: 40, copiaTxt: null, falhas: {}, nova: null,
-    conferencia: null
+    conferencia: null,
+    settings: { services: { inst_padrao: 5, troca_drop: 3.5, inst_1p: 3.2, sup_add: 1.5 }, technicianServices: {}, goals: { default: 90, adminSuccess: 90, contractors: {}, technicians: {} } },
+    cfgTec: '', cfgEmp: ''
   };
 
   function saveLocalPrefs() {
@@ -646,6 +711,8 @@
       const res = await apiCall('bootstrap');
       S.users = res.users || [];
       S.wos = res.wos || [];
+      if (res.settings) { S.settings = res.settings; S.meta = Number(res.settings.goals?.adminSuccess ?? S.meta); $('#meta').value = S.meta; }
+      Object.keys(TIPOS).forEach(k => { TIPOS[k].pts = pontosDoPerfil(k, ''); });
       const empsNotion = Array.from(new Set(
         EMPREITEIRAS_BASE.concat(S.empreiteiras, S.users.map(u => u.empreiteira), S.wos.map(w => w.empreiteira)).filter(Boolean)
       ));
@@ -1310,59 +1377,136 @@
     }).join('');
   }
 
-  /* ---------- Técnico: Relatório Mensal ---------- */
-  function renderRelatorioTecnico() {
-    const meses = Array.from(new Set(S.wos.map(w => w.data.slice(0, 7)).concat([agoraTs().slice(0, 7)]))).sort().reverse();
-    if (!meses.includes(S.relMes)) S.relMes = meses[0];
+  /* ---------- Técnico: dashboard inicial ---------- */
+  function renderInicio() {
+    const nif = S.user.nif;
+    const minhas = S.wos.filter(w => w.equipa === nif || w.registadoPor === nif);
+    const ym = agoraTs().slice(0, 7);
+    const mes = minhas.filter(w => w.data && w.data.startsWith(ym));
+    const validas = mes.filter(w => w.estado === 'concluida' && w.validada && !w.pendencia);
+    const pts = round2(validas.reduce((a,w) => a + Number(w.validados || 0), 0));
+    const meta = metaDoPerfil(nif, S.user.empreiteira);
+    const progresso = meta > 0 ? Math.min(100, pts / meta * 100) : 0;
+    const ok = mes.filter(w => w.estado === 'concluida').length;
+    const nok = mes.filter(w => w.estado === 'insucesso').length;
+    $('#inicio-kpis').innerHTML =
+      '<div class="kpi"><div class="l">Pontos validados este mês</div><div class="v">' + fmtPts(pts) + '</div><div class="s">Só WOs validadas</div></div>' +
+      '<div class="kpi"><div class="l">Meta mensal</div><div class="v">' + fmtPts(meta) + '</div><div class="s">' + progresso.toLocaleString('pt-PT',{maximumFractionDigits:1}) + '% alcançado</div></div>' +
+      '<div class="kpi"><div class="l">Serviços concluídos</div><div class="v">' + ok + '</div><div class="s">' + mes.filter(w => porValidar(w)).length + ' por validar</div></div>' +
+      '<div class="kpi"><div class="l">Taxa de sucesso</div><div class="v">' + fmtPct(ratio(ok,ok+nok)) + '</div><div class="s">' + nok + ' insucessos</div></div>';
+    $('#inicio-meta-label').textContent = fmtPts(pts) + ' / ' + fmtPts(meta) + ' pontos';
+    $('#inicio-meta-bar').innerHTML = '<div class="bar" style="min-width:0"><div class="track" style="height:12px"><div class="fill acc" style="width:' + progresso + '%"></div></div><span class="t">' + progresso.toLocaleString('pt-PT',{maximumFractionDigits:1}) + '%</span></div>';
+    const days = [];
+    for (let i=6;i>=0;i--) { const d = new Date(); d.setDate(d.getDate()-i); const key = d.getFullYear()+'-'+pad(d.getMonth()+1,2)+'-'+pad(d.getDate(),2); const dayWos = minhas.filter(w => w.data === key && w.estado === 'concluida' && w.validada && !w.pendencia); days.push({key,label:key.slice(8,10)+'/'+key.slice(5,7),value:round2(dayWos.reduce((a,w)=>a+Number(w.validados||0),0))}); }
+    const max = Math.max(1,...days.map(x=>x.value));
+    $('#inicio-grafico').innerHTML = '<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:end;height:145px">' +
+      days.map(d=>'<div style="display:flex;flex-direction:column;justify-content:end;align-items:center;height:100%;gap:6px"><span class="small num">'+fmtPts(d.value)+'</span><div style="width:100%;height:'+Math.max(3,d.value/max*88)+'px;max-height:88px;background:var(--accent);border-radius:6px 6px 2px 2px"></div><span class="small muted">'+d.label+'</span></div>').join('') +
+      '</div><p class="small muted" style="margin-bottom:0">Pontos validados por dia · últimos 7 dias</p>';
+    const recent = minhas.slice().sort((a,b)=>(b.enviadoEm||b.data||'').localeCompare(a.enviadoEm||a.data||'')).slice(0,5);
+    $('#inicio-recentes').innerHTML = recent.length ? '<div class="tw"><table><thead><tr><th>WO</th><th>Serviço</th><th>Estado</th><th class="n">Pontos</th></tr></thead><tbody>' + recent.map(w=>'<tr><td class="mono">'+esc(w.id)+'</td><td>'+esc((TIPOS[w.tipo]||{}).nome||w.tipo)+'</td><td>'+estadoPill(w)+'</td><td class="n">'+fmtPts(w.validada&&!w.pendencia?w.validados:w.pontos)+'</td></tr>').join('')+'</tbody></table></div>' : '<p class="empty">Ainda não existem WOs registadas.</p>';
+  }
 
-    const minhasMes = S.wos.filter(w => (w.equipa === S.user.nif || w.registadoPor === S.user.nif) && w.data.startsWith(S.relMes));
-    const concluidas = minhasMes.filter(w => w.estado === 'concluida');
-    const insucessos = minhasMes.filter(w => w.estado === 'insucesso');
-    const validadas = concluidas.filter(w => w.validada === true && !w.pendencia);
-    const pendentes = concluidas.filter(w => w.validada === false || w.pendencia);
+  /* ---------- Configuração de equipa e metas (admin) ---------- */
+  function renderConfig() {
+    const tecs = equipasAtivas();
+    const tecSel = $('#cfg-tec'), empSel = $('#cfg-emp');
+    if (!tecSel || !empSel) return;
+    const keepTec = S.cfgTec || tecSel.value;
+    tecSel.innerHTML = '<option value="">Predefinição geral</option>' + tecs.map(u=>'<option value="'+esc(u.nif)+'">'+esc(u.nome+' · '+u.empreiteira)+'</option>').join('');
+    if (tecs.some(u=>u.nif===keepTec)) tecSel.value=keepTec; else tecSel.value='';
+    const keepEmp = S.cfgEmp || empSel.value;
+    empSel.innerHTML = '<option value="">Sem empreiteira selecionada</option>' + S.empreiteiras.map(e=>'<option value="'+esc(e)+'">'+esc(e)+'</option>').join('');
+    if (S.empreiteiras.includes(keepEmp)) empSel.value=keepEmp; else empSel.value='';
+    const cfgNif=tecSel.value, custom=cfgNif && S.settings.technicianServices[cfgNif] || {};
+    Object.keys(TIPOS).forEach(k=>{ const el=$('#cfg-p-'+k); if(el) el.value=(custom[k] != null ? custom[k] : S.settings.services[k]); });
+    $('#cfg-meta-default').value=S.settings.goals.default ?? 90;
+    $('#cfg-meta-admin').value=S.settings.goals.adminSuccess ?? 90;
+    $('#cfg-meta-emp').value=empSel.value && S.settings.goals.contractors[empSel.value] != null ? S.settings.goals.contractors[empSel.value] : '';
+    $('#cfg-meta-tec').value=cfgNif && S.settings.goals.technicians[cfgNif] != null ? S.settings.goals.technicians[cfgNif] : '';
+  }
+  async function guardarConfig() {
+    const nif=$('#cfg-tec').value, emp=$('#cfg-emp').value;
+    const next=JSON.parse(JSON.stringify(S.settings));
+    next.services=next.services||{}; next.technicianServices=next.technicianServices||{};
+    next.goals=next.goals||{default:90,contractors:{},technicians:{}};
+    next.goals.contractors=next.goals.contractors||{}; next.goals.technicians=next.goals.technicians||{};
+    const vals={};
+    for (const k of Object.keys(TIPOS)) {
+      const v=Number($('#cfg-p-'+k).value);
+      if (!Number.isFinite(v)||v<0||v>1000) { msgTxt($('#cfg-msg'),'bad','Os valores de pontos devem estar entre 0 e 1000.'); return; }
+      vals[k]=round2(v);
+    }
+    const metaDefault=Number($('#cfg-meta-default').value);
+    if (!Number.isFinite(metaDefault)||metaDefault<0) { msgTxt($('#cfg-msg'),'bad','Indique uma meta predefinida válida.'); return; }
+    next.goals.default=metaDefault;
+    const adminGoal=Number($('#cfg-meta-admin').value); if(!Number.isFinite(adminGoal)||adminGoal<0||adminGoal>100){msgTxt($('#cfg-msg'),'bad','A meta de sucesso da operação deve estar entre 0 e 100%.');return;} next.goals.adminSuccess=adminGoal;
+    if (nif) next.technicianServices[nif]=vals; else next.services=vals;
+    if (emp) { const v=$('#cfg-meta-emp').value; if(v.trim()==='') delete next.goals.contractors[emp]; else if(Number.isFinite(Number(v))&&Number(v)>=0) next.goals.contractors[emp]=Number(v); }
+    if (nif) { const v=$('#cfg-meta-tec').value; if(v.trim()==='') delete next.goals.technicians[nif]; else if(Number.isFinite(Number(v))&&Number(v)>=0) next.goals.technicians[nif]=Number(v); }
+    msgTxt($('#cfg-msg'),'info','A guardar no Notion…');
+    try {
+      const res=await apiCall('saveSettings',{settings:next});
+      S.settings=res.settings; S.meta=Number(res.settings.goals?.adminSuccess ?? S.meta); $('#meta').value=S.meta;
+      Object.keys(TIPOS).forEach(k=>{TIPOS[k].pts=pontosDoPerfil(k,'');});
+      msgTxt($('#cfg-msg'),'ok','Configurações guardadas. Aplicam-se às novas WOs; o histórico mantém os pontos originais.');
+      renderAll();
+    } catch(err) { msgTxt($('#cfg-msg'),'bad',err.message); }
+  }
 
-    const ptsValidados = round2(validadas.reduce((a, w) => a + Number(w.validados || 0), 0));
-    const ptsPendentes = round2(pendentes.reduce((a, w) => a + Number(w.pontos || 0), 0));
-    const taxa = ratio(concluidas.length, concluidas.length + insucessos.length);
-
-    let h = '<div class="panel"><div class="panel-head"><h2>Relatório Mensal · ' + esc(S.user.nome) + '</h2>' +
-      '<div class="row"><label for="rel-mes-sel">Mês</label><select id="rel-mes-sel">' +
-      meses.map(m => '<option value="' + m + '"' + (m === S.relMes ? ' selected' : '') + '>' + mesLabel(m) + '</option>').join('') +
-      '</select></div></div>' +
-      '<div class="msg info" style="margin-bottom:14px"><strong>Nota sobre validação:</strong> Os serviços com sucesso são validados automaticamente após a empreiteira (<strong>' + esc(S.user.empreiteira || 'Wondercom') + '</strong>) enviar o relatório oficial para conferência.</div>' +
-      '<div class="kpis">' +
-      '<div class="kpi"><div class="l">Total de WOs</div><div class="v">' + minhasMes.length + '</div><div class="s">registadas no mês</div></div>' +
-      '<div class="kpi"><div class="l">Com sucesso</div><div class="v" style="color:var(--ok)">' + concluidas.length + '</div><div class="s">taxa: ' + fmtPct(taxa) + '</div></div>' +
-      '<div class="kpi"><div class="l">Sem sucesso</div><div class="v" style="color:var(--bad)">' + insucessos.length + '</div><div class="s">insucessos registados</div></div>' +
-      '<div class="kpi"><div class="l">Pontos Validados</div><div class="v">' + fmtPts(ptsValidados) + '</div><div class="s">' + (ptsPendentes > 0 ? '+ ' + fmtPts(ptsPendentes) + ' pts aguardam auto' : 'todos conferidos') + '</div></div>' +
-      '</div></div>';
-
-    h += '<div class="panel"><div class="panel-head"><h3>Resumo por tipo de serviço</h3></div><div class="tw"><table><thead><tr><th>Serviço</th><th class="n">Sucesso</th><th class="n">Insucesso</th><th class="n">Pontos (prev./val.)</th></tr></thead><tbody>' +
-      Object.keys(TIPOS).map(k => {
-        const ws = minhasMes.filter(w => w.tipo === k);
-        const ok = ws.filter(w => w.estado === 'concluida');
-        const nok = ws.filter(w => w.estado === 'insucesso');
-        const pts = round2(ok.reduce((a, w) => a + Number(w.validada && !w.pendencia ? w.validados : w.pontos), 0));
-        return '<tr><td>' + esc(TIPOS[k].nome) + '</td><td class="n">' + ok.length + '</td><td class="n">' + nok.length + '</td><td class="n"><strong>' + fmtPts(pts) + ' pts</strong></td></tr>';
-      }).join('') + '</tbody></table></div></div>';
-
-    $('#rel-body').innerHTML = h;
-    const sel = $('#rel-mes-sel');
-    if (sel) sel.addEventListener('change', e => { S.relMes = e.target.value; renderRelatorioTecnico(); });
+  /* ---------- Relatórios diário, semanal e mensal ---------- */
+  function renderRelatorios() {
+    const admin=S.user.papel==='escritorio';
+    const filtro=$('#rel-tec');
+    if(admin) {
+      const keep=filtro.value;
+      filtro.innerHTML='<option value="">Todas as equipas/técnicos</option>'+equipasAtivas().map(u=>'<option value="'+esc(u.nif)+'">'+esc(u.nome)+'</option>').join('');
+      if(equipasAtivas().some(u=>u.nif===keep)) filtro.value=keep;
+      $('#rel-filtro-wrap').hidden=false;
+    } else {
+      $('#rel-filtro-wrap').hidden=true;
+      filtro.innerHTML='<option value="'+esc(S.user.nif)+'">'+esc(S.user.nome)+'</option>';
+    }
+    if(!$('#rel-data').value) $('#rel-data').value=agoraTs().slice(0,10);
+    const period=$('#rel-periodo').value, ref=$('#rel-data').value || agoraTs().slice(0,10);
+    const d0=new Date(ref+'T12:00:00'); let from,to;
+    if(period==='diario') { from=ref; to=ref; }
+    else if(period==='semanal') {
+      const day=(d0.getDay()+6)%7; const a=new Date(d0); a.setDate(a.getDate()-day);
+      const b=new Date(a); b.setDate(b.getDate()+6);
+      from=a.getFullYear()+'-'+pad(a.getMonth()+1,2)+'-'+pad(a.getDate(),2);
+      to=b.getFullYear()+'-'+pad(b.getMonth()+1,2)+'-'+pad(b.getDate(),2);
+    } else { from=ref.slice(0,7)+'-01'; const b=new Date(d0.getFullYear(),d0.getMonth()+1,0); to=b.getFullYear()+'-'+pad(b.getMonth()+1,2)+'-'+pad(b.getDate(),2); }
+    const nif=admin?filtro.value:S.user.nif;
+    const list=S.wos.filter(w=>w.data>=from&&w.data<=to&&(!nif||w.equipa===nif));
+    const concl=list.filter(w=>w.estado==='concluida'), fail=list.filter(w=>w.estado==='insucesso');
+    const validated=concl.filter(w=>w.validada&&!w.pendencia);
+    const pts=round2(validated.reduce((a,w)=>a+Number(w.validados||0),0));
+    const pending=round2(concl.filter(w=>!w.validada||w.pendencia).reduce((a,w)=>a+Number(w.pontos||0),0));
+    $('#rel-kpis').innerHTML=
+      '<div class="kpi"><div class="l">WOs</div><div class="v">'+list.length+'</div><div class="s">'+from+' a '+to+'</div></div>'+
+      '<div class="kpi"><div class="l">Pontos validados</div><div class="v">'+fmtPts(pts)+'</div><div class="s">'+fmtPts(pending)+' pendentes</div></div>'+
+      '<div class="kpi"><div class="l">Concluídas</div><div class="v">'+concl.length+'</div><div class="s">Taxa '+fmtPct(ratio(concl.length,concl.length+fail.length))+'</div></div>'+
+      '<div class="kpi"><div class="l">Insucessos</div><div class="v">'+fail.length+'</div><div class="s">no período</div></div>';
+    const buckets={};
+    list.forEach(w=>{const key=w.data||'Sem data'; if(!buckets[key])buckets[key]={count:0,points:0}; buckets[key].count++; if(w.validada&&!w.pendencia)buckets[key].points+=Number(w.validados||0);});
+    const rows=Object.entries(buckets).sort((a,b)=>a[0].localeCompare(b[0]));
+    const max=Math.max(1,...rows.map(x=>x[1].points));
+    $('#rel-grafico').innerHTML=rows.length?'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(50px,1fr));gap:8px;align-items:end;min-height:145px">'+rows.map(([d,v])=>'<div style="display:flex;flex-direction:column;align-items:center;justify-content:end;gap:5px"><span class="small">'+fmtPts(v.points)+'</span><div style="width:100%;height:'+Math.max(3,v.points/max*90)+'px;background:var(--accent);border-radius:5px 5px 0 0"></div><span class="small muted">'+d.slice(8,10)+'/'+d.slice(5,7)+'</span></div>').join('')+'</div>':'<p class="empty">Sem dados neste período.</p>';
+    $('#rel-tabela').innerHTML='<table><thead><tr><th>Serviço</th><th class="n">WOs</th><th class="n">Concluídas</th><th class="n">Pontos validados</th><th class="n">Pendentes</th></tr></thead><tbody>'+Object.keys(TIPOS).map(k=>{const ws=list.filter(w=>w.tipo===k);return '<tr><td>'+esc(TIPOS[k].nome)+'</td><td class="n">'+ws.length+'</td><td class="n">'+ws.filter(w=>w.estado==='concluida').length+'</td><td class="n">'+fmtPts(ws.filter(w=>w.validada&&!w.pendencia).reduce((a,w)=>a+Number(w.validados||0),0))+'</td><td class="n">'+fmtPts(ws.filter(w=>w.estado==='concluida'&&(!w.validada||w.pendencia)).reduce((a,w)=>a+Number(w.pontos||0),0))+'</td></tr>';}).join('')+'</tbody></table>';
   }
 
   /* ---------- Orquestração ---------- */
   function renderAll() {
     atualizarBadges();
     if (!S.user) return;
-    if (S.user.papel === 'escritorio') { renderPainel(); renderLista(); renderDetalhe(); renderEquip(); renderAutos(); renderConferencia(); renderTecnicos(); }
-    else { renderNova(); renderMinhas(); renderPendencias(); renderRelatorioTecnico(); }
+    if (S.user.papel === 'escritorio') { renderPainel(); renderLista(); renderDetalhe(); renderEquip(); renderAutos(); renderConferencia(); renderTecnicos(); renderConfig(); renderRelatorios(); }
+    else { renderInicio(); renderNova(); renderMinhas(); renderPendencias(); renderRelatorios(); }
   }
-  const VISTAS = { escritorio: ['painel', 'wos', 'equipamentos', 'autos', 'tecnicos'], tecnico: ['nova', 'minhas', 'pendencias', 'relatorio'] };
+  const VISTAS = { escritorio: ['painel', 'wos', 'equipamentos', 'autos', 'tecnicos', 'config', 'relatorios'], tecnico: ['inicio', 'nova', 'minhas', 'pendencias', 'relatorios'] };
   function vista() {
     if (!S.user) return;
     const ok = VISTAS[S.user.papel], h = (location.hash || '').slice(1), v = ok.includes(h) ? h : ok[0];
-    Object.keys(VISTAS).forEach(p => VISTAS[p].forEach(n => { $('#v-' + n).hidden = n !== v; const a = $('#t-' + n); a.hidden = p !== S.user.papel; if (n === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }));
+    Object.keys(VISTAS).forEach(p => VISTAS[p].forEach(n => { $('#v-' + n).hidden = n !== v; const a = $('#t-' + n); a.hidden = !(p === S.user.papel || (a.dataset.papel === 'ambos')); if (n === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }));
     if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
   }
   function popularSelects() {
@@ -1460,6 +1604,15 @@
     if (act === 'toggle-nova-emp') { const f = $('#emp-form'); f.hidden = !f.hidden; $('#emp-msg').textContent = ''; if (!f.hidden) $('#em-nome').focus(); return; }
 
     /* administrador */
+    if (act === 'cfg-save') return guardarConfig();
+    if (act === 'cfg-reset') {
+      const nif=$('#cfg-tec').value;
+      if(nif) delete S.settings.technicianServices[nif];
+      else S.settings.services={inst_padrao:5,troca_drop:3.5,inst_1p:3.2,sup_add:1.5};
+      renderConfig();
+      msgTxt($('#cfg-msg'),'info','Valores predefinidos carregados. Clique em Guardar configurações para confirmar.');
+      return;
+    }
     if (act === 'nova') { const f = $('#nova-form'); f.hidden = !f.hidden; $('#nova-msg').innerHTML = ''; if (!f.hidden) $('#nw-local').focus(); return; }
     if (act === 'mais') { S.limite += 40; return renderLista(); }
     if (act === 'abrir-wo') { S.sel = id; S.detMsg = null; location.hash = 'wos'; renderAll(); const p = $('#det-panel'); if (p) p.scrollIntoView({ block: 'start' }); return; }
@@ -1609,7 +1762,7 @@
       const w = byId(t.dataset.woHora);
       if (w && t.value) {
         w.enviadoEm = w.data + 'T' + t.value;
-        w.pontos = calcularPontosWo(w.tipo, w.enviadoEm).total;
+        w.pontos = calcularPontosWo(w.tipo, w.enviadoEm, w.equipa).total;
         renderDetalhe(); renderLista();
       }
     }
@@ -1624,6 +1777,11 @@
   });
   $('#u-fil-emp').addEventListener('change', renderTecnicos);
   $('#p-fil-tec').addEventListener('change', renderPainel);
+  $('#cfg-tec').addEventListener('change', e => { S.cfgTec=e.target.value; renderConfig(); });
+  $('#cfg-emp').addEventListener('change', e => { S.cfgEmp=e.target.value; renderConfig(); });
+  $('#rel-periodo').addEventListener('change', renderRelatorios);
+  $('#rel-data').addEventListener('change', renderRelatorios);
+  $('#rel-tec').addEventListener('change', renderRelatorios);
 
   $('#excel-in').addEventListener('change', e => {
     const file = e.target.files && e.target.files[0];
@@ -1691,7 +1849,7 @@
     if (!local || !data || !equipaNif) { $('#nova-msg').innerHTML = '<div class="msg bad">Preencha a equipa, localidade e data.</div>'; return; }
     const ym = data.slice(0, 7), n = S.wos.filter(w => w.id.startsWith('WO-' + ym.replace('-', '') + '-')).length + 1;
     const enviadoEm = data + 'T' + hora;
-    const calc = calcularPontosWo(tipo, enviadoEm);
+    const calc = calcularPontosWo(tipo, enviadoEm, equipaNif);
     const emp = eqEmp(equipaNif);
     const w = {
       id: 'WO-' + ym.replace('-', '') + '-' + pad(n, 4),
