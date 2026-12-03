@@ -263,8 +263,8 @@
 
   .vchart-wrap { position: relative; padding-top: 22px; }
   .vchart {
-    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(28px, 1fr);
-    gap: 8px; align-items: end; height: 176px; padding: 18px 6px 0;
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(34px, 1fr);
+    gap: 6px; align-items: end; height: 176px; padding: 18px 10px 0;
     border-bottom: 1px solid var(--line); position: relative; overflow-x: auto;
   }
   .vchart.compact { height: 108px; gap: 6px; padding-top: 14px; }
@@ -281,9 +281,9 @@
   .vcol.hit .vbar { background: var(--ok); opacity: 0.92; }
   .vcol.today .vbar, .vcol.sel .vbar { background: var(--accent); opacity: 1; box-shadow: 0 0 0 2px var(--accent-soft); }
   .vcol.today.hit .vbar, .vcol.sel.hit .vbar { background: var(--ok); box-shadow: 0 0 0 2px var(--ok-soft); }
-  .vchart-lbls { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(28px, 1fr); gap: 8px; padding: 6px 6px 0; text-align: center; }
+  .vchart-lbls { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(34px, 1fr); gap: 6px; padding: 6px 10px 0; text-align: center; overflow-x: auto; }
   .vchart-lbls.compact { gap: 6px; }
-  .vchart-lbls span { font-size: 11px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vchart-lbls span { font-size: 10.5px; color: var(--muted); font-weight: 600; white-space: nowrap; }
   .vchart-lbls span.on { color: var(--accent-ink); font-weight: 700; }
   .goal-line {
     position: absolute; left: 0; right: 0; border-top: 2px dashed var(--ok);
@@ -885,6 +885,21 @@
   const SERIAL_RE = /^[A-Z0-9-]{6,24}$/;
   const LOCAL_KEY = 'wo-imperio-notion-cfg';
   const TOKEN_KEY = 'wo-imperio-auth-token';
+  const REGRAS_CACHE_KEY = 'wo-imperio-codigos-regras';
+
+  function getCachedRegras(nif) {
+    try {
+      const all = JSON.parse(localStorage.getItem(REGRAS_CACHE_KEY) || '{}');
+      return (all && all[nif] && typeof all[nif] === 'object') ? all[nif] : {};
+    } catch (e) { return {}; }
+  }
+  function setCachedRegras(nif, regrasObj) {
+    try {
+      const all = JSON.parse(localStorage.getItem(REGRAS_CACHE_KEY) || '{}');
+      all[nif] = regrasObj || {};
+      localStorage.setItem(REGRAS_CACHE_KEY, JSON.stringify(all));
+    } catch (e) {}
+  }
 
   function getAuthToken() {
     try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
@@ -1030,27 +1045,37 @@
   const fmtUnid = (n, modo) => modo === 'valor' ? fmtEur(n) : (fmtPts(n) + ' pts');
   const fmtUnidCurto = (n, modo) => modo === 'valor' ? (Number(n || 0).toLocaleString('pt-PT', { minimumFractionDigits: 0, maximumFractionDigits: 1 }) + '€') : fmtPts(n);
 
-  /* Tabela de Regras de Preços do Auto do Maycon (pode ser aplicada em 1 clique a qualquer equipa) */
-  const REGRAS_PADRAO_MAYCON = {
-    'PF0': ['F', 26],       // Instalação FTTH Consumo - Residencial
-    'PF1': ['F', 26],       // Instalação FTTH
-    'PF2': ['F', 8],        // Manutenção FTTH
-    'PF4': ['F', 18],       // Reinstalação de Drop (Instalação Intermédia)
-    'PFN2': ['F', 16],      // FTTH Suporte (Domingos e Feriados)
-    'PFN4': ['F', 26],      // Reinstalação de Drop / Suporte (Domingos e Feriados)
-    'PW1': ['F', 20],       // Instalação de serviço com drop
-    'PBFI0': ['F', 3],      // Bonificação SL Inicio Intervenção Instalação
-    'PBFI2': ['F', 1],      // Bonificação SL Inicio Intervenção Suporte
-    'PCFA0': ['F', 5],      // Compensação Adicional Instalação
-    'PCFA2': ['F', 1],      // Compensação Adicional Suporte
-    'PPFR0': ['E', 100],    // Penalização SL NOK/Reincidência Instalação (valor exato Excel)
-    'PPFR2': ['E', 100],    // Penalização SL NOK/Reincidência Suporte (valor exato Excel)
-    'PD0': ['I', 0],        // Deslocação sem Intervenção (Improdutiva) - Não entra
-    'PDN0': ['I', 0],       // FTTH Improdutiva (Domingos e Feriados) - Não entra
-    'WPN3.10': ['I', 0],    // Penalidade 1 (Preenchimento WO) - Não entra
-    'COMISSAO:S': ['I', 0], // Comissão Acerto 4 - Não entra
-    'ACERTO CONT.': ['I', 0] // Acerto cont. - Não entra
-  };
+  /* Sugere automaticamente a regra/preço de cada rubrica com base no perfil cadastrado da própria brigada */
+  function sugerirRegraPorPerfilBrigada(rb, cfg) {
+    const c = cfg || normalizeTeamCfgClient(null);
+    const v = c.valores || DEFAULT_GLOBAL_CFG.valoresPadrao;
+    const ap = c.autoParams || { incluirBonificacoes: true, incluirPenalizacoes: true, pctBonificacao: 100, pctPenalizacao: 100 };
+    const cod = String(rb.cod || rb.rubKey || '').trim().toUpperCase();
+    const rubKey = String(rb.rubKey || '').trim().toUpperCase();
+    const descNorm = stripAccents(rb.desc || '');
+
+    // 1. Improdutivas e acertos contabilísticos -> por defeito não entram
+    if (cod === 'PD0' || cod === 'PDN0' || rubKey === 'ACERTO CONT.' || descNorm.includes('improdutiv')) {
+      return ['I', 0];
+    }
+    // 2. Penalizações -> seguem o parâmetro de penalizações da brigada (% do valor do Excel, nunca €/un por engano!)
+    if (rb.cat === 'penal') {
+      return ap.incluirPenalizacoes ? ['E', ap.pctPenalizacao || 100] : ['I', 0];
+    }
+    // 3. Bonificações / Compensações / Retenções -> seguem o parâmetro de bonificações da brigada
+    if (rb.cat === 'bonif') {
+      return ap.incluirBonificacoes ? ['E', ap.pctBonificacao || 100] : ['I', 0];
+    }
+    // 4. Serviços de Produção -> usam diretamente os valores (€) cadastrados no perfil desta brigada
+    if (cod === 'PF0' || cod === 'PF1' || cod === 'PFN4') return ['F', round2(v.inst_padrao)];
+    if (cod === 'PF4' || cod === 'PW1') return ['F', round2(v.troca_drop)];
+    if (cod === 'PW5') return ['F', round2(v.inst_1p)];
+    if (cod === 'PF2' || cod === 'PO2') return ['F', round2(v.sup_add)];
+    if (cod === 'PFN2') return ['F', round2(v.sup_add * 2)];
+
+    const tipoFallback = mapearTipoServicoExcel(rb.desc || rb.cod, 'inst_padrao');
+    return ['F', round2(v[tipoFallback] != null ? v[tipoFallback] : v.inst_padrao)];
+  }
 
   function normalizeTeamCfgClient(raw) {
     const g = (S && S.globalCfg) ? S.globalCfg : DEFAULT_GLOBAL_CFG;
@@ -1099,7 +1124,14 @@
 
   function getTeamCfg(nif) {
     const u = (S.user && S.user.nif === nif) ? S.user : getEquipaByNif(nif);
-    return normalizeTeamCfgClient(u && u.teamCfg ? u.teamCfg : null);
+    const cfg = normalizeTeamCfgClient(u && u.teamCfg ? u.teamCfg : null);
+    if (nif) {
+      const cached = getCachedRegras(nif);
+      if (Object.keys(cached).length) {
+        cfg.codigosRegras = Object.assign({}, cached, cfg.codigosRegras || {});
+      }
+    }
+    return cfg;
   }
 
   function getAutoAjusteEquipa(ym, nif) {
@@ -2259,24 +2291,29 @@
         // A. Alerta para rubricas/serviços sem preço definido (pergunta ao utilizador!)
         let missingHtml = '';
         if (t.semPreco.length > 0) {
+          const btnPadraoLbl = t.user
+            ? ('Aplicar Padrão Cadastrado de ' + esc(t.user.nome))
+            : 'Aplicar Padrão Sugerido';
           missingHtml = '<div class="unreg-banner" style="padding:14px 16px">' +
             '<div class="row" style="justify-content:space-between">' +
-            '<div><strong>' + t.semPreco.length + ' serviço(s) / rubrica(s) sem preço definido para ' + esc(t.displayNome) + '</strong>' +
-            '<div class="small" style="margin-top:2px">Indique abaixo o preço fixo (€), se segue o valor do Excel ou se não entra. Depois clique em Memorizar para os próximos meses.</div></div>' +
-            '<button type="button" class="btn sm pri" data-act="aplicar-padrao-maycon" data-key="' + esc(t.key) + '">Aplicar Tabela Padrão Maycon</button>' +
+            '<div><strong>' + t.semPreco.length + ' serviço(s) / rubrica(s) sem preço memorizado para ' + esc(t.displayNome) + '</strong>' +
+            '<div class="small" style="margin-top:2px">Sugestões pré-preenchidas com o perfil cadastrado desta brigada. Ajuste se necessário e clique em Memorizar para os meses seguintes.</div></div>' +
+            '<button type="button" class="btn sm pri" data-act="aplicar-padrao-brigada" data-key="' + esc(t.key) + '">' + btnPadraoLbl + '</button>' +
             '</div>' +
             t.semPreco.map(rb => {
               const rId = esc(t.key + '||' + rb.rubKey);
+              const sug = sugerirRegraPorPerfilBrigada(rb, t.cfg);
+              const sugMode = sug[0], sugVal = sug[1];
               return '<div class="unreg-item" style="gap:10px">' +
                 '<div style="flex:1 1 280px"><strong class="mono">' + esc(rb.cod) + '</strong> · <strong>' + esc(rb.desc) + '</strong>' +
                 '<div class="small muted">' + esc(rb.item) + ' · ' + rb.qtd + 'x · Valor Empreiteira: ' + fmtEur(rb.somaEmp) + (rb.qtd > 1 ? ' (' + fmtEur(rb.minEmp) + '/un)' : '') + '</div></div>' +
                 '<div class="row" style="gap:6px">' +
                 '<select class="small" data-r-mode="' + rId + '" style="min-height:32px;padding:4px 8px">' +
-                '<option value="F">Preço Fixo (€/un)</option>' +
-                '<option value="E">Valor do Excel (%)</option>' +
-                '<option value="I">Não entra (0 €)</option>' +
+                '<option value="F"' + (sugMode === 'F' ? ' selected' : '') + '>Preço Fixo (€/un)</option>' +
+                '<option value="E"' + (sugMode === 'E' ? ' selected' : '') + '>Valor do Excel (%)</option>' +
+                '<option value="I"' + (sugMode === 'I' ? ' selected' : '') + '>Não entra (0 €)</option>' +
                 '</select>' +
-                '<input type="number" step="0.5" data-r-val="' + rId + '" placeholder="€ ou %" value="' + (rb.cat === 'penal' ? 100 : '') + '" style="width:92px;min-height:32px;padding:4px 8px">' +
+                '<input type="number" step="0.5" data-r-val="' + rId + '" placeholder="€ ou %" value="' + (sugMode === 'I' ? 0 : sugVal) + '" style="width:92px;min-height:32px;padding:4px 8px">' +
                 '<button type="button" class="btn sm pri" data-act="definir-regra-rubrica" data-key="' + esc(t.key) + '" data-rub="' + esc(rb.rubKey) + '">Aplicar</button>' +
                 '</div></div>';
             }).join('') +
@@ -2289,7 +2326,7 @@
           '<h3>Detalhe por Código &amp; Descrição do Serviço (' + t.rubricas.length + ' rubricas)</h3>' +
           '<div class="row">' +
           (t.temTempRegras && t.user ? '<button type="button" class="btn sm pri" data-act="memorizar-regras-equipa" data-key="' + esc(t.key) + '">Memorizar Regras no Notion (Próximos Meses)</button>' : '') +
-          '<button type="button" class="btn sm" data-act="aplicar-padrao-maycon" data-key="' + esc(t.key) + '">Tabela Maycon</button>' +
+          '<button type="button" class="btn sm" data-act="aplicar-padrao-brigada" data-key="' + esc(t.key) + '">Sugerir pelo Perfil da Brigada</button>' +
           '</div></div>' +
           '<div class="tw"><table><thead><tr><th>Tipo</th><th>Cód.</th><th>Descrição Detalhada</th><th class="n">Qtd</th><th class="n">Empreiteira</th><th>Regra Equipa</th><th class="n">Total Equipa (€)</th><th></th></tr></thead><tbody>' +
           t.rubricas.map(rb => {
@@ -2595,6 +2632,27 @@
         });
       }
 
+      // Memorizar automaticamente no Notion quaisquer regras de preços configuradas nesta conferência
+      let backendDesatualizado = false;
+      for (const t of ativas) {
+        if (t.user && S.confTempRegras[t.key] && Object.keys(S.confTempRegras[t.key]).length) {
+          const curCfg = getTeamCfg(t.user.nif);
+          const mergedRegras = Object.assign({}, curCfg.codigosRegras || {}, S.confTempRegras[t.key]);
+          const newCfg = normalizeTeamCfgClient(Object.assign({}, curCfg, {
+            codigosRegras: mergedRegras,
+            autoParams: Object.assign({}, curCfg.autoParams, { configurado: true })
+          }));
+          setCachedRegras(t.user.nif, mergedRegras);
+          elRes.innerHTML = '<div class="msg info">A memorizar tabela de preços de ' + esc(t.user.nome) + ' no Notion…</div>';
+          const resCfg = await apiCall('saveTeamConfig', { nif: t.user.nif, teamCfg: newCfg });
+          if (!resCfg.teamCfg || !resCfg.teamCfg.codigosRegras || !Object.keys(resCfg.teamCfg.codigosRegras).length) {
+            backendDesatualizado = true;
+          }
+          t.user.teamCfg = Object.assign({}, resCfg.teamCfg || newCfg, { codigosRegras: mergedRegras });
+          delete S.confTempRegras[t.key];
+        }
+      }
+
       if (ajustesSync.length) {
         elRes.innerHTML = '<div class="msg info">A guardar bonificações e penalizações das equipas no Notion…</div>';
         const rAj = await apiCall('saveAutoAjustes', { ym: S.mes, items: ajustesSync });
@@ -2603,11 +2661,14 @@
 
       renderAll();
       renderAutoEmpreiteiraUI();
+      const avisoApi = backendDesatualizado
+        ? '<div class="msg warn" style="margin-top:10px"><strong>Aviso:</strong> O ficheiro <code>/api/notion.js</code> na Vercel parece estar numa versão anterior. Os preços ficaram guardados neste navegador, mas atualize o <code>api/notion.js</code> na Vercel para ficarem guardados também na nuvem do Notion.</div>'
+        : '';
       elRes.innerHTML = '<div class="msg ok"><strong>Auto da Empreiteira aplicado com sucesso!</strong> ' +
         valCount + ' WO(s) validadas' +
         (desvalCount ? ', ' + desvalCount + ' WO(s) desvalidadas' : '') +
         (ajustesSync.length ? ' e bonificações/penalizações gravadas para ' + ajustesSync.length + ' equipa(s)' : '') +
-        '. <button type="button" class="btn sm" style="margin-left:10px" data-act="auto-sub" data-sub="resumo">Ver Autos das Equipas →</button></div>';
+        '. <button type="button" class="btn sm" style="margin-left:10px" data-act="auto-sub" data-sub="resumo">Ver Autos das Equipas →</button></div>' + avisoApi;
       setSyncMsg('Conferência, bonificações e penalizações gravadas no Notion.', 'ok');
     } catch (err) {
       elRes.innerHTML = '<div class="msg bad"><strong>Erro ao aplicar no Notion:</strong> ' + esc(err.message) + '</div>';
@@ -3908,10 +3969,17 @@
       }
       return renderAutoEmpreiteiraUI();
     }
-    if (act === 'aplicar-padrao-maycon') {
+    if (act === 'aplicar-padrao-brigada') {
       const key = el.dataset.key;
+      const { equipas } = extrairAutoEmpreiteiraPorEquipa();
+      const t = equipas.find(x => x.key === key);
+      if (!t) return;
       if (!S.confTempRegras[key]) S.confTempRegras[key] = {};
-      Object.assign(S.confTempRegras[key], cloneObj(REGRAS_PADRAO_MAYCON));
+      t.rubricas.forEach(rb => {
+        if (!rb.definida) {
+          S.confTempRegras[key][rb.rubKey] = sugerirRegraPorPerfilBrigada(rb, t.cfg);
+        }
+      });
       return renderAutoEmpreiteiraUI();
     }
     if (act === 'memorizar-regras-equipa') {
@@ -3926,13 +3994,19 @@
         autoParams: Object.assign({}, curCfg.autoParams, { configurado: true })
       }));
       el.disabled = true;
+      setCachedRegras(t.user.nif, mergedRegras);
       try {
         const res = await apiCall('saveTeamConfig', { nif: t.user.nif, teamCfg: newCfg });
-        t.user.teamCfg = res.teamCfg || newCfg;
+        const gravouNaNuvem = Boolean(res.teamCfg && res.teamCfg.codigosRegras && Object.keys(res.teamCfg.codigosRegras).length);
+        t.user.teamCfg = Object.assign({}, res.teamCfg || newCfg, { codigosRegras: mergedRegras });
         delete S.confTempRegras[key];
         renderAll();
         renderAutoEmpreiteiraUI();
-        setSyncMsg('Regras de preços de ' + t.user.nome + ' memorizadas no Notion para os próximos meses!', 'ok');
+        if (gravouNaNuvem) {
+          setSyncMsg('Regras de preços de ' + t.user.nome + ' memorizadas no Notion para os próximos meses!', 'ok');
+        } else {
+          setSyncMsg('Regras guardadas neste navegador, mas atualize /api/notion.js na Vercel para gravar também no Notion.', 'warn');
+        }
       } catch (err) {
         el.disabled = false;
         setSyncMsg('Erro ao memorizar regras: ' + err.message, 'bad');
@@ -3972,7 +4046,9 @@
       const msgEl = $('#te-msg-' + nif);
       const aliasesRaw = ($('#te-aliases-' + nif) ? $('#te-aliases-' + nif).value : '').split(',').map(x => x.trim()).filter(Boolean);
       const metaCustom = $('#te-mcustom-' + nif).value === 'custom';
+      const existingTeamCfg = getTeamCfg(nif);
       const teamCfg = normalizeTeamCfgClient({
+        codigosRegras: existingTeamCfg.codigosRegras || {},
         contrato: $('#te-mod-' + nif).value,
         tipoEquipa: $('#te-tipo-' + nif).value,
         valores: {
