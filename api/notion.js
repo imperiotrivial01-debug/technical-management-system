@@ -94,8 +94,8 @@ function getLisbonTimestamp() {
   return { ts, isSabado, isPosHorario };
 }
 
-function calcularPontosServidor(tipoKey, tsIso) {
-  const base = TIPOS_SERVER[tipoKey] || 0;
+function calcularPontosServidor(tipoKey, tsIso, tabelaPontos = TIPOS_SERVER) {
+  const base = Number(tabelaPontos?.[tipoKey] ?? TIPOS_SERVER[tipoKey] ?? 0);
   let bonusPct = 0;
 
   if (tsIso && tsIso.length >= 16) {
@@ -156,6 +156,7 @@ module.exports = async function handler(req, res) {
   const DB_WOS = process.env.DB_WOS_ID;
   const DB_EQUIP = process.env.DB_EQUIP_ID;
   const DB_FECHOS = process.env.DB_FECHOS_ID;
+  const DB_SETTINGS = process.env.DB_SETTINGS_ID;
   const AUTH_SECRET = process.env.AUTH_SECRET;
 
   if (!TOKEN || !DB_USERS || !DB_WOS || !DB_EQUIP) {
@@ -183,6 +184,79 @@ module.exports = async function handler(req, res) {
   const getSel = p => p?.select?.name || '';
   const getNum = p => p?.number ?? 0;
   const getChk = p => Boolean(p?.checkbox);
+
+  const DEFAULT_SETTINGS = {
+    services: { ...TIPOS_SERVER },
+    technicianServices: {},
+    goals: { default: 90, adminSuccess: 90, contractors: {}, technicians: {} }
+  };
+
+  async function readSettings() {
+    if (!DB_SETTINGS) return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+    const pages = await queryAll(DB_SETTINGS, { property: 'Chave', title: { equals: 'config-global' } });
+    if (!pages.length) return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+    try {
+      const raw = getTxt(pages[0].properties.Valor);
+      const parsed = JSON.parse(raw || '{}');
+      return {
+        services: { ...DEFAULT_SETTINGS.services, ...(parsed.services || {}) },
+        technicianServices: parsed.technicianServices && typeof parsed.technicianServices === 'object' ? parsed.technicianServices : {},
+        goals: {
+          default: Number(parsed.goals?.default ?? 90),
+          adminSuccess: Number(parsed.goals?.adminSuccess ?? 90),
+          contractors: parsed.goals?.contractors && typeof parsed.goals.contractors === 'object' ? parsed.goals.contractors : {},
+          technicians: parsed.goals?.technicians && typeof parsed.goals.technicians === 'object' ? parsed.goals.technicians : {}
+        }
+      };
+    } catch (e) {
+      console.error('Configuração de desempenho inválida no Notion:', e);
+      return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+    }
+  }
+
+  async function writeSettings(input) {
+    if (!DB_SETTINGS) throw new Error('Falta configurar DB_SETTINGS_ID na Vercel. Crie a base de configurações no Notion antes de guardar.');
+    const clean = {
+      services: { ...DEFAULT_SETTINGS.services },
+      technicianServices: {},
+      goals: { default: 90, adminSuccess: 90, contractors: {}, technicians: {} }
+    };
+    for (const key of Object.keys(DEFAULT_SETTINGS.services)) {
+      const v = Number(input?.services?.[key]);
+      if (Number.isFinite(v) && v >= 0 && v <= 1000) clean.services[key] = Math.round(v * 100) / 100;
+    }
+    for (const [nif, values] of Object.entries(input?.technicianServices || {})) {
+      if (!/^\d{9}$/.test(nif) || !values || typeof values !== 'object') continue;
+      clean.technicianServices[nif] = {};
+      for (const key of Object.keys(DEFAULT_SETTINGS.services)) {
+        const v = Number(values[key]);
+        if (Number.isFinite(v) && v >= 0 && v <= 1000) clean.technicianServices[nif][key] = Math.round(v * 100) / 100;
+      }
+    }
+    const adminGoal = Number(input?.goals?.adminSuccess);
+    if (Number.isFinite(adminGoal)) clean.goals.adminSuccess = Math.min(100, Math.max(0, adminGoal));
+    const goal = Number(input?.goals?.default);
+    if (Number.isFinite(goal)) clean.goals.default = Math.min(100000, Math.max(0, goal));
+    for (const [key, val] of Object.entries(input?.goals?.contractors || {})) {
+      const n = Number(val); if (key && Number.isFinite(n)) clean.goals.contractors[key] = Math.min(100000, Math.max(0, n));
+    }
+    for (const [key, val] of Object.entries(input?.goals?.technicians || {})) {
+      if (!/^\d{9}$/.test(key)) continue;
+      const n = Number(val); if (Number.isFinite(n)) clean.goals.technicians[key] = Math.min(100000, Math.max(0, n));
+    }
+    const existing = await queryAll(DB_SETTINGS, { property: 'Chave', title: { equals: 'config-global' } });
+    const settingsJson = JSON.stringify(clean);
+    const properties = {
+      Chave: title('config-global'),
+      Valor: { rich_text: settingsJson.match(/.{1,1800}/gs)?.map(part => ({ text: { content: part } })) || [{ text: { content: '{}' } }] }
+    };
+    const r = existing.length
+      ? await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, { method: 'PATCH', headers, body: JSON.stringify({ properties }) })
+      : await fetch('https://api.notion.com/v1/pages', { method: 'POST', headers, body: JSON.stringify({ parent: { database_id: DB_SETTINGS }, properties }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.message || 'Não foi possível guardar as configurações no Notion.');
+    return clean;
+  }
 
   async function queryAll(dbId, filter) {
     let results = [], cursor = undefined;
@@ -373,11 +447,12 @@ module.exports = async function handler(req, res) {
 
     /* ---------- 3. AÇÕES AUTENTICADAS ---------- */
     if (action === 'bootstrap') {
-      const [uPages, wPages, ePages, fechados] = await Promise.all([
+      const [uPages, wPages, ePages, fechados, settings] = await Promise.all([
         queryAll(DB_USERS),
         isAdmin ? queryAll(DB_WOS) : queryAll(DB_WOS, { property: 'EquipaNIF', rich_text: { equals: currentUser.nif } }),
         queryAll(DB_EQUIP),
-        getClosedAutosMap()
+        getClosedAutosMap(),
+        readSettings()
       ]);
 
       const users = isAdmin
@@ -441,7 +516,13 @@ module.exports = async function handler(req, res) {
         };
       });
 
-      return res.status(200).json({ ok: true, me: sanitizeUser(currentUser), users, wos, fechados });
+      return res.status(200).json({ ok: true, me: sanitizeUser(currentUser), users, wos, fechados, settings });
+    }
+
+    if (action === 'saveSettings') {
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem alterar as configurações.' });
+      const settings = await writeSettings(body.settings || {});
+      return res.status(200).json({ ok: true, settings });
     }
 
     if (action === 'toggleAutoClose') {
@@ -554,6 +635,7 @@ module.exports = async function handler(req, res) {
 
     if (action === 'saveWo') {
       const w = body.wo || {};
+      const settings = await readSettings();
       const woId = String(w.id || '').trim().toUpperCase();
       if (!/^[A-Z0-9-]{4,24}$/.test(woId)) {
         return res.status(400).json({ error: 'Número de WO inválido.' });
@@ -622,7 +704,8 @@ module.exports = async function handler(req, res) {
           } else if (exEstado === 'agendada' || exEstado === 'curso') {
             const tipo = TIPOS_SERVER[w.tipo] ? w.tipo : 'inst_padrao';
             const estado = w.estado === 'concluida' ? 'concluida' : 'insucesso';
-            const pontosCalc = estado === 'concluida' ? calcularPontosServidor(tipo, effectiveTs) : 0;
+            const pontosOriginais = Number(exPr.Pontos?.number || 0);
+            const pontosCalc = estado === 'concluida' ? (pontosOriginais || calcularPontosServidor(tipo, effectiveTs, settings.technicianServices?.[currentUser.nif] || settings.services)) : 0;
             tsEquip = effectiveTs;
             props = {
               Data: txt(effectiveTs.slice(0, 10)),
@@ -644,7 +727,7 @@ module.exports = async function handler(req, res) {
         } else {
           const tipo = TIPOS_SERVER[w.tipo] ? w.tipo : 'inst_padrao';
           const estado = w.estado === 'concluida' ? 'concluida' : 'insucesso';
-          const pontosCalc = estado === 'concluida' ? calcularPontosServidor(tipo, effectiveTs) : 0;
+          const pontosCalc = estado === 'concluida' ? calcularPontosServidor(tipo, effectiveTs, settings.technicianServices?.[currentUser.nif] || settings.services) : 0;
           tsEquip = effectiveTs;
           props = {
             ID: title(woId),
@@ -673,7 +756,8 @@ module.exports = async function handler(req, res) {
         if (await isAutoClosed(ymAdmin, w.empreiteira)) {
           return res.status(403).json({ error: `O auto de ${ymAdmin} (${w.empreiteira}) está fechado. Reabra o auto antes de alterar.` });
         }
-        const pontosCalc = w.estado === 'insucesso' ? 0 : calcularPontosServidor(tipo, enviadoEm);
+        const pontosOriginais = existing.length ? Number(existing[0].properties.Pontos?.number || 0) : 0;
+        const pontosCalc = w.estado === 'insucesso' ? 0 : (pontosOriginais || calcularPontosServidor(tipo, enviadoEm, settings.technicianServices?.[String(w.equipa || '').replace(/\D/g, '')] || settings.services));
         tsEquip = enviadoEm;
         props = {
           ID: title(woId),
