@@ -27,6 +27,28 @@ function verifyPassword(password, saltHex, storedHash) {
   return crypto.timingSafeEqual(expected, actual);
 }
 
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const CODE_TTL_MS = 48 * 60 * 60 * 1000;
+function novoCodigo() {
+  let c = '';
+  for (let i = 0; i < 8; i++) c += CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)];
+  return c;
+}
+function codigoHash(code) {
+  return 'act:' + crypto.createHash('sha256').update(String(code).trim().toUpperCase().replace(/[^A-Z0-9]/g, '')).digest('hex');
+}
+function codigoValido(code, user) {
+  if (!user || !user.hash || !user.hash.startsWith('act:')) return false;
+  if (!(Number(user.salt) > Date.now())) return false;
+  const a = Buffer.from(codigoHash(code));
+  const b = Buffer.from(user.hash);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+// Etiqueta ligada à palavra-passe atual: se a palavra-passe mudar, todas as sessões antigas deixam de valer
+function sessionTag(hash) {
+  return crypto.createHash('sha256').update(String(hash || '')).digest('hex').slice(0, 16);
+}
+
 function signToken(payload, secret) {
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const sig = crypto.createHmac('sha256', secret).update(body).digest('base64url');
@@ -134,10 +156,14 @@ module.exports = async function handler(req, res) {
   const DB_WOS = process.env.DB_WOS_ID;
   const DB_EQUIP = process.env.DB_EQUIP_ID;
   const DB_FECHOS = process.env.DB_FECHOS_ID;
-  const AUTH_SECRET = process.env.AUTH_SECRET || process.env.NOTION_TOKEN;
+  const AUTH_SECRET = process.env.AUTH_SECRET;
 
   if (!TOKEN || !DB_USERS || !DB_WOS || !DB_EQUIP) {
     return res.status(500).json({ error: 'Variáveis de ambiente do Notion não configuradas na Vercel.' });
+  }
+  if (!AUTH_SECRET || AUTH_SECRET.length < 32 || AUTH_SECRET === TOKEN) {
+    console.error('AUTH_SECRET em falta, curto (<32) ou igual ao NOTION_TOKEN');
+    return res.status(500).json({ error: 'Servidor não configurado (AUTH_SECRET).' });
   }
 
   const headers = {
@@ -264,10 +290,8 @@ module.exports = async function handler(req, res) {
       }
 
       if (!u.hash || !u.hash.startsWith('scrypt:')) {
-        return res.status(403).json({
-          code: 'NEEDS_PASSWORD',
-          error: 'Acesso ainda não ativado ou palavra-passe expirada. Utilize "Primeiro acesso? Criar palavra-passe".'
-        });
+        recordFailedAttempt(rlKey);
+        return res.status(401).json({ error: 'NIF ou palavra-passe inválidos. Se ainda não ativou o acesso, use "Primeiro acesso" com o código do administrador.' });
       }
 
       if (!verifyPassword(senha, u.salt, u.hash)) {
@@ -277,7 +301,7 @@ module.exports = async function handler(req, res) {
 
       clearAttempts(rlKey);
       const token = signToken(
-        { nif: u.nif, papel: u.papel, exp: Date.now() + 30 * 24 * 60 * 60 * 1000 },
+        { nif: u.nif, hv: sessionTag(u.hash), exp: Date.now() + 30 * 24 * 60 * 60 * 1000 },
         AUTH_SECRET
       );
       return res.status(200).json({ ok: true, token, user: sanitizeUser(u) });
@@ -286,27 +310,26 @@ module.exports = async function handler(req, res) {
     if (action === 'firstAccess') {
       const nif = String(body.nif || '').replace(/\D/g, '');
       const senha = String(body.senha || '').trim();
+      const codigo = String(body.codigo || '').trim();
       const ip = String(req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
       const rlKey = `pa:${ip}:${nif}`;
+      const rlNif = `pa:${nif}`;
 
-      const waitSec = checkRateLimit(rlKey);
+      const waitSec = Math.max(checkRateLimit(rlKey), checkRateLimit(rlNif));
       if (waitSec > 0) {
         return res.status(429).json({ error: `Demasiadas tentativas. Aguarde ${waitSec} segundos.` });
       }
 
       if (!/^\d{9}$/.test(nif) || senha.length < 8 || !/[A-Za-z]/.test(senha) || !/\d/.test(senha)) {
-        recordFailedAttempt(rlKey);
         return res.status(400).json({ error: 'NIF inválido ou palavra-passe fraca (mínimo 8 caracteres com letras e números).' });
       }
 
       const u = await getUserByNif(nif);
-      if (!u || !u.ativo) {
+      // Resposta única para todos os falhanços: não revela se o NIF existe nem em que estado está
+      if (!u || !u.ativo || !codigo || !codigoValido(codigo, u)) {
         recordFailedAttempt(rlKey);
-        return res.status(403).json({ error: 'Não foi possível ativar o acesso. Confirme o NIF com o administrador.' });
-      }
-
-      if (u.hash && u.hash.startsWith('scrypt:')) {
-        return res.status(409).json({ error: 'Este NIF já tem palavra-passe ativa. Utilize "Entrar".' });
+        recordFailedAttempt(rlNif);
+        return res.status(403).json({ error: 'Código de ativação inválido ou expirado. Peça um novo ao administrador.' });
       }
 
       const salt = crypto.randomBytes(16).toString('hex');
@@ -321,9 +344,10 @@ module.exports = async function handler(req, res) {
       if (!r.ok) throw new Error(j.message);
 
       clearAttempts(rlKey);
+      clearAttempts(rlNif);
       u.hash = hash;
       const token = signToken(
-        { nif: u.nif, papel: u.papel, exp: Date.now() + 30 * 24 * 60 * 60 * 1000 },
+        { nif: u.nif, hv: sessionTag(hash), exp: Date.now() + 30 * 24 * 60 * 60 * 1000 },
         AUTH_SECRET
       );
       return res.status(200).json({ ok: true, token, user: sanitizeUser(u) });
@@ -340,6 +364,9 @@ module.exports = async function handler(req, res) {
     const currentUser = await getUserByNif(session.nif);
     if (!currentUser || !currentUser.ativo) {
       return res.status(401).json({ error: 'Utilizador desativado ou não encontrado.' });
+    }
+    if (!session.hv || session.hv !== sessionTag(currentUser.hash)) {
+      return res.status(401).json({ error: 'Sessão inválida ou expirada. Inicie sessão novamente.' });
     }
 
     const isAdmin = currentUser.papel === 'escritorio';
@@ -480,9 +507,11 @@ module.exports = async function handler(req, res) {
         Ativo: chk(u.ativo !== false)
       };
 
+      let codigoAtivacao = '';
       if (u.resetPassword === true) {
-        props.Salt = txt('');
-        props.Hash = txt('');
+        codigoAtivacao = novoCodigo();
+        props.Salt = txt(String(Date.now() + CODE_TTL_MS));
+        props.Hash = txt(codigoHash(codigoAtivacao));
       }
 
       const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: nif } });
@@ -492,16 +521,17 @@ module.exports = async function handler(req, res) {
         });
         const j = await r.json();
         if (!r.ok) throw new Error(j.message);
-        return res.status(200).json({ ok: true, pageId: j.id });
+        return res.status(200).json({ ok: true, pageId: j.id, codigo: codigoAtivacao || undefined });
       } else {
-        props.Salt = txt('');
-        props.Hash = txt('');
+        codigoAtivacao = novoCodigo();
+        props.Salt = txt(String(Date.now() + CODE_TTL_MS));
+        props.Hash = txt(codigoHash(codigoAtivacao));
         const r = await fetch('https://api.notion.com/v1/pages', {
           method: 'POST', headers, body: JSON.stringify({ parent: { database_id: DB_USERS }, properties: props })
         });
         const j = await r.json();
         if (!r.ok) throw new Error(j.message);
-        return res.status(200).json({ ok: true, pageId: j.id });
+        return res.status(200).json({ ok: true, pageId: j.id, codigo: codigoAtivacao });
       }
     }
 
@@ -558,9 +588,9 @@ module.exports = async function handler(req, res) {
 
       if (!isAdmin) {
         const empTec = currentUser.empreiteira || 'Wondercom';
-        const isOfflineQueued = Boolean(w.offlineQueued && typeof w.offlineTs === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(w.offlineTs));
-        const effectiveTs = isOfflineQueued ? w.offlineTs : serverTime.ts;
-        const fonteHora = isOfflineQueued ? 'Telemóvel' : 'Servidor';
+        // A hora vem sempre do servidor; qualquer hora enviada pelo cliente é ignorada
+        const effectiveTs = serverTime.ts;
+        const fonteHora = 'Servidor';
         const ymCheck = effectiveTs.slice(0, 7);
 
         if (await isAutoClosed(ymCheck, empTec)) {
@@ -575,6 +605,12 @@ module.exports = async function handler(req, res) {
 
           if (exOwner !== currentUser.nif) {
             return res.status(403).json({ error: 'Esta WO pertence a outra equipa.' });
+          }
+
+          const ymWo = getTxt(exPr.Data).slice(0, 7);
+          const empWo = getSel(exPr.Empreiteira) || empTec;
+          if (ymWo && ymWo !== ymCheck && await isAutoClosed(ymWo, empWo)) {
+            return res.status(403).json({ error: `O auto de ${ymWo} (${empWo}) já está fechado no servidor.` });
           }
 
           if (exPendencia) {
@@ -600,11 +636,8 @@ module.exports = async function handler(req, res) {
               Validados: num(0),
               Validada: chk(false),
               UsouEquip: chk(Boolean(w.usouEquip)),
-              Pendencia: chk(isOfflineQueued)
+              Pendencia: chk(false)
             };
-            if (isOfflineQueued) {
-              props.Motivo = txt((estado === 'insucesso' ? w.motivo + ' · ' : '') + 'Enviada em modo offline (rever hora do telemóvel)');
-            }
           } else {
             return res.status(403).json({ error: 'Esta WO já foi submetida e não pode ser alterada pelo técnico.' });
           }
@@ -623,12 +656,12 @@ module.exports = async function handler(req, res) {
             Local: txt(currentUser.zona || '—'),
             Tipo: sel(tipo),
             Estado: sel(estado),
-            Motivo: txt(isOfflineQueued ? ((estado === 'insucesso' ? w.motivo + ' · ' : '') + 'Enviada em modo offline (rever hora do telemóvel)') : (estado === 'insucesso' ? w.motivo : '')),
+            Motivo: txt(estado === 'insucesso' ? w.motivo : ''),
             Pontos: num(pontosCalc),
             Validados: num(0),
             Validada: chk(false),
             UsouEquip: chk(Boolean(w.usouEquip)),
-            Pendencia: chk(isOfflineQueued),
+            Pendencia: chk(false),
             Justificativa: txt(''),
             AnexoNome: txt('')
           };
@@ -680,30 +713,48 @@ module.exports = async function handler(req, res) {
         pageId = j.id;
       }
 
-      if (Array.isArray(w.equip) && w.equip.length) {
+      if (Array.isArray(w.equip)) {
         const oldEq = await queryAll(DB_EQUIP, { property: 'WO', rich_text: { equals: woId } });
         const existingSerials = new Set(oldEq.map(p => getTitle(p.properties.Serial) + '|' + getSel(p.properties.Movimento)));
+        const desejados = new Set();
+        const falhas = [];
         for (const eq of w.equip) {
           const serial = String(eq.serial || '').trim().toUpperCase();
           const mov = eq.mov === 'recolhido' ? 'recolhido' : 'instalado';
           if (!/^[A-Z0-9-]{6,24}$/.test(serial)) continue;
           const key = serial + '|' + mov;
-          if (!existingSerials.has(key)) {
-            await fetch('https://api.notion.com/v1/pages', {
-              method: 'POST', headers, body: JSON.stringify({
-                parent: { database_id: DB_EQUIP },
-                properties: {
-                  Serial: title(serial),
-                  WO: txt(woId),
-                  Movimento: sel(mov),
-                  Tipo: sel(eq.tipo || 'ONT'),
-                  Leitura: sel(eq.leitura || 'manual'),
-                  Timestamp: txt(tsEquip),
-                  FotoOk: chk(Boolean(eq.fotoOk))
-                }
-              })
+          desejados.add(key);
+          if (existingSerials.has(key)) continue;
+          const er = await fetch('https://api.notion.com/v1/pages', {
+            method: 'POST', headers, body: JSON.stringify({
+              parent: { database_id: DB_EQUIP },
+              properties: {
+                Serial: title(serial),
+                WO: txt(woId),
+                Movimento: sel(mov),
+                Tipo: sel(eq.tipo || 'ONT'),
+                Leitura: sel(eq.leitura || 'manual'),
+                Timestamp: txt(tsEquip),
+                FotoOk: chk(Boolean(eq.fotoOk))
+              }
+            })
+          });
+          if (!er.ok) falhas.push(serial);
+        }
+        // O técnico reenviou a WO sem alguns equipamentos: remove-os (arquiva) para o Notion refletir o envio
+        if (!isAdmin) {
+          for (const p of oldEq) {
+            const key = getTitle(p.properties.Serial) + '|' + getSel(p.properties.Movimento);
+            if (desejados.has(key)) continue;
+            const dr = await fetch(`https://api.notion.com/v1/pages/${p.id}`, {
+              method: 'PATCH', headers, body: JSON.stringify({ archived: true })
             });
+            if (!dr.ok) falhas.push(getTitle(p.properties.Serial));
           }
+        }
+        if (falhas.length) {
+          console.error('Falha ao gravar equipamentos', woId, falhas);
+          return res.status(502).json({ error: `A WO foi gravada mas ${falhas.length} equipamento(s) falharam (${falhas.join(', ')}). Envie de novo para completar.` });
         }
       }
 
@@ -719,7 +770,8 @@ module.exports = async function handler(req, res) {
     if (action === 'batchValidateWos') {
       if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem validar WOs.' });
       const closedMap = await getClosedAutosMap();
-      const ids = Array.isArray(body.ids) ? body.ids : [];
+      const ids = Array.isArray(body.ids) ? body.ids.slice(0, 300) : [];
+      const validadas = [], ignoradas = [];
       for (const rawId of ids) {
         const id = String(rawId || '').trim().toUpperCase();
         const existing = await queryAll(DB_WOS, { property: 'ID', title: { equals: id } });
@@ -727,9 +779,10 @@ module.exports = async function handler(req, res) {
           const pr = existing[0].properties;
           const ym = getTxt(pr.Data).slice(0, 7);
           const emp = getSel(pr.Empreiteira);
-          if (closedMap[`${ym}|${emp}`]) continue;
+          if (closedMap[`${ym}|${emp}`]) { ignoradas.push({ id, motivo: 'auto fechado' }); continue; }
+          if (getSel(pr.Estado) !== 'concluida') { ignoradas.push({ id, motivo: 'WO não concluída' }); continue; }
           const pts = getNum(pr.Pontos);
-          await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+          const vr = await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
             method: 'PATCH', headers, body: JSON.stringify({
               properties: {
                 Validada: chk(true),
@@ -738,13 +791,17 @@ module.exports = async function handler(req, res) {
               }
             })
           });
+          if (vr.ok) validadas.push(id); else ignoradas.push({ id, motivo: 'erro do Notion' });
+        } else {
+          ignoradas.push({ id, motivo: 'WO não encontrada' });
         }
       }
-      return res.status(200).json({ ok: true });
+      return res.status(200).json({ ok: true, validadas, ignoradas });
     }
 
     return res.status(400).json({ error: 'Ação inválida.' });
   } catch (err) {
-    return res.status(500).json({ error: err.message || 'Erro interno no servidor Notion.' });
+    console.error('Erro /api/notion:', err);
+    return res.status(500).json({ error: 'Erro interno no servidor. Tente novamente.' });
   }
 };
