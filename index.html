@@ -260,8 +260,23 @@
   .cfg-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--surface); display: grid; gap: 12px; }
   .cfg-card.open { border-color: var(--accent); box-shadow: 0 4px 16px rgba(0,0,0,0.05); }
   .cfg-box { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 10px; }
+
+  /* Importador Excel Autos Anteriores & Conferência Empreiteira (v6) */
+  .step-tag {
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--accent-soft); color: var(--accent-ink); font: 700 11.5px/1 var(--font-head);
+    padding: 4px 9px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .prog-wrap { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; }
+  .prog-bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .prog-fill { height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.25s ease; }
+  .rule-callout {
+    background: var(--accent-soft); color: var(--fg); border-left: 4px solid var(--accent);
+    padding: 10px 12px; border-radius: 8px; font-size: 12.5px; line-height: 1.45;
+  }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
 
@@ -409,37 +424,124 @@
         </div>
       </section>
 
-      <!-- AUTOS & CONFERÊNCIA AUTOMÁTICA EXCEL EMPREITEIRA -->
+      <!-- AUTOS ANTERIORES DAS EQUIPAS & CONFERÊNCIA COM AUTO DA EMPREITEIRA (SÓ ADMIN) -->
       <section id="v-autos" class="stack" aria-label="Autos mensais e conferência" hidden>
         <div class="panel">
-          <div class="toolbar">
-            <div class="field"><label for="a-emp">Empreiteira</label><select id="a-emp"></select></div>
-            <div id="a-estado" style="padding-bottom:6px"></div>
+          <div class="toolbar" style="justify-content:space-between">
+            <div class="row" style="gap:12px">
+              <div class="field">
+                <label for="a-mes-livre">Mês do Auto (atuais ou anteriores)</label>
+                <input id="a-mes-livre" type="month">
+              </div>
+              <div class="field">
+                <label for="a-emp">Empreiteira</label>
+                <select id="a-emp"></select>
+              </div>
+              <div id="a-estado" style="padding-top:18px"></div>
+            </div>
+            <div class="small muted">Área exclusiva do Administrador · Valores calculados pela configuração de cada brigada</div>
           </div>
         </div>
 
+        <!-- PASSO 1: LANÇAR AUTOS ANTERIORES DAS EQUIPAS EM EXCEL -->
         <div class="panel">
           <div class="panel-head">
-            <h2>Conferência Automática com Auto da Empreiteira (Excel / CSV)</h2>
-            <span class="small muted">As WOs com sucesso que coincidirem com o ficheiro da empreiteira são validadas automaticamente</span>
-          </div>
-          <div class="grid-form">
-            <div class="field">
-              <label for="excel-in">Carregar ficheiro CSV / Excel exportado</label>
-              <input id="excel-in" type="file" accept=".csv,.txt,.tsv">
+            <div>
+              <div class="row" style="gap:8px;margin-bottom:4px">
+                <span class="step-tag">1º Passo · Equipas</span>
+                <h2>Lançar Autos Anteriores das Equipas (Excel / CSV)</h2>
+              </div>
+              <span class="small muted">Importe folhas Excel (.xlsx, .xls, .csv) de meses anteriores das brigadas já validadas ou para conferir em seguida com o auto da empreiteira.</span>
             </div>
             <div class="row">
-              <button type="button" class="btn" data-act="toggle-colar">Colar lista de WOs do Excel</button>
-              <button type="button" class="btn sm" data-act="limpar-conf" id="btn-limpar-conf" hidden>Limpar conferência</button>
+              <button type="button" class="btn sm" data-act="modelo-excel-eq">Baixar Modelo Excel (.xlsx)</button>
+              <button type="button" class="btn sm" data-act="limpar-imp-eq" id="btn-limpar-imp-eq" hidden>Limpar importação</button>
             </div>
           </div>
-          <div id="colar-box" hidden style="margin-top:12px">
-            <label for="excel-txt">Cole aqui as linhas ou colunas copiadas do Excel (ex.: WO-202611-0001):</label>
-            <textarea id="excel-txt" class="copy" placeholder="Exemplo:&#10;WO-202611-0001;Concluída&#10;WO-202611-0002;Concluída" style="margin-top:6px"></textarea>
+
+          <div class="rule-callout" style="margin-bottom:12px">
+            <strong>Regra de Remuneração da Brigada:</strong> Qualquer valor (€ ou pontos) escrito no ficheiro Excel externo é ignorado. Cada WO importada assume automaticamente os <strong>pontos ou valores em € configurados no perfil da brigada do técnico</strong>.
+          </div>
+
+          <div class="grid-form">
+            <div class="field">
+              <label for="imp-eq-mes">Mês de referência do Auto</label>
+              <input id="imp-eq-mes" type="month">
+            </div>
+            <div class="field">
+              <label for="imp-eq-brigada">Brigada / Equipa (Padrão ou Única)</label>
+              <select id="imp-eq-brigada"></select>
+            </div>
+            <div class="field">
+              <label for="imp-eq-tipo">Serviço Padrão (se omisso)</label>
+              <select id="imp-eq-tipo"></select>
+            </div>
+            <div class="field">
+              <label for="imp-eq-val">Estado inicial ao lançar</label>
+              <select id="imp-eq-val">
+                <option value="validada" selected>Já Validadas (Auto anterior validado)</option>
+                <option value="por_validar">Por Validar (Conferir c/ Auto Empreiteira)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="toolbar" style="margin-top:12px">
+            <div class="field" style="flex:1 1 260px">
+              <label for="imp-eq-file">Selecionar ficheiro Excel (.xlsx, .xls) ou CSV da Equipa</label>
+              <input id="imp-eq-file" type="file" accept=".xlsx,.xls,.csv,.txt,.tsv">
+            </div>
+            <button type="button" class="btn" data-act="toggle-colar-eq">Colar tabela do Excel</button>
+          </div>
+
+          <div id="colar-eq-box" hidden style="margin-top:12px">
+            <label for="imp-eq-txt">Cole aqui as linhas copiadas do Excel da equipa (ex.: Nº WO, Data, Tipo de Serviço, Equipa, Local):</label>
+            <textarea id="imp-eq-txt" class="copy" placeholder="WO-202610-001&#9;12/10/2026&#9;Instalação Padrão&#9;Equipa 01&#9;Porto" style="margin-top:6px"></textarea>
             <div class="row" style="margin-top:8px">
-              <button type="button" class="btn pri sm" data-act="processar-colar">Comparar e Validar Automaticamente</button>
+              <button type="button" class="btn pri sm" data-act="ler-colar-eq">Ler Dados Colados</button>
             </div>
           </div>
+
+          <div id="imp-eq-preview" style="margin-top:14px"></div>
+          <div id="imp-eq-status" style="margin-top:10px"></div>
+        </div>
+
+        <!-- PASSO 2: CONFERÊNCIA COM AUTO DA EMPREITEIRA -->
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <div class="row" style="gap:8px;margin-bottom:4px">
+                <span class="step-tag">2º Passo · Empreiteira</span>
+                <h2>Conferência com Auto da Empreiteira (Excel / CSV)</h2>
+              </div>
+              <span class="small muted">Valide o auto da empreiteira: os valores que aparecem no ficheiro da empreiteira NÃO são levados em consideração — valida-se apenas se a empreiteira está a pagar cada WO.</span>
+            </div>
+            <button type="button" class="btn sm" data-act="limpar-conf" id="btn-limpar-conf" hidden>Limpar conferência</button>
+          </div>
+
+          <div class="grid-form">
+            <div class="field">
+              <label for="excel-in">Carregar Excel (.xlsx, .xls) ou CSV da Empreiteira</label>
+              <input id="excel-in" type="file" accept=".xlsx,.xls,.csv,.txt,.tsv">
+            </div>
+            <div class="row">
+              <button type="button" class="btn" data-act="toggle-colar">Colar lista / colunas do Excel</button>
+            </div>
+          </div>
+
+          <label class="row small" style="cursor:pointer;color:var(--fg);margin-top:10px">
+            <input id="conf-strict" type="checkbox" checked style="min-height:18px;width:18px">
+            <span><strong>Validar somente se a empreiteira está a pagar:</strong> retirar validação às WOs deste mês/empreiteira que não constem como pagas no auto da empreiteira</span>
+          </label>
+
+          <div id="colar-box" hidden style="margin-top:12px">
+            <label for="excel-txt">Cole aqui as linhas ou colunas copiadas do Excel da empreiteira:</label>
+            <textarea id="excel-txt" class="copy" placeholder="Exemplo:&#10;WO-202610-0001&#9;Pago&#9;62,00 €&#10;WO-202610-0002&#9;Não Pago&#9;0,00 €" style="margin-top:6px"></textarea>
+            <div class="row" style="margin-top:8px">
+              <button type="button" class="btn pri sm" data-act="processar-colar">Analisar Dados da Empreiteira</button>
+            </div>
+          </div>
+
+          <div id="conf-mapper" style="margin-top:14px"></div>
           <div id="conf-resultado" style="margin-top:14px"></div>
         </div>
 
@@ -906,6 +1008,8 @@
     relPeriodo: 'diario', relDiaSel: agoraTs().slice(0, 10),
     incFechado: false, cfgOpenNif: null,
     meta: 90, user: null, sel: null, detMsg: null, limite: 40, copiaTxt: null, falhas: {}, nova: null,
+    impEq: null,
+    confRaw: null,
     conferencia: null
   };
 
@@ -1125,7 +1229,7 @@
   function renderLista() {
     const f = filtrar(), vis = f.slice(0, S.limite);
     if (!f.length) { $('#wo-lista').innerHTML = '<p class="empty">Nenhuma WO encontrada com estes filtros.</p>'; return; }
-    $('#wo-lista').innerHTML = '<table><thead><tr><th>WO</th><th>Data / Hora</th><th>Empreiteira</th><th>Serviço</th><th>Equipa</th><th class="n">Pontos</th><th>Regra Horário</th><th>Estado</th></tr></thead><tbody>' +
+    $('#wo-lista').innerHTML = '<table><thead><tr><th>WO</th><th>Data / Hora</th><th>Empreiteira</th><th>Serviço</th><th>Equipa / Brigada</th><th class="n">Valor na Brigada</th><th>Regra Horário</th><th>Estado</th></tr></thead><tbody>' +
       vis.map(w => {
         const tsRef = w.enviadoEm || (w.data + 'T10:00');
         const horaStr = tsRef.slice(11, 16);
@@ -1135,7 +1239,13 @@
           '<td>' + esc(woEmpreiteira(w)) + '<div class="small muted">' + esc(w.local) + '</div></td>' +
           '<td>' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + '</td>' +
           '<td>' + esc(eqCurto(w.equipa)) + '</td>' +
-          '<td class="n"><strong>' + (faturavel(w) ? fmtPts(w.validados) : '–') + '</strong> / ' + fmtPts(w.pontos) + '</td>' +
+          '<td class="n">' + (function() {
+            const mB = calcWoUnidadeEquipa(w, w.equipa);
+            if (mB.modo === 'valor') {
+              return '<strong>' + (faturavel(w) ? fmtEur(mB.validado) : '–') + '</strong> <span class="muted small">/ ' + fmtEur(mB.previsto) + '</span><div class="small muted">' + fmtPts(w.pontos) + ' pts</div>';
+            }
+            return '<strong>' + (faturavel(w) ? fmtPts(w.validados) : '–') + '</strong> / ' + fmtPts(w.pontos) + ' pts';
+          })() + '</td>' +
           '<td>' + (regra.bonusPct > 0 ? pill('info', regra.etiqueta) : '<span class="small muted">Normal</span>') + '</td>' +
           '<td>' + estadoPill(w) + '</td></tr>';
       }).join('') + '</tbody></table>' +
@@ -1161,8 +1271,14 @@
       '<dl class="facts"><div><dt>Empreiteira</dt><dd>' + esc(woEmpreiteira(w)) + '</dd></div><div><dt>Serviço</dt><dd>' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + ' (' + fmtPts(calc.base) + ' pts base)</dd></div><div><dt>Local</dt><dd>' + esc(w.local) + '</dd></div>' +
       '<div><dt>Data e Hora</dt><dd>' + esc(w.data.split('-').reverse().join('/')) + ' às ' + esc(tsRef.slice(11, 16)) + (w.fonteHora ? ' <span class="small muted">(' + esc(w.fonteHora) + ')</span>' : '') + '</dd></div>' +
       '<div><dt>Regra Aplicada</dt><dd>' + pill(calc.bonusPct > 0 ? 'info' : 'mut', calc.etiqueta) + '</dd></div>' +
-      '<div><dt>Equipa (NIF)</dt><dd>' + esc(eqNome(w.equipa)) + '</dd></div>' +
-      '<div><dt>Pontos</dt><dd><strong>' + (faturavel(w) ? fmtPts(w.validados) + ' validados de ' : '') + fmtPts(w.pontos) + '</strong></dd></div>' +
+      '<div><dt>Equipa / Brigada</dt><dd>' + esc(eqNome(w.equipa)) + '</dd></div>' +
+      '<div><dt>Valor na Brigada</dt><dd><strong>' + (function() {
+        const mB = calcWoUnidadeEquipa(w, w.equipa);
+        if (mB.modo === 'valor') {
+          return (faturavel(w) ? fmtEur(mB.validado) + ' validados de ' : '') + fmtEur(mB.previsto) + ' <span class="small muted">(' + fmtPts(w.pontos) + ' pts)</span>';
+        }
+        return (faturavel(w) ? fmtPts(w.validados) + ' pts validados de ' : '') + fmtPts(w.pontos) + ' pts';
+      })() + '</strong></dd></div>' +
       (w.motivo ? '<div><dt>Motivo / Observação</dt><dd>' + esc(w.motivo) + '</dd></div>' : '') + '</dl>';
 
     if (w.pendencia || w.justificativa) {
@@ -1225,147 +1341,941 @@
       (f.length > 80 ? '<p class="small muted">A mostrar 80 de ' + f.length + '. Refine a pesquisa para ver os restantes.</p>' : '') : '<p class="empty">Nenhum equipamento encontrado com esse critério.</p>';
   }
 
-  /* ---------- Conferência e Validação Automática Excel / CSV da Empreiteira ---------- */
-    async function processarTextoEmpreiteira(rawText) {
-    const rxLinha = new RegExp('\\r?\\n');
-    const rxWo = new RegExp('\\bWO-[A-Z0-9-]{4,24}\\b');
-    const linhas = rawText.split(rxLinha).map(l => l.trim()).filter(Boolean);
-    const encontradas = new Map();
-    linhas.forEach(l => {
-      const m = l.toUpperCase().match(rxWo);
-      if (m) encontradas.set(m[0], { linha: l });
+  /* ---------- Motor Excel / CSV (SheetJS): Autos Anteriores das Equipas & Auto da Empreiteira ---------- */
+  function stripAccents(s) {
+    return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  }
+
+  function normWoId(raw) {
+    if (raw == null) return '';
+    let s = typeof raw === 'number' ? String(Math.trunc(raw)) : String(raw);
+    s = s.trim().toUpperCase().replace(/[\s/]+/g, '-');
+    // Ignorar textos puros comuns de cabeçalho ou estados
+    const st = stripAccents(s);
+    if (!s || s.length < 3 || s.length > 32) return '';
+    if (['WO', 'N-WO', 'NO-WO', 'NUM-WO', 'ORDEM', 'ID', 'TOTAL', 'SUBTOTAL', 'DATA', 'PAGO', 'CONCLUIDA', 'CONCLUIDO', 'SIM', 'NAO'].includes(st.toUpperCase())) return '';
+    if (!/[0-9]/.test(s)) return ''; // Toda WO real possui pelo menos um dígito
+    if (!/^[A-Z0-9._-]{3,32}$/.test(s)) return '';
+    return s;
+  }
+
+  function woCoreKey(id) {
+    return String(id || '').toUpperCase().replace(/^(WO|OT|OS|ID)[-_]?/, '');
+  }
+
+  function parseNumeroFlex(val) {
+    if (typeof val === 'number') return Number.isFinite(val) ? val : NaN;
+    let s = String(val == null ? '' : val).trim();
+    if (!s) return NaN;
+    s = s.replace(/[€$£R\s]/gi, '');
+    if (!s || /[a-zA-Z]{2,}/.test(s)) return NaN;
+    const lastComma = s.lastIndexOf(','), lastDot = s.lastIndexOf('.');
+    if (lastComma > -1 && lastDot > -1) {
+      if (lastComma > lastDot) s = s.replace(/\./g, '').replace(',', '.');
+      else s = s.replace(/,/g, '');
+    } else if (lastComma > -1) {
+      s = s.replace(',', '.');
+    }
+    const n = Number(s);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function parseDataExcel(val, fallbackYm) {
+    const ym = /^\d{4}-\d{2}$/.test(fallbackYm || '') ? fallbackYm : S.mes;
+    if (val instanceof Date && !isNaN(val.getTime())) {
+      return val.getFullYear() + '-' + pad(val.getMonth() + 1, 2) + '-' + pad(val.getDate(), 2);
+    }
+    if (typeof val === 'number' && val > 35000 && val < 65000) {
+      const dt = new Date(Math.round((val - 25569) * 86400 * 1000));
+      return dt.getUTCFullYear() + '-' + pad(dt.getUTCMonth() + 1, 2) + '-' + pad(dt.getUTCDate(), 2);
+    }
+    const s = String(val == null ? '' : val).trim();
+    if (!s) return ym + '-01';
+    let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+    if (m) return m[1] + '-' + pad(m[2], 2) + '-' + pad(m[3], 2);
+    m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/);
+    if (m) {
+      const yr = m[3].length === 2 ? ('20' + m[3]) : m[3];
+      const p1 = Number(m[1]), p2 = Number(m[2]);
+      const day = p2 > 12 ? p2 : p1;
+      const mon = p2 > 12 ? p1 : p2;
+      if (mon >= 1 && mon <= 12 && day >= 1 && day <= 31) {
+        return yr + '-' + pad(mon, 2) + '-' + pad(day, 2);
+      }
+    }
+    if (/^\d{1,2}$/.test(s)) {
+      const d = Number(s);
+      if (d >= 1 && d <= 31) return ym + '-' + pad(d, 2);
+    }
+    return ym + '-01';
+  }
+
+  function parseHoraExcel(val) {
+    if (val instanceof Date && !isNaN(val.getTime())) {
+      return pad(val.getHours(), 2) + ':' + pad(val.getMinutes(), 2);
+    }
+    if (typeof val === 'number' && val >= 0 && val < 1) {
+      const totMin = Math.round(val * 24 * 60);
+      return pad(Math.floor(totMin / 60) % 24, 2) + ':' + pad(totMin % 60, 2);
+    }
+    const m = String(val == null ? '' : val).trim().match(/(\d{1,2}):(\d{2})/);
+    if (m) {
+      const hh = Number(m[1]), mm = Number(m[2]);
+      if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) return pad(hh, 2) + ':' + pad(mm, 2);
+    }
+    return '10:00';
+  }
+
+  function mapearTipoServicoExcel(val, fallbackTipo) {
+    const t = stripAccents(val);
+    if (!t) return fallbackTipo || 'inst_padrao';
+    if (t.includes('drop') || t.includes('baixada') || t.includes('cabo')) return 'troca_drop';
+    if (t.includes('1p') || t.includes('single') || t.includes('voz')) return 'inst_1p';
+    if (t.includes('sup') || t.includes('adic') || t.includes('avar') || t.includes('manut') || t.includes('repar') || t.includes('extra') || t.includes('assist')) return 'sup_add';
+    if (t.includes('padrao') || t.includes('inst') || t.includes('3p') || t.includes('4p') || t.includes('fibra') || t.includes('ftth') || t.includes('alta')) return 'inst_padrao';
+    return fallbackTipo || 'inst_padrao';
+  }
+
+  function encontrarBrigadaPorTexto(val, sheetNameFallback, defaultNif) {
+    const candidatos = [val, sheetNameFallback].filter(Boolean);
+    const eqs = equipasAtivas();
+    for (const raw of candidatos) {
+      const digits = String(raw).replace(/\D/g, '');
+      if (digits.length === 9) {
+        const byNif = eqs.find(u => u.nif === digits);
+        if (byNif) return byNif;
+      }
+      const norm = stripAccents(raw);
+      if (norm && norm.length >= 2) {
+        const exact = eqs.find(u => stripAccents(u.nome) === norm);
+        if (exact) return exact;
+        const partial = eqs.find(u => stripAccents(u.nome).includes(norm) || norm.includes(stripAccents(u.nome)));
+        if (partial) return partial;
+      }
+    }
+    if (defaultNif) return eqs.find(u => u.nif === defaultNif) || null;
+    return null;
+  }
+
+  function lerWorkbookDeTexto(rawText) {
+    const rxL = new RegExp('\\r?\\n');
+    const lines = String(rawText || '').split(rxL).filter(l => l.trim().length > 0);
+    const sep = lines.some(l => l.includes('\t')) ? '\t' : (lines.some(l => l.includes(';')) ? ';' : ',');
+    const rows = lines.map(l => l.split(sep).map(c => c.trim()));
+    return { sheetNames: ['Dados Colados'], sheets: { 'Dados Colados': rows } };
+  }
+
+  async function lerWorkbookDeFicheiro(file) {
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    if ((ext === 'xlsx' || ext === 'xls') && window.XLSX) {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+      const sheets = {};
+      wb.SheetNames.forEach(name => {
+        sheets[name] = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: '' });
+      });
+      return { sheetNames: wb.SheetNames, sheets };
+    }
+    const text = await file.text();
+    if (window.XLSX && (ext === 'csv' || ext === 'tsv')) {
+      try {
+        const wb = XLSX.read(text, { type: 'string', raw: true });
+        const sheets = {};
+        wb.SheetNames.forEach(name => {
+          sheets[name] = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: '' });
+        });
+        return { sheetNames: wb.SheetNames, sheets };
+      } catch (e) {}
+    }
+    return lerWorkbookDeTexto(text);
+  }
+
+  function detetarCabecalhoEColunas(rows) {
+    const HEADER_WORDS = ['wo', 'ordem', 'ot', 'pedido', 'id', 'data', 'dia', 'servic', 'tipo', 'intervenc', 'equipa', 'brigada', 'tecnic', 'nif', 'local', 'morada', 'concelho', 'estado', 'status', 'pago', 'pagament', 'situac', 'valor'];
+    let bestRow = -1, bestScore = 0;
+    const scanMax = Math.min(rows.length, 15);
+    for (let r = 0; r < scanMax; r++) {
+      const row = rows[r] || [];
+      let score = 0;
+      row.forEach(cell => {
+        const st = stripAccents(cell);
+        if (!st || st.length > 40) return;
+        if (HEADER_WORDS.some(w => st === w || st.includes(w))) score += 2;
+      });
+      if (score > bestScore) { bestScore = score; bestRow = r; }
+    }
+
+    const hasHeader = bestScore >= 2;
+    const headerRowIdx = hasHeader ? bestRow : -1;
+    const maxCols = rows.reduce((m, r) => Math.max(m, (r || []).length), 0);
+    const headers = [];
+    for (let c = 0; c < maxCols; c++) {
+      const hTxt = hasHeader && rows[headerRowIdx][c] != null && String(rows[headerRowIdx][c]).trim() !== ''
+        ? String(rows[headerRowIdx][c]).trim()
+        : ('Coluna ' + String.fromCharCode(65 + (c % 26)));
+      headers.push(hTxt);
+    }
+
+    const dataRows = rows.slice(hasHeader ? headerRowIdx + 1 : 0).filter(r => Array.isArray(r) && r.some(c => String(c == null ? '' : c).trim() !== ''));
+
+    // Auto-detetar índices de colunas
+    let colWo = -1, colData = -1, colTipo = -1, colEq = -1, colLocal = -1, colHora = -1, colPago = -1;
+    headers.forEach((h, idx) => {
+      const st = stripAccents(h);
+      if (colWo === -1 && (st === 'wo' || st.includes('n wo') || st.includes('no wo') || st.includes('num wo') || st.includes('ordem') || st === 'ot' || st.includes('work order') || st === 'id wo' || st === 'id')) colWo = idx;
+      if (colData === -1 && (st.includes('data') || st === 'dia' || st.includes('execuc'))) colData = idx;
+      if (colTipo === -1 && (st.includes('servic') || st.includes('tipo') || st.includes('intervenc') || st.includes('descric') || st.includes('ativid'))) colTipo = idx;
+      if (colEq === -1 && (st.includes('equipa') || st.includes('brigada') || st.includes('tecnic') || st === 'nif')) colEq = idx;
+      if (colLocal === -1 && (st.includes('local') || st.includes('concelho') || st.includes('zona') || st.includes('cidade') || st.includes('morada'))) colLocal = idx;
+      if (colHora === -1 && (st.includes('hora') || st.includes('horario'))) colHora = idx;
+      if (colPago === -1 && (st.includes('pago') || st.includes('pagament') || st.includes('estado') || st.includes('status') || st.includes('situac') || st.includes('validac') || st.includes('fatur'))) colPago = idx;
     });
 
+    // Fallback para colWo olhando para os dados reais caso cabeçalho não tenha nome óbvio
+    if (colWo === -1 && maxCols > 0) {
+      let bestWoCol = 0, bestWoHits = -1;
+      for (let c = 0; c < maxCols; c++) {
+        let hits = 0;
+        dataRows.slice(0, 25).forEach(r => {
+          const v = String(r[c] == null ? '' : r[c]).trim().toUpperCase();
+          if (/^WO[-_]/.test(v)) hits += 3;
+          else if (normWoId(v) && !(r[c] instanceof Date)) hits += 1;
+        });
+        if (hits > bestWoHits) { bestWoHits = hits; bestWoCol = c; }
+      }
+      colWo = bestWoCol;
+    }
+
+    return { headers, dataRows, maxCols, colWo, colData, colTipo, colEq, colLocal, colHora, colPago };
+  }
+
+  /* ---------- PASSO 1: Importador de Autos Anteriores das Equipas (Excel / CSV) ---------- */
+  function iniciarImportacaoEquipa(wbObj, origemNome) {
+    const firstSheet = wbObj.sheetNames[0] || '';
+    const det = detetarCabecalhoEColunas(wbObj.sheets[firstSheet] || []);
+    S.impEq = {
+      origemNome: origemNome || 'Excel',
+      sheetNames: wbObj.sheetNames,
+      sheets: wbObj.sheets,
+      selSheet: wbObj.sheetNames.length > 1 ? '__ALL__' : firstSheet,
+      colWo: det.colWo,
+      colData: det.colData,
+      colTipo: det.colTipo,
+      colEq: det.colEq,
+      colLocal: det.colLocal,
+      colHora: det.colHora,
+      headers: det.headers,
+      maxCols: det.maxCols
+    };
+    const btnLimpar = $('#btn-limpar-imp-eq');
+    if (btnLimpar) btnLimpar.hidden = false;
+    $('#imp-eq-status').innerHTML = '';
+    renderPreviewImportEquipa();
+  }
+
+  function construirLinhasImportEquipa() {
+    const imp = S.impEq;
+    if (!imp) return { prontas: [], semBrigada: 0, ignoradas: 0 };
+    const ym = ($('#imp-eq-mes') && $('#imp-eq-mes').value) ? $('#imp-eq-mes').value : S.mes;
+    const defBrigadaNif = $('#imp-eq-brigada') ? $('#imp-eq-brigada').value : '';
+    const defTipo = $('#imp-eq-tipo') ? $('#imp-eq-tipo').value : 'inst_padrao';
+    const isValidada = ($('#imp-eq-val') ? $('#imp-eq-val').value : 'validada') === 'validada';
+
+    const targetSheets = imp.selSheet === '__ALL__' ? imp.sheetNames : [imp.selSheet];
+    const prontasMap = new Map();
+    let semBrigada = 0, ignoradas = 0;
+
+    targetSheets.forEach(shName => {
+      const rows = imp.sheets[shName] || [];
+      const det = imp.selSheet === '__ALL__' ? detetarCabecalhoEColunas(rows) : null;
+      const dataRows = det ? det.dataRows : detetarCabecalhoEColunas(rows).dataRows;
+      const cWo = det ? det.colWo : imp.colWo;
+      const cData = det ? det.colData : imp.colData;
+      const cTipo = det ? det.colTipo : imp.colTipo;
+      const cEq = det ? det.colEq : imp.colEq;
+      const cLocal = det ? det.colLocal : imp.colLocal;
+      const cHora = det ? det.colHora : imp.colHora;
+
+      dataRows.forEach(r => {
+        const rawWo = cWo >= 0 ? r[cWo] : '';
+        const woId = normWoId(rawWo);
+        if (!woId) { ignoradas++; return; }
+
+        const brigadaObj = encontrarBrigadaPorTexto(cEq >= 0 ? r[cEq] : '', shName, defBrigadaNif);
+        if (!brigadaObj) { semBrigada++; return; }
+
+        const dataIso = cData >= 0 ? parseDataExcel(r[cData], ym) : (ym + '-01');
+        const horaStr = cHora >= 0 ? parseHoraExcel(r[cHora]) : '10:00';
+        const enviadoEm = dataIso + 'T' + horaStr;
+        const tipoKey = cTipo >= 0 ? mapearTipoServicoExcel(r[cTipo], defTipo) : defTipo;
+        const localStr = (cLocal >= 0 && String(r[cLocal] || '').trim()) ? String(r[cLocal]).trim().slice(0, 80) : (brigadaObj.zona || '—');
+        const empStr = brigadaObj.empreiteira || ($('#a-emp').value || 'Wondercom');
+
+        const calcPts = calcularPontosWo(tipoKey, enviadoEm).total;
+        const exWo = byId(woId);
+
+        const woDraft = {
+          pageId: exWo ? exWo.pageId : '',
+          id: woId,
+          data: dataIso,
+          hora: horaStr,
+          enviadoEm,
+          fonteHora: 'Excel Admin',
+          empreiteira: empStr,
+          equipa: brigadaObj.nif,
+          equipaNome: brigadaObj.nome,
+          local: localStr,
+          tipo: tipoKey,
+          estado: 'concluida',
+          motivo: '',
+          pontos: calcPts,
+          validados: isValidada ? calcPts : 0,
+          validada: isValidada
+        };
+        prontasMap.set(woId, woDraft);
+      });
+    });
+
+    return { prontas: Array.from(prontasMap.values()), semBrigada, ignoradas };
+  }
+
+  function renderPreviewImportEquipa() {
+    const el = $('#imp-eq-preview'), imp = S.impEq;
+    if (!el) return;
+    if (!imp) { el.innerHTML = ''; return; }
+
+    const colOpts = (selIdx, allowNone) => {
+      let out = allowNone ? '<option value="-1"' + (selIdx === -1 ? ' selected' : '') + '>— Não existe / Usar padrão —</option>' : '';
+      imp.headers.forEach((h, idx) => {
+        out += '<option value="' + idx + '"' + (selIdx === idx ? ' selected' : '') + '>' + esc(h) + '</option>';
+      });
+      return out;
+    };
+
+    const res = construirLinhasImportEquipa();
+    let totEurBrigadas = 0, totPtsBrigadas = 0;
+    res.prontas.forEach(w => {
+      const mB = calcWoUnidadeEquipa(w, w.equipa);
+      if (mB.modo === 'valor') totEurBrigadas = round2(totEurBrigadas + mB.previsto);
+      totPtsBrigadas = round2(totPtsBrigadas + w.pontos);
+    });
+
+    let h = '<div class="cfg-box">' +
+      '<div class="row" style="justify-content:space-between">' +
+      '<strong>Mapeamento de Colunas · ' + esc(imp.origemNome) + '</strong>' +
+      (imp.sheetNames.length > 1
+        ? '<div class="row"><label for="imp-eq-sheet">Folha do Excel:</label><select id="imp-eq-sheet">' +
+          '<option value="__ALL__"' + (imp.selSheet === '__ALL__' ? ' selected' : '') + '>Todas as folhas (' + imp.sheetNames.length + ')</option>' +
+          imp.sheetNames.map(s => '<option value="' + esc(s) + '"' + (imp.selSheet === s ? ' selected' : '') + '>' + esc(s) + '</option>').join('') +
+          '</select></div>'
+        : '<span class="small muted">Folha: ' + esc(imp.sheetNames[0] || '') + '</span>') +
+      '</div>';
+
+    if (imp.selSheet !== '__ALL__') {
+      h += '<div class="grid-form">' +
+        '<div class="field"><label>Coluna Nº da WO *</label><select data-impcol="colWo">' + colOpts(imp.colWo, false) + '</select></div>' +
+        '<div class="field"><label>Coluna Data</label><select data-impcol="colData">' + colOpts(imp.colData, true) + '</select></div>' +
+        '<div class="field"><label>Coluna Tipo de Serviço</label><select data-impcol="colTipo">' + colOpts(imp.colTipo, true) + '</select></div>' +
+        '<div class="field"><label>Coluna Equipa / NIF</label><select data-impcol="colEq">' + colOpts(imp.colEq, true) + '</select></div>' +
+        '<div class="field"><label>Coluna Localidade</label><select data-impcol="colLocal">' + colOpts(imp.colLocal, true) + '</select></div>' +
+        '<div class="field"><label>Coluna Hora</label><select data-impcol="colHora">' + colOpts(imp.colHora, true) + '</select></div>' +
+        '</div>';
+    }
+
+    if (res.semBrigada > 0) {
+      h += '<div class="msg warn"><strong>Atenção:</strong> ' + res.semBrigada + ' linha(s) não têm brigada identificada no Excel. Selecione uma <strong>Brigada / Equipa padrão</strong> acima para atribuir automaticamente essas WOs.</div>';
+    }
+
+    if (!res.prontas.length) {
+      h += '<div class="msg bad">Nenhuma WO pronta a importar. Confirme a coluna do Nº da WO e selecione a Brigada acima.</div></div>';
+      el.innerHTML = h;
+      return;
+    }
+
+    h += '<div class="row" style="justify-content:space-between;margin-top:4px">' +
+      '<div>' + pill('ok', res.prontas.length + ' WOs prontas a lançar') + ' ' +
+      '<span class="small muted">Total calculado pelas brigadas: <strong>' + fmtPts(totPtsBrigadas) + ' pts</strong>' +
+      (totEurBrigadas > 0 ? ' · <strong>' + fmtEur(totEurBrigadas) + '</strong> (brigadas c/ contrato por valor)' : '') + '</span></div>' +
+      '<button type="button" class="btn pri" data-act="executar-imp-eq">Confirmar e Lançar ' + res.prontas.length + ' WOs no Notion</button>' +
+      '</div>';
+
+    // Amostra das primeiras 8 linhas para conferência visual rápida
+    h += '<div class="tw" style="margin-top:6px"><table><thead><tr><th>WO</th><th>Data</th><th>Brigada</th><th>Serviço</th><th class="n">Valor Configurado na Brigada</th><th>Estado Inicial</th></tr></thead><tbody>' +
+      res.prontas.slice(0, 8).map(w => {
+        const mB = calcWoUnidadeEquipa(w, w.equipa);
+        return '<tr><td class="mono">' + esc(w.id) + (w.pageId ? ' <span class="small muted">(atualiza)</span>' : '') + '</td>' +
+          '<td class="num">' + esc(w.data.split('-').reverse().join('/')) + '</td>' +
+          '<td>' + esc(w.equipaNome) + ' <span class="small muted">(' + esc(w.empreiteira) + ')</span></td>' +
+          '<td>' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + '</td>' +
+          '<td class="n"><strong>' + fmtUnid(mB.previsto, mB.modo) + '</strong></td>' +
+          '<td>' + (w.validada ? pill('ok', 'Validada') : pill('warn', 'Por validar')) + '</td></tr>';
+      }).join('') +
+      '</tbody></table>' +
+      (res.prontas.length > 8 ? '<div class="small muted" style="margin-top:6px">A mostrar amostra de 8 de ' + res.prontas.length + ' WOs prontas.</div>' : '') +
+      '</div></div>';
+
+    el.innerHTML = h;
+    const shSel = $('#imp-eq-sheet');
+    if (shSel) {
+      shSel.addEventListener('change', e => {
+        imp.selSheet = e.target.value;
+        if (imp.selSheet !== '__ALL__') {
+          const d = detetarCabecalhoEColunas(imp.sheets[imp.selSheet] || []);
+          Object.assign(imp, { colWo: d.colWo, colData: d.colData, colTipo: d.colTipo, colEq: d.colEq, colLocal: d.colLocal, colHora: d.colHora, headers: d.headers, maxCols: d.maxCols });
+        }
+        renderPreviewImportEquipa();
+      });
+    }
+  }
+
+  async function executarImportacaoEquipa() {
+    const res = construirLinhasImportEquipa();
+    if (!res.prontas.length) return;
+    const statusEl = $('#imp-eq-status');
+    const CHUNK = 10;
+    const total = res.prontas.length;
+    let concluidas = 0;
+
+    try {
+      for (let i = 0; i < total; i += CHUNK) {
+        const lote = res.prontas.slice(i, i + CHUNK);
+        const pct = Math.round((concluidas / total) * 100);
+        statusEl.innerHTML = '<div class="prog-wrap"><div class="row" style="justify-content:space-between"><span class="small"><strong>A gravar autos no Notion…</strong> (' + concluidas + ' de ' + total + ' WOs)</span><span class="small mono">' + pct + '%</span></div><div class="prog-bar"><div class="prog-fill" style="width:' + pct + '%"></div></div></div>';
+
+        const r = await apiCall('batchImportWos', { wos: lote });
+        (r.saved || []).forEach(sv => {
+          const ex = byId(sv.id);
+          if (ex) Object.assign(ex, sv, { equip: ex.equip || [] });
+          else S.wos.push(sv);
+        });
+        concluidas += lote.length;
+      }
+
+      // Mudar visualização para o mês importado para o admin ver imediatamente o auto lançado
+      const ymDest = res.prontas[0].data.slice(0, 7);
+      S.mes = ymDest;
+      S.impEq = null;
+      $('#imp-eq-file').value = '';
+      $('#imp-eq-txt').value = '';
+      $('#imp-eq-preview').innerHTML = '';
+      $('#btn-limpar-imp-eq').hidden = true;
+      popularSelects();
+      renderAll();
+      statusEl.innerHTML = '<div class="msg ok"><strong>Importação concluída com sucesso!</strong> ' + concluidas + ' WO(s) lançadas no mês ' + esc(mesLabel(ymDest)) + ' com os valores configurados nas respetivas brigadas. Agora pode carregar abaixo o Auto da Empreiteira para conferência de pagamento, se desejar.</div>';
+      setSyncMsg(concluidas + ' WOs de autos anteriores lançadas no Notion.', 'ok');
+    } catch (err) {
+      statusEl.innerHTML = '<div class="msg bad"><strong>Erro durante a importação:</strong> ' + esc(err.message) + ' (' + concluidas + ' WOs chegaram a ser gravadas antes do erro).</div>';
+    }
+  }
+
+  function baixarModeloExcelEquipa() {
+    const eqEx = equipasAtivas()[0];
+    const nomeEq = eqEx ? eqEx.nome : 'Equipa 01';
+    const ym = ($('#imp-eq-mes') && $('#imp-eq-mes').value) ? $('#imp-eq-mes').value : S.mes;
+    const rows = [
+      ['Nº WO', 'Data', 'Tipo de Serviço', 'Equipa / Brigada', 'Localidade', 'Hora'],
+      ['WO-' + ym.replace('-', '') + '-0001', '05/' + ym.slice(5, 7) + '/' + ym.slice(0, 4), 'Instalação Padrão', nomeEq, 'Porto', '10:30'],
+      ['WO-' + ym.replace('-', '') + '-0002', '05/' + ym.slice(5, 7) + '/' + ym.slice(0, 4), 'Troca de Drop', nomeEq, 'Maia', '14:15'],
+      ['WO-' + ym.replace('-', '') + '-0003', '06/' + ym.slice(5, 7) + '/' + ym.slice(0, 4), 'Instalação 1P', nomeEq, 'Gaia', '18:30']
+    ];
+    if (window.XLSX) {
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws['!cols'] = [{ wch: 20 }, { wch: 14 }, { wch: 22 }, { wch: 24 }, { wch: 16 }, { wch: 10 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Auto_Equipa');
+      XLSX.writeFile(wb, 'Modelo_Auto_Equipa_' + ym + '.xlsx');
+    } else {
+      const csv = rows.map(r => r.join(';')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'Modelo_Auto_Equipa_' + ym + '.csv';
+      a.click();
+    }
+  }
+
+  /* ---------- PASSO 2: Conferência com Auto da Empreiteira (Ignora valores €, valida só se está a pagar) ---------- */
+  function avaliarLinhaEmpreiteiraPaga(val, colPagoIdx) {
+    if (colPagoIdx === -1) return { paga: true, detalhe: 'Na lista de pagamento' };
+    const rawStr = String(val == null ? '' : val).trim();
+    if (!rawStr) return { paga: false, detalhe: 'Sem confirmação de pagamento (vazio)' };
+    const st = stripAccents(rawStr);
+    // Palavras explícitas de recusa / não pagamento / glosa
+    const REJEICOES = ['nao pag', 'rejeit', 'recus', 'glos', 'anul', 'cancel', 'insuc', 'nao fatur', 'nao valid', 'retorn', 'devolv', 'estorn', 'zero', 'falso', 'false'];
+    if (st === 'nao' || st === 'n' || REJEICOES.some(w => st.includes(w))) {
+      return { paga: false, detalhe: 'Empreiteira indicou: ' + rawStr };
+    }
+    // Se a coluna selecionada for numérica (ex.: Valor Pago pela empreiteira), usa APENAS para verificar > 0 vs <= 0 (nunca usa o valor em € para o técnico!)
+    const n = parseNumeroFlex(val);
+    if (!isNaN(n) && /\d/.test(rawStr)) {
+      return n > 0
+        ? { paga: true, detalhe: 'Empreiteira está a pagar (valor da empreiteira ignorado)' }
+        : { paga: false, detalhe: 'Valor a pagar zero/negativo no auto da empreiteira' };
+    }
+    return { paga: true, detalhe: 'Empreiteira está a pagar (' + rawStr + ')' };
+  }
+
+  function prepararConferenciaEmpreiteira(wbObj, origemNome) {
+    const firstSheet = wbObj.sheetNames[0] || '';
+    const det = detetarCabecalhoEColunas(wbObj.sheets[firstSheet] || []);
+    S.confRaw = {
+      origemNome: origemNome || 'Auto Empreiteira',
+      sheetNames: wbObj.sheetNames,
+      sheets: wbObj.sheets,
+      selSheet: firstSheet,
+      headers: det.headers,
+      colWo: det.colWo,
+      colPago: det.colPago
+    };
+    $('#btn-limpar-conf').hidden = false;
+    renderMapperEmpreiteira();
+  }
+
+  function extrairMapaEmpreiteira() {
+    const cr = S.confRaw;
+    if (!cr) return { pagas: new Map(), naoPagas: new Map() };
+    const rows = cr.sheets[cr.selSheet] || [];
+    const det = detetarCabecalhoEColunas(rows);
+    const pagas = new Map(), naoPagas = new Map();
+
+    det.dataRows.forEach(r => {
+      const rawWo = cr.colWo >= 0 ? r[cr.colWo] : '';
+      let woId = normWoId(rawWo);
+      // Fallback: procurar referência WO-... na linha caso a célula estivesse noutra coluna
+      if (!woId) {
+        for (const c of r) {
+          const m = String(c || '').toUpperCase().match(/\bWO-[A-Z0-9._-]{3,28}\b/);
+          if (m) { woId = m[0]; break; }
+        }
+      }
+      if (!woId) return;
+
+      const statusInfo = avaliarLinhaEmpreiteiraPaga(cr.colPago >= 0 ? r[cr.colPago] : '', cr.colPago);
+      const resumoLinha = r.filter(x => String(x == null ? '' : x).trim() !== '').slice(0, 4).join(' · ');
+      if (statusInfo.paga) {
+        pagas.set(woId, { id: woId, detalhe: statusInfo.detalhe, linha: resumoLinha });
+        naoPagas.delete(woId);
+      } else if (!pagas.has(woId)) {
+        naoPagas.set(woId, { id: woId, detalhe: statusInfo.detalhe, linha: resumoLinha });
+      }
+    });
+
+    return { pagas, naoPagas };
+  }
+
+  function renderMapperEmpreiteira() {
+    const el = $('#conf-mapper'), cr = S.confRaw;
+    if (!el) return;
+    if (!cr) { el.innerHTML = ''; return; }
+
+    const colOpts = (selIdx, noneLabel) => {
+      let out = noneLabel ? '<option value="-1"' + (selIdx === -1 ? ' selected' : '') + '>' + esc(noneLabel) + '</option>' : '';
+      cr.headers.forEach((h, idx) => {
+        out += '<option value="' + idx + '"' + (selIdx === idx ? ' selected' : '') + '>' + esc(h) + '</option>';
+      });
+      return out;
+    };
+
+    const { pagas, naoPagas } = extrairMapaEmpreiteira();
+
+    let h = '<div class="cfg-box">' +
+      '<div class="row" style="justify-content:space-between">' +
+      '<strong>Leitura do Auto da Empreiteira · ' + esc(cr.origemNome) + '</strong>' +
+      (cr.sheetNames.length > 1
+        ? '<div class="row"><label for="conf-sheet">Folha:</label><select id="conf-sheet">' +
+          cr.sheetNames.map(s => '<option value="' + esc(s) + '"' + (cr.selSheet === s ? ' selected' : '') + '>' + esc(s) + '</option>').join('') +
+          '</select></div>'
+        : '') +
+      '</div>' +
+      '<div class="grid-form">' +
+      '<div class="field"><label>Coluna do Nº da WO</label><select id="conf-col-wo">' + colOpts(cr.colWo, '') + '</select></div>' +
+      '<div class="field"><label>Verificar se a Empreiteira está a pagar por:</label>' +
+      '<select id="conf-col-pago">' + colOpts(cr.colPago, 'Todas as WOs listadas no ficheiro estão a ser pagas') + '</select></div>' +
+      '</div>' +
+      '<div class="row" style="justify-content:space-between;margin-top:4px">' +
+      '<div class="row">' +
+      pill('ok', pagas.size + ' WOs a pagar pela empreiteira') +
+      (naoPagas.size > 0 ? pill('bad', naoPagas.size + ' WOs recusadas / valor zero no auto') : '') +
+      '<span class="small muted">Valores monetários da empreiteira ignorados · Pagamento técnico = Configuração da Brigada</span>' +
+      '</div>' +
+      '<button type="button" class="btn pri" data-act="executar-conferencia"' + (pagas.size === 0 && naoPagas.size === 0 ? ' disabled' : '') + '>Validar WOs Pagas no Notion</button>' +
+      '</div></div>';
+
+    el.innerHTML = h;
+    const sh = $('#conf-sheet'), cWo = $('#conf-col-wo'), cPg = $('#conf-col-pago');
+    if (sh) sh.addEventListener('change', e => {
+      cr.selSheet = e.target.value;
+      const d = detetarCabecalhoEColunas(cr.sheets[cr.selSheet] || []);
+      cr.headers = d.headers; cr.colWo = d.colWo; cr.colPago = d.colPago;
+      renderMapperEmpreiteira();
+    });
+    if (cWo) cWo.addEventListener('change', e => { cr.colWo = parseInt(e.target.value, 10); renderMapperEmpreiteira(); });
+    if (cPg) cPg.addEventListener('change', e => { cr.colPago = parseInt(e.target.value, 10); renderMapperEmpreiteira(); });
+  }
+
+  async function executarConferenciaEmpreiteira() {
+    const { pagas, naoPagas } = extrairMapaEmpreiteira();
+    if (!pagas.size && !naoPagas.size) {
+      S.conferencia = { vazio: true };
+      return renderConferencia();
+    }
+
+    const strict = $('#conf-strict') ? $('#conf-strict').checked : true;
     const emp = $('#a-emp').value;
     const listaMes = wosMes().filter(w => !emp || woEmpreiteira(w) === emp);
-    const mapInterno = new Map();
-    listaMes.forEach(w => mapInterno.set(w.id.toUpperCase(), w));
 
-    const batem = [], divergencias = [], soEmpreiteira = [], soTecnico = [];
-    encontradas.forEach((info, id) => {
-      const w = mapInterno.get(id);
-      if (!w) soEmpreiteira.push({ id, linha: info.linha });
-      else if (w.estado === 'concluida') batem.push(w);
-      else divergencias.push({ w, linha: info.linha });
-    });
+    // Mapear WOs internas por ID exato e por chave sem prefixo WO- para evitar falsas divergências de formatação
+    const mapExact = new Map(), mapCore = new Map();
     listaMes.forEach(w => {
-      if (w.estado === 'concluida' && !encontradas.has(w.id.toUpperCase())) soTecnico.push(w);
+      const up = w.id.toUpperCase();
+      mapExact.set(up, w);
+      const core = woCoreKey(up);
+      if (core && !mapCore.has(core)) mapCore.set(core, w);
     });
 
-    const paraValidarAuto = batem.filter(w => (!w.validada || w.pendencia) && !bloqueada(w));
+    const findInternalWo = extId => mapExact.get(extId) || mapCore.get(woCoreKey(extId)) || null;
+
+    const batem = [], divergencias = [], soEmpreiteira = [], recusadasEmpreiteira = [], soTecnico = [];
+    const matchedInternalIds = new Set();
+
+    pagas.forEach((info, extId) => {
+      const w = findInternalWo(extId);
+      if (!w) {
+        soEmpreiteira.push(info);
+      } else {
+        matchedInternalIds.add(w.id);
+        if (w.estado === 'concluida') batem.push(w);
+        else divergencias.push({ w, info });
+      }
+    });
+
+    naoPagas.forEach((info, extId) => {
+      const w = findInternalWo(extId);
+      if (w) {
+        matchedInternalIds.add(w.id);
+        recusadasEmpreiteira.push({ w, info });
+      }
+    });
+
+    listaMes.forEach(w => {
+      if (w.estado === 'concluida' && !matchedInternalIds.has(w.id)) {
+        soTecnico.push(w);
+      }
+    });
+
+    // Montar lote de atualizações no Notion:
+    // 1. Validar todas em `batem` (que a empreiteira está a pagar!)
+    // 2. Se `strict` ativo, retirar validação às que estavam validadas mas a empreiteira NÃO está a pagar (`recusadasEmpreiteira` + `soTecnico`)
+    const itemsSync = [];
+    batem.forEach(w => {
+      if ((!w.validada || w.pendencia || Number(w.validados) !== Number(w.pontos)) && !bloqueada(w)) {
+        itemsSync.push({ id: w.id, pageId: w.pageId, data: w.data, empreiteira: woEmpreiteira(w), pontos: w.pontos, validate: true });
+      }
+    });
+
+    let desvalidadasCount = 0;
+    if (strict) {
+      recusadasEmpreiteira.forEach(({ w, info }) => {
+        if (w.validada && !bloqueada(w)) {
+          itemsSync.push({ id: w.id, pageId: w.pageId, data: w.data, empreiteira: woEmpreiteira(w), pontos: w.pontos, validate: false, motivo: info.detalhe });
+          desvalidadasCount++;
+        }
+      });
+      soTecnico.forEach(w => {
+        if (w.validada && !bloqueada(w)) {
+          itemsSync.push({ id: w.id, pageId: w.pageId, data: w.data, empreiteira: woEmpreiteira(w), pontos: w.pontos, validate: false, motivo: 'Ausente no auto de pagamento da empreiteira' });
+          desvalidadasCount++;
+        }
+      });
+    }
+
     let autoValidCount = 0;
-    if (paraValidarAuto.length) {
-      setSyncMsg('A validar automaticamente ' + paraValidarAuto.length + ' WOs no Notion…');
+    if (itemsSync.length) {
+      const elRes = $('#conf-resultado');
+      const CHUNK = 12;
       try {
-        await apiCall('batchValidateWos', { ids: paraValidarAuto.map(w => w.id) });
-        paraValidarAuto.forEach(w => {
-          w.validados = w.pontos;
-          w.validada = true;
-          w.pendencia = false;
+        for (let i = 0; i < itemsSync.length; i += CHUNK) {
+          const slice = itemsSync.slice(i, i + CHUNK);
+          const pct = Math.round((i / itemsSync.length) * 100);
+          elRes.innerHTML = '<div class="prog-wrap"><div class="row" style="justify-content:space-between"><span class="small"><strong>A atualizar validações no Notion…</strong> (' + i + ' de ' + itemsSync.length + ')</span><span class="small mono">' + pct + '%</span></div><div class="prog-bar"><div class="prog-fill" style="width:' + pct + '%"></div></div></div>';
+          await apiCall('batchValidateWos', { items: slice });
+        }
+        // Atualizar estado local em memória
+        batem.forEach(w => {
+          if (!bloqueada(w)) {
+            if (!w.validada || w.pendencia) autoValidCount++;
+            w.validada = true;
+            w.validados = w.pontos;
+            w.pendencia = false;
+          }
         });
-        autoValidCount = paraValidarAuto.length;
-        setSyncMsg(autoValidCount + ' WOs validadas automaticamente no Notion.', 'ok');
+        if (strict) {
+          recusadasEmpreiteira.forEach(({ w, info }) => {
+            if (!bloqueada(w) && w.validada) { w.validada = false; w.validados = 0; w.motivo = info.detalhe; }
+          });
+          soTecnico.forEach(w => {
+            if (!bloqueada(w) && w.validada) { w.validada = false; w.validados = 0; }
+          });
+        }
+        setSyncMsg('Conferência com auto da empreiteira aplicada no Notion.', 'ok');
       } catch (err) {
-        setSyncMsg('Erro ao validar lote no Notion: ' + err.message, 'bad');
+        setSyncMsg('Erro ao gravar conferência no Notion: ' + err.message, 'bad');
       }
     }
 
-    S.conferencia = { totalExcel: encontradas.size, batem, divergencias, soEmpreiteira, soTecnico, autoValidCount };
-    $('#btn-limpar-conf').hidden = false;
+    S.conferencia = {
+      vazio: false,
+      totalPagasExcel: pagas.size,
+      batem,
+      divergencias,
+      recusadasEmpreiteira,
+      soEmpreiteira,
+      soTecnico,
+      autoValidCount,
+      desvalidadasCount
+    };
     renderAll();
+  }
+
+  async function processarTextoEmpreiteira(rawText) {
+    if (!String(rawText || '').trim()) return;
+    const wbObj = lerWorkbookDeTexto(rawText);
+    prepararConferenciaEmpreiteira(wbObj, 'Texto Colado da Empreiteira');
+    await executarConferenciaEmpreiteira();
   }
 
   function renderConferencia() {
     const el = $('#conf-resultado'), c = S.conferencia;
+    if (!el) return;
     if (!c) { el.innerHTML = ''; return; }
-    if (!c.totalExcel) {
-      el.innerHTML = '<div class="msg warn">Nenhuma referência de WO (formato WO-...) foi encontrada no ficheiro ou texto carregado.</div>';
+    if (c.vazio) {
+      el.innerHTML = '<div class="msg warn">Nenhuma referência de WO foi encontrada no ficheiro ou texto da empreiteira. Verifique a coluna selecionada acima.</div>';
       return;
     }
 
+    // Calcular total a pagar às brigadas referente às WOs pagas pela empreiteira (pelos valores configurados em cada brigada!)
+    let totPtsPagas = 0, totEurBrigadas = 0;
+    c.batem.forEach(w => {
+      const mB = calcWoUnidadeEquipa(w, w.equipa);
+      totPtsPagas = round2(totPtsPagas + Number(w.validados || w.pontos || 0));
+      if (mB.modo === 'valor') totEurBrigadas = round2(totEurBrigadas + mB.validado);
+    });
+
     let h = '<div class="kpis" style="margin-bottom:12px">' +
-      '<div class="kpi"><div class="l">Batem certo (Validadas)</div><div class="v" style="color:var(--ok)">' + c.batem.length + '</div><div class="s">validadas automaticamente</div></div>' +
-      '<div class="kpi"><div class="l">Divergências</div><div class="v" style="color:var(--warn)">' + c.divergencias.length + '</div><div class="s">no Excel, mas não concluídas aqui</div></div>' +
-      '<div class="kpi"><div class="l">Só na equipa</div><div class="v" style="color:var(--bad)">' + c.soTecnico.length + '</div><div class="s">concluídas aqui, ausentes no Excel</div></div>' +
-      '<div class="kpi"><div class="l">Só na empreiteira</div><div class="v">' + c.soEmpreiteira.length + '</div><div class="s">no Excel, sem registo neste mês</div></div>' +
+      '<div class="kpi"><div class="l">Pagas pela Empreiteira</div><div class="v" style="color:var(--ok)">' + c.batem.length + '</div><div class="s">' + fmtPts(totPtsPagas) + ' pts' + (totEurBrigadas > 0 ? ' · ' + fmtEur(totEurBrigadas) + ' (brigadas €)' : ' validadas nas brigadas') + '</div></div>' +
+      '<div class="kpi"><div class="l">Não Pagas / Glosadas</div><div class="v" style="color:var(--bad)">' + c.recusadasEmpreiteira.length + '</div><div class="s">recusadas ou 0€ na empreiteira</div></div>' +
+      '<div class="kpi"><div class="l">Ausentes na Empreiteira</div><div class="v" style="color:var(--bad)">' + c.soTecnico.length + '</div><div class="s">lançadas na equipa, fora do auto</div></div>' +
+      '<div class="kpi"><div class="l">Pagas s/ Registo Equipa</div><div class="v" style="color:var(--info)">' + c.soEmpreiteira.length + '</div><div class="s">' + (c.divergencias.length ? '+ ' + c.divergencias.length + ' c/ estado divergente' : 'no auto, sem equipa atribuída') + '</div></div>' +
       '</div>';
 
-    if (c.autoValidCount > 0) {
-      h += '<div class="msg ok" style="margin-bottom:12px"><strong>Validação automática concluída:</strong> ' + c.autoValidCount + ' WO(s) com sucesso que coincidiram com o auto da empreiteira foram validadas automaticamente no Notion.</div>';
+    if (c.autoValidCount > 0 || c.desvalidadasCount > 0) {
+      h += '<div class="msg ok" style="margin-bottom:12px"><strong>Conferência sincronizada com o Notion:</strong> ' +
+        c.batem.length + ' WO(s) pagas pela empreiteira estão validadas com os valores configurados em cada brigada' +
+        (c.desvalidadasCount > 0 ? ' e <strong>' + c.desvalidadasCount + ' WO(s)</strong> não pagas pela empreiteira tiveram a validação retirada' : '') + '.</div>';
     }
 
-    if (c.divergencias.length || c.soTecnico.length || c.soEmpreiteira.length) {
-      h += '<div class="tw"><table><thead><tr><th>WO</th><th>Situação</th><th>Equipa / Serviço</th><th>Detalhe</th></tr></thead><tbody>';
+    if (c.soEmpreiteira.length > 0 && equipasAtivas().length > 0) {
+      const optEq = equipasAtivas().map(e => '<option value="' + esc(e.nif) + '">' + esc(e.nome + ' (' + e.empreiteira + ')') + '</option>').join('');
+      const optTp = Object.keys(TIPOS).map(k => '<option value="' + k + '">' + esc(TIPOS[k].nome) + '</option>').join('');
+      h += '<div class="cfg-box" style="margin-bottom:12px">' +
+        '<div class="row" style="justify-content:space-between;flex-wrap:wrap">' +
+        '<div><strong>Lançar WOs pagas pela empreiteira que faltavam no registo (' + c.soEmpreiteira.length + ')</strong>' +
+        '<div class="small muted">Se quiser creditar estas WOs a uma brigada (com o valor configurado na brigada), escolha abaixo e lance num clique:</div></div>' +
+        '<div class="row">' +
+        '<select id="add-miss-eq">' + optEq + '</select>' +
+        '<select id="add-miss-tp">' + optTp + '</select>' +
+        '<button type="button" class="btn sm pri" data-act="lancar-faltantes-emp">Lançar ' + c.soEmpreiteira.length + ' WO(s) Validadas na Brigada</button>' +
+        '</div></div></div>';
+    }
+
+    if (c.recusadasEmpreiteira.length || c.divergencias.length || c.soTecnico.length || c.soEmpreiteira.length) {
+      h += '<div class="tw"><table><thead><tr><th>WO</th><th>Situação</th><th>Brigada &amp; Valor Configurado</th><th>Detalhe / Ação Rápida</th></tr></thead><tbody>';
+
+      c.recusadasEmpreiteira.forEach(({ w, info }) => {
+        const mB = calcWoUnidadeEquipa(w, w.equipa);
+        h += '<tr><td class="mono"><button type="button" class="linkbtn" data-act="abrir-wo" data-id="' + esc(w.id) + '">' + esc(w.id) + '</button></td>' +
+          '<td>' + pill('bad', 'Não Paga pela Empreiteira') + '</td>' +
+          '<td>' + esc(eqCurto(w.equipa)) + ' · <span class="muted">' + fmtUnid(mB.previsto, mB.modo) + ' (não validado)</span></td>' +
+          '<td>' + esc(info.detalhe) + '</td></tr>';
+      });
+
       c.divergencias.forEach(({ w }) => {
+        const mB = calcWoUnidadeEquipa(Object.assign({}, w, { estado: 'concluida', validada: false }), w.equipa);
         h += '<tr><td class="mono"><button type="button" class="linkbtn" data-act="abrir-wo" data-id="' + esc(w.id) + '">' + esc(w.id) + '</button></td>' +
-          '<td>' + pill('warn', 'Divergência de estado') + '</td><td>' + esc(eqCurto(w.equipa)) + ' · ' + esc(TIPOS[w.tipo].nome) + '</td><td>Está como "' + esc(ESTADOS[w.estado].nome) + '" no portal, mas consta no auto da empreiteira.</td></tr>';
+          '<td>' + pill('warn', 'Paga na Empreiteira · ' + ESTADOS[w.estado].nome + ' aqui') + '</td>' +
+          '<td>' + esc(eqCurto(w.equipa)) + ' · ' + esc(TIPOS[w.tipo].nome) + ' (' + fmtUnid(mB.previsto, mB.modo) + ')</td>' +
+          '<td><button type="button" class="btn sm pri" data-act="forcar-val-wo" data-id="' + esc(w.id) + '">Marcar Concluída &amp; Validar</button></td></tr>';
       });
+
       c.soTecnico.forEach(w => {
+        const mB = calcWoUnidadeEquipa(w, w.equipa);
         h += '<tr><td class="mono"><button type="button" class="linkbtn" data-act="abrir-wo" data-id="' + esc(w.id) + '">' + esc(w.id) + '</button></td>' +
-          '<td>' + pill('bad', 'Não consta no Excel') + '</td><td>' + esc(eqCurto(w.equipa)) + ' · ' + esc(TIPOS[w.tipo].nome) + '</td><td>Registada pela equipa (' + fmtPts(w.pontos) + ' pts), mas não veio no ficheiro da empreiteira.</td></tr>';
+          '<td>' + pill('bad', 'Ausente no Auto da Empreiteira') + '</td>' +
+          '<td>' + esc(eqCurto(w.equipa)) + ' · ' + esc(TIPOS[w.tipo].nome) + ' (' + fmtUnid(mB.previsto, mB.modo) + ')</td>' +
+          '<td>Não consta a pagamento no ficheiro da empreiteira (' + (w.validada ? 'permanece validada' : 'não validada') + ').</td></tr>';
       });
-      c.soEmpreiteira.forEach(x => {
-        h += '<tr><td class="mono">' + esc(x.id) + '</td><td>' + pill('info', 'Não registada no mês') + '</td><td>–</td><td class="small muted">' + esc(x.linha) + '</td></tr>';
+
+      c.soEmpreiteira.slice(0, 60).forEach(x => {
+        h += '<tr><td class="mono">' + esc(x.id) + '</td><td>' + pill('info', 'Paga na Empreiteira · Sem equipa') + '</td><td>–</td><td class="small muted">' + esc(x.linha) + '</td></tr>';
       });
+
       h += '</tbody></table></div>';
     } else {
-      h += '<div class="msg ok">100% das WOs do ficheiro coincidem e estão validadas sem divergências.</div>';
+      h += '<div class="msg ok">100% das WOs coincidem com o pagamento da empreiteira e estão validadas com os valores configurados nas brigadas!</div>';
     }
     el.innerHTML = h;
   }
 
-  /* ---------- Autos mensais ---------- */
+  /* ---------- PASSO 3: Auto Consolidado & Pagamento às Brigadas (Valores Configurados na Brigada) ---------- */
   function calcAuto() {
     const emp = $('#a-emp').value, lista = wosMes().filter(w => !emp || woEmpreiteira(w) === emp);
     const linhas = Object.keys(TIPOS).map(k => {
       const ws = lista.filter(w => w.tipo === k && faturavel(w));
       const pts = round2(ws.reduce((a, w) => a + Number(w.validados || 0), 0));
-      return { k, wos: ws.length, base: TIPOS[k].pts, pts };
+      const eurValBrigadas = round2(ws.reduce((a, w) => {
+        const mB = calcWoUnidadeEquipa(w, w.equipa);
+        return a + (mB.modo === 'valor' ? mB.validado : 0);
+      }, 0));
+      return { k, wos: ws.length, base: TIPOS[k].pts, pts, eurValBrigadas };
     });
+
     const porEq = equipasAtivas().filter(e => !emp || e.empreiteira === emp).map(e => {
+      const cfg = getTeamCfg(e.nif);
       const ws = lista.filter(w => w.equipa === e.nif && faturavel(w));
       const p = round2(ws.reduce((a, w) => a + Number(w.validados || 0), 0));
-      return { e, wos: ws.length, p };
+      const eur = round2(ws.reduce((a, w) => a + calcWoValorEuro(w, cfg).validado, 0));
+      const premio = cfg.contrato === 'pontos' ? calcPremioPontos(p) : null;
+      return { e, cfg, wos: ws.length, p, eur, premio };
     });
+
     const totalPts = round2(linhas.reduce((a, l) => a + l.pts, 0));
+    const totalEurContratoValor = round2(porEq.reduce((a, x) => a + (x.cfg.contrato === 'valor' ? x.eur : 0), 0));
     const rejeit = round2(lista.filter(faturavel).reduce((a, w) => a + Math.max(0, Number(w.pontos || 0) - Number(w.validados || 0)), 0));
     return {
-      emp, lista, linhas, porEq, totalPts,
+      emp, lista, linhas, porEq, totalPts, totalEurContratoValor,
       ins: lista.filter(w => w.estado === 'insucesso'),
       abertas: lista.filter(aberta).length,
       pvd: lista.filter(porValidar).length,
       rejeit
     };
   }
+
   function renderAutos() {
     const a = calcAuto(), fechado = a.emp && S.fechados[chaveAuto(S.mes, a.emp)];
-    $('#a-estado').innerHTML = !a.emp ? '<span class="muted">Escolha uma empreiteira para fechar o auto.</span>' : fechado ? pill('ok', 'Auto fechado') : pill('warn', 'Aguarda conferência / fecho');
-    let h = '<div class="panel"><div class="panel-head"><h2>Auto de pontos · ' + esc(mesLabel(S.mes)) + (a.emp ? ' · ' + esc(a.emp) : ' · todas as empreiteiras') + '</h2><span class="small muted">Inclui acréscimos de Pós-Horário (+25%) e Sábado (+50% / +75%)</span></div><div class="tw"><table><thead><tr><th>Tipo de Serviço</th><th class="n">Pontos Base</th><th class="n">WOs validadas</th><th class="n">Total Pontos (c/ regras)</th></tr></thead><tbody>' +
-      a.linhas.map(l => '<tr><td>' + esc(TIPOS[l.k].nome) + '</td><td class="n">' + fmtPts(l.base) + ' pts</td><td class="n">' + l.wos + '</td><td class="n"><strong>' + fmtPts(l.pts) + ' pts</strong></td></tr>').join('') +
-      '</tbody><tfoot><tr><td colspan="2">Total de pontos validados no auto</td><td class="n">' + a.linhas.reduce((x, l) => x + l.wos, 0) + '</td><td class="n">' + fmtPts(a.totalPts) + ' pts</td></tr></tfoot></table></div></div>';
+    if ($('#a-mes-livre') && $('#a-mes-livre').value !== S.mes) $('#a-mes-livre').value = S.mes;
+    if ($('#imp-eq-mes') && !$('#imp-eq-mes').dataset.touched) $('#imp-eq-mes').value = S.mes;
 
-    h += '<div class="cols"><div class="panel"><div class="panel-head"><h2>Pontuação por equipa</h2></div><div class="tw"><table><thead><tr><th>Equipa</th><th>Empreiteira</th><th class="n">WOs validadas</th><th class="n">Pontos validados</th></tr></thead><tbody>' +
-      a.porEq.map(x => '<tr><td>' + esc(x.e.nome) + (x.e.zona ? ' <span class="muted small">· ' + esc(x.e.zona) + '</span>' : '') + '</td><td>' + esc(x.e.empreiteira) + '</td><td class="n">' + x.wos + '</td><td class="n"><strong>' + fmtPts(x.p) + ' pts</strong></td></tr>').join('') + '</tbody></table></div></div>' +
-      '<div class="panel"><div class="panel-head"><h2>Fora do auto (Regra de Ouro)</h2></div>' +
-      '<p style="margin:0 0 6px">' + pill('bad', a.ins.length + ' insucessos') + ' sem retorno/validação</p>' +
+    $('#a-estado').innerHTML = !a.emp ? '<span class="muted">Escolha uma empreiteira para fechar o auto.</span>' : fechado ? pill('ok', 'Auto fechado') : pill('warn', 'Aguarda conferência / fecho');
+
+    // Tabela Principal: Apuramento por Brigada com o Valor Exato Configurado na Brigada
+    let h = '<div class="panel">' +
+      '<div class="panel-head"><div><div class="row" style="gap:8px;margin-bottom:3px"><span class="step-tag">3º Resumo Final</span><h2>Apuramento por Brigada · ' + esc(mesLabel(S.mes)) + (a.emp ? ' · ' + esc(a.emp) : ' · todas as empreiteiras') + '</h2></div>' +
+      '<span class="small muted">Contabiliza apenas WOs validadas (pagas pela empreiteira), remuneradas pelos valores configurados em cada brigada.</span></div></div>' +
+      '<div class="tw"><table><thead><tr><th>Brigada / Equipa</th><th>Empreiteira</th><th>Perfil da Brigada</th><th class="n">WOs Validadas</th><th class="n">Pontos Validados</th><th class="n">Valor da Brigada (Configurado)</th></tr></thead><tbody>' +
+      (a.porEq.length ? a.porEq.map(x => {
+        const isVal = x.cfg.contrato === 'valor';
+        const colRemun = isVal
+          ? '<strong style="color:var(--ok)">' + fmtEur(x.eur) + '</strong><div class="small muted">Tabela € da brigada</div>'
+          : '<strong>' + fmtPts(x.p) + ' pts</strong>' + (x.premio && x.premio.valor > 0 ? '<div class="small" style="color:var(--ok)">Prémio: ' + fmtEur(x.premio.valor) + '</div>' : '<div class="small muted">Contrato por Pontos</div>');
+        return '<tr><td><strong>' + esc(x.e.nome) + '</strong>' + (x.e.zona ? ' <span class="muted small">· ' + esc(x.e.zona) + '</span>' : '') + '</td>' +
+          '<td>' + esc(x.e.empreiteira || '–') + '</td>' +
+          '<td>' + pill(isVal ? 'ok' : 'warn', isVal ? 'Valor por Serviço (€)' : 'Por Pontuação') + ' <span class="small muted">' + (x.cfg.tipoEquipa === 'individual' ? 'Ind.' : 'Dupla') + '</span></td>' +
+          '<td class="n">' + x.wos + '</td>' +
+          '<td class="n">' + fmtPts(x.p) + ' pts</td>' +
+          '<td class="n">' + colRemun + '</td></tr>';
+      }).join('') : '<tr><td colspan="6" class="empty">Nenhuma brigada registada para este filtro.</td></tr>') +
+      '</tbody><tfoot><tr><td colspan="3">Totais consolidados do auto</td>' +
+      '<td class="n">' + a.porEq.reduce((s, x) => s + x.wos, 0) + '</td>' +
+      '<td class="n">' + fmtPts(a.totalPts) + ' pts</td>' +
+      '<td class="n">' + (a.totalEurContratoValor > 0 ? fmtEur(a.totalEurContratoValor) + ' (contratos €)' : fmtPts(a.totalPts) + ' pts') + '</td></tr></tfoot></table></div></div>';
+
+    // Detalhe por Tipo de Serviço + Fora do Auto
+    h += '<div class="cols"><div class="panel"><div class="panel-head"><h2>Serviços Validados no Auto</h2><span class="small muted">Inclui bónus de horário conforme regra da brigada</span></div><div class="tw"><table><thead><tr><th>Tipo de Serviço</th><th class="n">WOs Validadas</th><th class="n">Total Pontos</th><th class="n">Subtotal Brigadas (€)</th></tr></thead><tbody>' +
+      a.linhas.map(l => '<tr><td>' + esc(TIPOS[l.k].nome) + '</td><td class="n">' + l.wos + '</td><td class="n"><strong>' + fmtPts(l.pts) + ' pts</strong></td><td class="n">' + (l.eurValBrigadas > 0 ? fmtEur(l.eurValBrigadas) : '–') + '</td></tr>').join('') +
+      '</tbody><tfoot><tr><td>Total</td><td class="n">' + a.linhas.reduce((x, l) => x + l.wos, 0) + '</td><td class="n">' + fmtPts(a.totalPts) + ' pts</td><td class="n">' + (a.totalEurContratoValor > 0 ? fmtEur(a.totalEurContratoValor) : '–') + '</td></tr></tfoot></table></div></div>' +
+      '<div class="panel"><div class="panel-head"><h2>Fora do Auto (Não Faturável)</h2></div>' +
+      '<p style="margin:0 0 6px">' + pill(a.pvd ? 'warn' : 'ok', a.pvd + ' por validar') + (a.pvd ? ' (aguardam pagamento da empreiteira)' : ' (tudo conferido)') + '</p>' +
+      '<p style="margin:0 0 6px">' + pill('bad', a.ins.length + ' insucessos') + ' sem validação</p>' +
       '<p style="margin:0 0 6px">' + pill(a.rejeit > 0 ? 'warn' : 'mut', fmtPts(a.rejeit) + ' pts descontados') + ' na validação</p>' +
-      '<p style="margin:0 0 6px">' + pill(a.pvd ? 'warn' : 'ok', a.pvd + ' por validar') + (a.pvd ? ' enviadas pelas equipas' : '') + '</p>' +
       '<p style="margin:0">' + pill(a.abertas ? 'warn' : 'ok', a.abertas + ' WOs abertas') + (a.abertas ? ' ainda por fechar' : '') + '</p></div></div>';
 
     const pode = a.emp && !fechado && a.abertas === 0 && a.pvd === 0;
-    h += '<div class="panel"><div class="row">' + (fechado ? '<button type="button" class="btn" data-act="reabrir-auto">Reabrir auto</button>' : '<button type="button" class="btn pri" data-act="fechar-auto"' + (pode ? '' : ' disabled') + '>Fechar auto do mês</button>') +
-      '<button type="button" class="btn" data-act="copiar-auto">Copiar tabela de pontos</button><span class="small muted">' +
-      (!a.emp ? 'Selecione uma empreiteira para fechar.' : fechado ? 'Fechado: as WOs desta empreiteira e mês estão bloqueadas.' : (a.abertas || a.pvd) ? 'Conclua e valide todas as WOs antes de fechar.' : 'Ao fechar, as WOs desta empreiteira e mês ficam bloqueadas.') + '</span></div>' +
+    h += '<div class="panel"><div class="row">' +
+      (fechado ? '<button type="button" class="btn" data-act="reabrir-auto">Reabrir auto</button>' : '<button type="button" class="btn pri" data-act="fechar-auto"' + (pode ? '' : ' disabled') + '>Fechar auto do mês</button>') +
+      '<button type="button" class="btn" data-act="exportar-auto-xlsx">Exportar Auto das Brigadas (.xlsx)</button>' +
+      '<button type="button" class="btn" data-act="copiar-auto">Copiar resumo</button>' +
+      '<span class="small muted">' +
+      (!a.emp ? 'Selecione uma empreiteira para fechar.' : fechado ? 'Fechado: as WOs desta empreiteira e mês estão bloqueadas.' : (a.abertas || a.pvd) ? 'Nota: ainda existem WOs abertas ou não pagas/por validar.' : 'Ao fechar, as WOs desta empreiteira e mês ficam bloqueadas.') + '</span></div>' +
       (S.copiaTxt ? '<textarea class="copy" id="copia-area" readonly aria-label="Texto do auto para copiar" style="margin-top:12px">' + esc(S.copiaTxt) + '</textarea>' : '') + '</div>';
+
     $('#auto-tab').innerHTML = h;
     if (S.copiaTxt) { const ta = $('#copia-area'); if (ta) { ta.focus(); ta.select(); } }
   }
+
   function textoAuto() {
     const a = calcAuto();
-    const rows = [['Tipo de Serviço', 'Pontos Base', 'WOs validadas', 'Total Pontos']]
-      .concat(a.linhas.map(l => [TIPOS[l.k].nome, fmtPts(l.base), l.wos, fmtPts(l.pts)]), [['Total', '', a.linhas.reduce((x, l) => x + l.wos, 0), fmtPts(a.totalPts)]]);
-    return 'Auto de pontos ' + mesLabel(S.mes) + (a.emp ? ' - ' + a.emp : '') + '\n' + rows.map(r => r.join('\t')).join('\n');
+    const rows = [['Brigada', 'Empreiteira', 'Contrato', 'WOs Validadas', 'Pontos Validados', 'Valor Configurado na Brigada']]
+      .concat(a.porEq.map(x => [
+        x.e.nome,
+        x.e.empreiteira || '',
+        x.cfg.contrato === 'valor' ? 'Valor (€)' : 'Pontuação',
+        x.wos,
+        fmtPts(x.p),
+        x.cfg.contrato === 'valor' ? fmtEur(x.eur) : (fmtPts(x.p) + ' pts')
+      ]));
+    return 'Auto das Brigadas · ' + mesLabel(S.mes) + (a.emp ? ' · ' + a.emp : '') + '\n' + rows.map(r => r.join('\t')).join('\n');
   }
+
+  function exportarAutoExcel() {
+    const a = calcAuto();
+    if (!window.XLSX) { S.copiaTxt = textoAuto(); return renderAutos(); }
+    const resumoRows = [
+      ['Auto Consolidado das Brigadas · ' + mesLabel(S.mes) + (a.emp ? ' (' + a.emp + ')' : '')],
+      [],
+      ['Brigada / Equipa', 'NIF', 'Empreiteira', 'Modelo Contrato', 'Composição', 'WOs Pagas / Validadas', 'Pontos Validados', 'Valor € (Contrato Valor)', 'Prémio Estimado € (Contrato Pontos)']
+    ];
+    a.porEq.forEach(x => {
+      resumoRows.push([
+        x.e.nome,
+        x.e.nif,
+        x.e.empreiteira || '',
+        x.cfg.contrato === 'valor' ? 'Valor por Serviço (€)' : 'Por Pontuação',
+        x.cfg.tipoEquipa === 'individual' ? 'Individual' : 'Dupla',
+        x.wos,
+        x.p,
+        x.cfg.contrato === 'valor' ? x.eur : '',
+        (x.premio && x.premio.valor > 0) ? x.premio.valor : ''
+      ]);
+    });
+
+    const wosVal = a.lista.filter(faturavel);
+    const detRows = [['Nº WO', 'Data', 'Hora', 'Empreiteira', 'Brigada', 'NIF Brigada', 'Serviço', 'Modelo Contrato Brigada', 'Pontos Validados', 'Valor € na Brigada']];
+    wosVal.forEach(w => {
+      const mB = calcWoUnidadeEquipa(w, w.equipa);
+      detRows.push([
+        w.id,
+        w.data,
+        (w.enviadoEm || '').slice(11, 16) || '10:00',
+        woEmpreiteira(w),
+        eqCurto(w.equipa),
+        w.equipa,
+        (TIPOS[w.tipo] || TIPOS.inst_padrao).nome,
+        mB.modo === 'valor' ? 'Valor (€)' : 'Pontuação',
+        Number(w.validados || 0),
+        mB.modo === 'valor' ? mB.validado : ''
+      ]);
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws1 = XLSX.utils.aoa_to_sheet(resumoRows);
+    ws1['!cols'] = [{ wch: 24 }, { wch: 12 }, { wch: 14 }, { wch: 22 }, { wch: 12 }, { wch: 18 }, { wch: 16 }, { wch: 22 }, { wch: 26 }];
+    const ws2 = XLSX.utils.aoa_to_sheet(detRows);
+    ws2['!cols'] = [{ wch: 20 }, { wch: 12 }, { wch: 8 }, { wch: 14 }, { wch: 22 }, { wch: 12 }, { wch: 20 }, { wch: 18 }, { wch: 16 }, { wch: 18 }];
+    XLSX.utils.book_append_sheet(wb, ws1, 'Resumo_Brigadas');
+    XLSX.utils.book_append_sheet(wb, ws2, 'WOs_Validadas');
+    XLSX.writeFile(wb, 'Auto_Brigadas_' + S.mes + (a.emp ? '_' + a.emp : '') + '.xlsx');
+  }
+
 
   /* ---------- Equipas e Utilizadores (com botão Excluir) ---------- */
   function renderTecnicos() {
@@ -1729,7 +2639,11 @@
         '<div class="field"><label class="qlabel" for="n-wo">Número da WO <em>*</em></label><input id="n-wo" type="text" data-bind="wo" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Ex.: WO-12345678" value="' + esc(n.wo) + '"></div>' +
         '<div><span class="qlabel">A WO foi concluída? <em>*</em></span>' + radios('resultado', [['sucesso', 'Com sucesso', '', 'good'], ['insucesso', 'Sem sucesso', '', 'badc']], n.resultado) + '</div>' +
         (n.resultado === 'insucesso' ? '<div class="field"><label class="qlabel" for="n-motivo">Motivo do insucesso <em>*</em></label><select id="n-motivo" data-bind="motivo"><option value="">Selecione…</option>' + MOTIVOS.map(m => '<option' + (n.motivo === m ? ' selected' : '') + '>' + esc(m) + '</option>').join('') + '</select></div>' : '') +
-        '<div><span class="qlabel">Tipo de Serviço <em>*</em></span>' + radios('tipo', Object.keys(TIPOS).map(k => [k, TIPOS[k].nome, TIPOS[k].desc]), n.tipo) + '</div>' +
+        '<div><span class="qlabel">Tipo de Serviço <em>*</em></span>' + radios('tipo', Object.keys(TIPOS).map(k => {
+        const tc = getTeamCfg(S.user.nif);
+        const lblVal = tc.contrato === 'valor' ? fmtEur(tc.valores[k]) : (fmtPts(TIPOS[k].pts) + ' pts');
+        return [k, TIPOS[k].nome, lblVal + ' · ' + TIPOS[k].desc];
+      }), n.tipo) + '</div>' +
         '<div><span class="qlabel">Usou equipamento? <em>*</em></span>' + radios('usou', [['sim', 'Sim'], ['nao', 'Não']], n.usou) + '</div>' +
         (n.msg ? '<div class="msg bad" role="alert">' + esc(n.msg) + '</div>' : '') + '<button type="button" class="btn pri lg block" data-act="n-continuar">Continuar</button></div>';
     } else if (n.step === 2) {
@@ -1754,7 +2668,7 @@
     const n = S.nova; n.msg = null;
     if (n.step === 1) {
       const wo = n.wo.trim().toUpperCase(), falta = [];
-      if (!/^[A-Z0-9-]{4,24}$/.test(wo)) falta.push('o número da WO (4 a 24 letras, números ou hífen)');
+      if (!/^[A-Z0-9._-]{3,32}$/.test(wo)) falta.push('o número da WO (4 a 24 letras, números ou hífen)');
       if (!n.resultado) falta.push('se a WO foi com sucesso ou sem sucesso');
       if (n.resultado === 'insucesso' && !n.motivo) falta.push('o motivo do insucesso');
       if (!n.tipo) falta.push('o tipo de serviço');
@@ -1927,7 +2841,7 @@
         '<div class="row" style="justify-content:space-between">' +
         '<div><strong class="mono">' + esc(w.id) + '</strong> · ' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + '</div>' +
         pill('bad', 'Não validada') + '</div>' +
-        '<div class="small muted">Data: ' + esc(tsRef.replace('T', ' ')) + ' · Pontos previstos: <strong>' + fmtPts(w.pontos) + ' pts</strong></div>' +
+        '<div class="small muted">Data: ' + esc(tsRef.replace('T', ' ')) + ' · Valor na sua brigada: <strong>' + fmtUnid(calcWoUnidadeEquipa(w, S.user.nif).previsto, getTeamCfg(S.user.nif).contrato) + '</strong></div>' +
         (w.motivo ? '<div class="msg bad"><strong>Motivo indicado pelo administrador:</strong> ' + esc(w.motivo) + '</div>' : '') +
         '<div class="field"><label for="just-txt-' + esc(w.id) + '">Justificativa / Esclarecimento <em>*</em></label>' +
         '<textarea id="just-txt-' + esc(w.id) + '" rows="3" placeholder="Explique o motivo ou detalhe da execução da WO…">' + esc(w.justificativa || '') + '</textarea></div>' +
@@ -2158,9 +3072,14 @@
     if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
   }
   function popularSelects() {
-    const meses = Array.from(new Set(S.wos.map(w => w.data.slice(0, 7)).concat([agoraTs().slice(0, 7)]))).sort().reverse();
+    const hojeYm = agoraTs().slice(0, 7);
+    const ultimos12 = [];
+    for (let i = 0; i < 12; i++) ultimos12.push(shiftMonthIso(hojeYm, -i));
+    const meses = Array.from(new Set(ultimos12.concat(S.wos.map(w => (w.data || '').slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)), [S.mes]))).filter(m => /^\d{4}-\d{2}$/.test(m)).sort().reverse();
     if (!meses.includes(S.mes)) S.mes = meses[0];
     $('#mes').innerHTML = meses.map(m => '<option value="' + m + '"' + (m === S.mes ? ' selected' : '') + '>' + mesLabel(m) + '</option>').join('');
+    if ($('#a-mes-livre')) $('#a-mes-livre').value = S.mes;
+    if ($('#imp-eq-mes') && !$('#imp-eq-mes').value) $('#imp-eq-mes').value = S.mes;
 
     const optEmp = S.empreiteiras.map(em => '<option value="' + esc(em) + '">' + esc(em) + '</option>').join('');
     $('#f-emp').innerHTML = '<option value="">Todas</option>' + optEmp;
@@ -2187,7 +3106,22 @@
     $('#p-fil-tec').innerHTML = '<option value="">Todas as equipas / técnicos</option>' + optEq;
     if (equipasAtivas().some(e => e.nif === curPainelTec)) $('#p-fil-tec').value = curPainelTec;
 
-    $('#nw-tipo').innerHTML = Object.keys(TIPOS).map(k => '<option value="' + k + '">' + esc(TIPOS[k].nome) + '</option>').join('');
+    const optTipos = Object.keys(TIPOS).map(k => '<option value="' + k + '">' + esc(TIPOS[k].nome) + '</option>').join('');
+    $('#nw-tipo').innerHTML = optTipos;
+    if ($('#imp-eq-tipo')) {
+      const curT = $('#imp-eq-tipo').value;
+      $('#imp-eq-tipo').innerHTML = optTipos;
+      if (TIPOS[curT]) $('#imp-eq-tipo').value = curT;
+    }
+    if ($('#imp-eq-brigada')) {
+      const curB = $('#imp-eq-brigada').value;
+      const optBrigadas = equipasAtivas().map(e => {
+        const tc = getTeamCfg(e.nif);
+        return '<option value="' + esc(e.nif) + '">' + esc(e.nome + ' (' + (e.empreiteira || 'Wondercom') + ' · ' + (tc.contrato === 'valor' ? 'Valor €' : 'Pontos') + ')') + '</option>';
+      }).join('');
+      $('#imp-eq-brigada').innerHTML = '<option value="">Detetar pela coluna Equipa/NIF do Excel</option>' + optBrigadas;
+      if (curB && equipasAtivas().some(e => e.nif === curB)) $('#imp-eq-brigada').value = curB;
+    }
     if (!$('#nw-data').value) $('#nw-data').value = agoraTs().slice(0, 10);
   }
   function entrar(u) {
@@ -2427,9 +3361,82 @@
       try { navigator.clipboard.writeText(t).then(() => { S.copiaTxt = null; renderAutos(); const b = $('[data-act="copiar-auto"]'); if (b) b.textContent = 'Copiado'; }, mostrar); } catch (e) { mostrar(); }
       return;
     }
+    if (act === 'modelo-excel-eq') return baixarModeloExcelEquipa();
+    if (act === 'toggle-colar-eq') { const b = $('#colar-eq-box'); b.hidden = !b.hidden; if (!b.hidden) $('#imp-eq-txt').focus(); return; }
+    if (act === 'ler-colar-eq') {
+      const raw = $('#imp-eq-txt').value;
+      if (!raw.trim()) return;
+      iniciarImportacaoEquipa(lerWorkbookDeTexto(raw), 'Dados Colados da Equipa');
+      return;
+    }
+    if (act === 'limpar-imp-eq') {
+      S.impEq = null;
+      $('#imp-eq-file').value = '';
+      $('#imp-eq-txt').value = '';
+      $('#imp-eq-preview').innerHTML = '';
+      $('#imp-eq-status').innerHTML = '';
+      $('#btn-limpar-imp-eq').hidden = true;
+      return;
+    }
+    if (act === 'executar-imp-eq') return executarImportacaoEquipa();
+    if (act === 'exportar-auto-xlsx') return exportarAutoExcel();
+
     if (act === 'toggle-colar') { const b = $('#colar-box'); b.hidden = !b.hidden; if (!b.hidden) $('#excel-txt').focus(); return; }
     if (act === 'processar-colar') { return processarTextoEmpreiteira($('#excel-txt').value); }
-    if (act === 'limpar-conf') { S.conferencia = null; $('#excel-in').value = ''; $('#excel-txt').value = ''; $('#btn-limpar-conf').hidden = true; return renderConferencia(); }
+    if (act === 'executar-conferencia') { return executarConferenciaEmpreiteira(); }
+    if (act === 'limpar-conf') {
+      S.confRaw = null; S.conferencia = null;
+      $('#excel-in').value = ''; $('#excel-txt').value = '';
+      $('#conf-mapper').innerHTML = '';
+      $('#btn-limpar-conf').hidden = true;
+      return renderConferencia();
+    }
+    if (act === 'forcar-val-wo' && w && !bloqueada(w)) {
+      el.disabled = true;
+      try {
+        await apiCall('batchValidateWos', { items: [{ id: w.id, pageId: w.pageId, data: w.data, empreiteira: woEmpreiteira(w), pontos: w.pontos, validate: true, forceConcluida: true }] });
+        w.estado = 'concluida'; w.motivo = ''; w.validada = true; w.validados = w.pontos; w.pendencia = false;
+        await executarConferenciaEmpreiteira();
+      } catch (err) {
+        el.disabled = false;
+        setSyncMsg('Erro ao validar WO: ' + err.message, 'bad');
+      }
+      return;
+    }
+    if (act === 'lancar-faltantes-emp' && S.conferencia && S.conferencia.soEmpreiteira.length) {
+      const eqNif = $('#add-miss-eq') ? $('#add-miss-eq').value : '';
+      const tpKey = $('#add-miss-tp') ? $('#add-miss-tp').value : 'inst_padrao';
+      const eqObj = getEquipaByNif(eqNif);
+      if (!eqObj) return;
+      el.disabled = true;
+      const ym = S.mes;
+      const drafts = S.conferencia.soEmpreiteira.map(x => {
+        const dt = ym + '-01';
+        const env = dt + 'T10:00';
+        const pts = calcularPontosWo(tpKey, env).total;
+        return {
+          id: x.id, data: dt, hora: '10:00', enviadoEm: env, fonteHora: 'Auto Empreiteira',
+          empreiteira: $('#a-emp').value || eqObj.empreiteira || 'Wondercom',
+          equipa: eqObj.nif, local: eqObj.zona || '—', tipo: tpKey, estado: 'concluida', validada: true, pontos: pts
+        };
+      });
+      try {
+        const CHUNK = 10;
+        for (let i = 0; i < drafts.length; i += CHUNK) {
+          const r = await apiCall('batchImportWos', { wos: drafts.slice(i, i + CHUNK) });
+          (r.saved || []).forEach(sv => {
+            const ex = byId(sv.id);
+            if (ex) Object.assign(ex, sv);
+            else S.wos.push(sv);
+          });
+        }
+        await executarConferenciaEmpreiteira();
+      } catch (err) {
+        el.disabled = false;
+        setSyncMsg('Erro ao lançar WOs faltantes: ' + err.message, 'bad');
+      }
+      return;
+    }
     if (act === 'repor-senha') {
       const u = S.users.find(x => x.nif === el.dataset.nif);
       if (u) {
@@ -2594,12 +3601,54 @@
   $('#u-fil-emp').addEventListener('change', renderTecnicos);
   $('#p-fil-tec').addEventListener('change', renderPainel);
 
-  $('#excel-in').addEventListener('change', e => {
+  $('#imp-eq-file').addEventListener('change', async e => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = ev => processarTextoEmpreiteira(String(ev.target.result || ''));
-    reader.readAsText(file);
+    try {
+      const wbObj = await lerWorkbookDeFicheiro(file);
+      iniciarImportacaoEquipa(wbObj, file.name);
+    } catch (err) {
+      $('#imp-eq-status').innerHTML = '<div class="msg bad">Não foi possível ler o ficheiro Excel: ' + esc(err.message) + '</div>';
+    }
+  });
+
+  ['#imp-eq-mes', '#imp-eq-brigada', '#imp-eq-tipo', '#imp-eq-val'].forEach(sel => {
+    const el = $(sel);
+    if (el) el.addEventListener('change', () => {
+      if (sel === '#imp-eq-mes') el.dataset.touched = '1';
+      if (S.impEq) renderPreviewImportEquipa();
+    });
+  });
+
+  document.addEventListener('change', ev => {
+    const t = ev.target;
+    if (t && t.dataset && t.dataset.impcol && S.impEq) {
+      S.impEq[t.dataset.impcol] = parseInt(t.value, 10);
+      renderPreviewImportEquipa();
+    }
+  });
+
+  if ($('#a-mes-livre')) {
+    $('#a-mes-livre').addEventListener('change', e => {
+      const ym = e.target.value;
+      if (/^\d{4}-\d{2}$/.test(ym)) {
+        S.mes = ym;
+        if ($('#imp-eq-mes')) $('#imp-eq-mes').value = ym;
+        S.sel = null; S.detMsg = null; S.limite = 40; S.copiaTxt = null; S.conferencia = null;
+        popularSelects(); renderAll();
+      }
+    });
+  }
+
+  $('#excel-in').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const wbObj = await lerWorkbookDeFicheiro(file);
+      prepararConferenciaEmpreiteira(wbObj, file.name);
+    } catch (err) {
+      $('#conf-resultado').innerHTML = '<div class="msg bad">Erro ao ler ficheiro da empreiteira: ' + esc(err.message) + '</div>';
+    }
   });
 
   $('#foto-in').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) processarFoto(f); });
