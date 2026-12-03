@@ -7,6 +7,101 @@ const TIPOS_SERVER = {
   sup_add: 1.5
 };
 
+const DEFAULT_GLOBAL_CFG = {
+  valoresPadrao: {
+    inst_padrao: 45.0,
+    troca_drop: 30.0,
+    inst_1p: 28.0,
+    sup_add: 15.0
+  },
+  bonusHorarioEmValor: false,
+  metas: {
+    adminPontosMes: 1500,
+    adminValorMes: 12000,
+    taxaSucesso: 90,
+    indPontosDia: 15,
+    indPontosMes: 330,
+    indValorDia: 135,
+    indValorMes: 2970,
+    dupPontosDia: 25,
+    dupPontosMes: 550,
+    dupValorDia: 225,
+    dupValorMes: 4950
+  }
+};
+
+function normalizeGlobalCfg(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const vp = r.valoresPadrao && typeof r.valoresPadrao === 'object' ? r.valoresPadrao : {};
+  const m = r.metas && typeof r.metas === 'object' ? r.metas : {};
+  const numOr = (v, def) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : def;
+  };
+  return {
+    valoresPadrao: {
+      inst_padrao: numOr(vp.inst_padrao, DEFAULT_GLOBAL_CFG.valoresPadrao.inst_padrao),
+      troca_drop: numOr(vp.troca_drop, DEFAULT_GLOBAL_CFG.valoresPadrao.troca_drop),
+      inst_1p: numOr(vp.inst_1p, DEFAULT_GLOBAL_CFG.valoresPadrao.inst_1p),
+      sup_add: numOr(vp.sup_add, DEFAULT_GLOBAL_CFG.valoresPadrao.sup_add)
+    },
+    bonusHorarioEmValor: Boolean(r.bonusHorarioEmValor),
+    metas: {
+      adminPontosMes: numOr(m.adminPontosMes, DEFAULT_GLOBAL_CFG.metas.adminPontosMes),
+      adminValorMes: numOr(m.adminValorMes, DEFAULT_GLOBAL_CFG.metas.adminValorMes),
+      taxaSucesso: Math.min(100, numOr(m.taxaSucesso, DEFAULT_GLOBAL_CFG.metas.taxaSucesso)),
+      indPontosDia: numOr(m.indPontosDia, DEFAULT_GLOBAL_CFG.metas.indPontosDia),
+      indPontosMes: numOr(m.indPontosMes, DEFAULT_GLOBAL_CFG.metas.indPontosMes),
+      indValorDia: numOr(m.indValorDia, DEFAULT_GLOBAL_CFG.metas.indValorDia),
+      indValorMes: numOr(m.indValorMes, DEFAULT_GLOBAL_CFG.metas.indValorMes),
+      dupPontosDia: numOr(m.dupPontosDia, DEFAULT_GLOBAL_CFG.metas.dupPontosDia),
+      dupPontosMes: numOr(m.dupPontosMes, DEFAULT_GLOBAL_CFG.metas.dupPontosMes),
+      dupValorDia: numOr(m.dupValorDia, DEFAULT_GLOBAL_CFG.metas.dupValorDia),
+      dupValorMes: numOr(m.dupValorMes, DEFAULT_GLOBAL_CFG.metas.dupValorMes)
+    }
+  };
+}
+
+function normalizeTeamCfg(raw, globalCfg) {
+  const g = globalCfg || DEFAULT_GLOBAL_CFG;
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const v = r.valores && typeof r.valores === 'object' ? r.valores : {};
+  const numOr = (val, def) => {
+    const n = Number(val);
+    return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : def;
+  };
+  return {
+    contrato: r.contrato === 'valor' ? 'valor' : 'pontos',
+    tipoEquipa: r.tipoEquipa === 'individual' ? 'individual' : 'dupla',
+    valores: {
+      inst_padrao: numOr(v.inst_padrao, g.valoresPadrao.inst_padrao),
+      troca_drop: numOr(v.troca_drop, g.valoresPadrao.troca_drop),
+      inst_1p: numOr(v.inst_1p, g.valoresPadrao.inst_1p),
+      sup_add: numOr(v.sup_add, g.valoresPadrao.sup_add)
+    },
+    bonusValor: r.bonusValor !== undefined ? Boolean(r.bonusValor) : Boolean(g.bonusHorarioEmValor),
+    metaCustom: Boolean(r.metaCustom),
+    metaDia: numOr(r.metaDia, 0),
+    metaMes: numOr(r.metaMes, 0)
+  };
+}
+
+function parseSaltAndCfg(rawSalt) {
+  const str = String(rawSalt || '');
+  const idx = str.indexOf('::');
+  if (idx === -1) return { saltHex: str, cfg: null };
+  const saltHex = str.slice(0, idx);
+  let cfg = null;
+  try { cfg = JSON.parse(str.slice(idx + 2)); } catch {}
+  return { saltHex, cfg };
+}
+
+function packSaltAndCfg(saltHex, cfg) {
+  const cleanSalt = String(saltHex || '');
+  if (!cfg) return cleanSalt;
+  return `${cleanSalt}::${JSON.stringify(cfg)}`;
+}
+
 const ALLOWED_ORIGINS = [
   'https://portal.imperiotrivial.com',
   'https://www.portal.imperiotrivial.com',
@@ -25,28 +120,6 @@ function verifyPassword(password, saltHex, storedHash) {
   const actual = crypto.scryptSync(String(password).trim(), saltHex, 64);
   if (expected.length !== actual.length) return false;
   return crypto.timingSafeEqual(expected, actual);
-}
-
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const CODE_TTL_MS = 48 * 60 * 60 * 1000;
-function novoCodigo() {
-  let c = '';
-  for (let i = 0; i < 8; i++) c += CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)];
-  return c;
-}
-function codigoHash(code) {
-  return 'act:' + crypto.createHash('sha256').update(String(code).trim().toUpperCase().replace(/[^A-Z0-9]/g, '')).digest('hex');
-}
-function codigoValido(code, user) {
-  if (!user || !user.hash || !user.hash.startsWith('act:')) return false;
-  if (!(Number(user.salt) > Date.now())) return false;
-  const a = Buffer.from(codigoHash(code));
-  const b = Buffer.from(user.hash);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-// Etiqueta ligada à palavra-passe atual: se a palavra-passe mudar, todas as sessões antigas deixam de valer
-function sessionTag(hash) {
-  return crypto.createHash('sha256').update(String(hash || '')).digest('hex').slice(0, 16);
 }
 
 function signToken(payload, secret) {
@@ -94,8 +167,8 @@ function getLisbonTimestamp() {
   return { ts, isSabado, isPosHorario };
 }
 
-function calcularPontosServidor(tipoKey, tsIso, tabelaPontos = TIPOS_SERVER) {
-  const base = Number(tabelaPontos?.[tipoKey] ?? TIPOS_SERVER[tipoKey] ?? 0);
+function calcularPontosServidor(tipoKey, tsIso) {
+  const base = TIPOS_SERVER[tipoKey] || 0;
   let bonusPct = 0;
 
   if (tsIso && tsIso.length >= 16) {
@@ -156,15 +229,10 @@ module.exports = async function handler(req, res) {
   const DB_WOS = process.env.DB_WOS_ID;
   const DB_EQUIP = process.env.DB_EQUIP_ID;
   const DB_FECHOS = process.env.DB_FECHOS_ID;
-  const DB_SETTINGS = process.env.DB_SETTINGS_ID;
-  const AUTH_SECRET = process.env.AUTH_SECRET;
+  const AUTH_SECRET = process.env.AUTH_SECRET || process.env.NOTION_TOKEN;
 
   if (!TOKEN || !DB_USERS || !DB_WOS || !DB_EQUIP) {
     return res.status(500).json({ error: 'Variáveis de ambiente do Notion não configuradas na Vercel.' });
-  }
-  if (!AUTH_SECRET || AUTH_SECRET.length < 32 || AUTH_SECRET === TOKEN) {
-    console.error('AUTH_SECRET em falta, curto (<32) ou igual ao NOTION_TOKEN');
-    return res.status(500).json({ error: 'Servidor não configurado (AUTH_SECRET).' });
   }
 
   const headers = {
@@ -185,79 +253,6 @@ module.exports = async function handler(req, res) {
   const getNum = p => p?.number ?? 0;
   const getChk = p => Boolean(p?.checkbox);
 
-  const DEFAULT_SETTINGS = {
-    services: { ...TIPOS_SERVER },
-    technicianServices: {},
-    goals: { default: 90, adminSuccess: 90, contractors: {}, technicians: {} }
-  };
-
-  async function readSettings() {
-    if (!DB_SETTINGS) return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
-    const pages = await queryAll(DB_SETTINGS, { property: 'Chave', title: { equals: 'config-global' } });
-    if (!pages.length) return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
-    try {
-      const raw = getTxt(pages[0].properties.Valor);
-      const parsed = JSON.parse(raw || '{}');
-      return {
-        services: { ...DEFAULT_SETTINGS.services, ...(parsed.services || {}) },
-        technicianServices: parsed.technicianServices && typeof parsed.technicianServices === 'object' ? parsed.technicianServices : {},
-        goals: {
-          default: Number(parsed.goals?.default ?? 90),
-          adminSuccess: Number(parsed.goals?.adminSuccess ?? 90),
-          contractors: parsed.goals?.contractors && typeof parsed.goals.contractors === 'object' ? parsed.goals.contractors : {},
-          technicians: parsed.goals?.technicians && typeof parsed.goals.technicians === 'object' ? parsed.goals.technicians : {}
-        }
-      };
-    } catch (e) {
-      console.error('Configuração de desempenho inválida no Notion:', e);
-      return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
-    }
-  }
-
-  async function writeSettings(input) {
-    if (!DB_SETTINGS) throw new Error('Falta configurar DB_SETTINGS_ID na Vercel. Crie a base de configurações no Notion antes de guardar.');
-    const clean = {
-      services: { ...DEFAULT_SETTINGS.services },
-      technicianServices: {},
-      goals: { default: 90, adminSuccess: 90, contractors: {}, technicians: {} }
-    };
-    for (const key of Object.keys(DEFAULT_SETTINGS.services)) {
-      const v = Number(input?.services?.[key]);
-      if (Number.isFinite(v) && v >= 0 && v <= 1000) clean.services[key] = Math.round(v * 100) / 100;
-    }
-    for (const [nif, values] of Object.entries(input?.technicianServices || {})) {
-      if (!/^\d{9}$/.test(nif) || !values || typeof values !== 'object') continue;
-      clean.technicianServices[nif] = {};
-      for (const key of Object.keys(DEFAULT_SETTINGS.services)) {
-        const v = Number(values[key]);
-        if (Number.isFinite(v) && v >= 0 && v <= 1000) clean.technicianServices[nif][key] = Math.round(v * 100) / 100;
-      }
-    }
-    const adminGoal = Number(input?.goals?.adminSuccess);
-    if (Number.isFinite(adminGoal)) clean.goals.adminSuccess = Math.min(100, Math.max(0, adminGoal));
-    const goal = Number(input?.goals?.default);
-    if (Number.isFinite(goal)) clean.goals.default = Math.min(100000, Math.max(0, goal));
-    for (const [key, val] of Object.entries(input?.goals?.contractors || {})) {
-      const n = Number(val); if (key && Number.isFinite(n)) clean.goals.contractors[key] = Math.min(100000, Math.max(0, n));
-    }
-    for (const [key, val] of Object.entries(input?.goals?.technicians || {})) {
-      if (!/^\d{9}$/.test(key)) continue;
-      const n = Number(val); if (Number.isFinite(n)) clean.goals.technicians[key] = Math.min(100000, Math.max(0, n));
-    }
-    const existing = await queryAll(DB_SETTINGS, { property: 'Chave', title: { equals: 'config-global' } });
-    const settingsJson = JSON.stringify(clean);
-    const properties = {
-      Chave: title('config-global'),
-      Valor: { rich_text: settingsJson.match(/.{1,1800}/gs)?.map(part => ({ text: { content: part } })) || [{ text: { content: '{}' } }] }
-    };
-    const r = existing.length
-      ? await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, { method: 'PATCH', headers, body: JSON.stringify({ properties }) })
-      : await fetch('https://api.notion.com/v1/pages', { method: 'POST', headers, body: JSON.stringify({ parent: { database_id: DB_SETTINGS }, properties }) });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.message || 'Não foi possível guardar as configurações no Notion.');
-    return clean;
-  }
-
   async function queryAll(dbId, filter) {
     let results = [], cursor = undefined;
     do {
@@ -275,7 +270,7 @@ module.exports = async function handler(req, res) {
     return results;
   }
 
-  function sanitizeUser(u) {
+  function sanitizeUser(u, globalCfg) {
     return {
       pageId: u.pageId,
       nome: u.nome,
@@ -284,43 +279,65 @@ module.exports = async function handler(req, res) {
       empreiteira: u.empreiteira,
       zona: u.zona,
       ativo: u.ativo,
-      hasPassword: Boolean(u.hash && u.hash.startsWith('scrypt:'))
+      hasPassword: Boolean(u.hash && u.hash.startsWith('scrypt:')),
+      teamCfg: normalizeTeamCfg(u.teamCfg, globalCfg)
     };
   }
 
-  /* ---------- Gestão de Autos Fechados (DB_FECHOS_ID) ---------- */
+  /* ---------- Gestão de Autos Fechados (DB_FECHOS_ID ou fallback DB_USERS) ---------- */
   async function getClosedAutosMap() {
-    if (!DB_FECHOS) return {};
-    const pages = await queryAll(DB_FECHOS, { property: 'Fechado', checkbox: { equals: true } });
+    if (DB_FECHOS) {
+      const pages = await queryAll(DB_FECHOS, { property: 'Fechado', checkbox: { equals: true } });
+      const map = {};
+      pages.forEach(p => {
+        const pr = p.properties;
+        const mes = getTxt(pr['Mês']) || getTxt(pr.Mes);
+        const emp = getSel(pr.Empreiteira);
+        const id = getTitle(pr.ID);
+        if (mes && emp) map[`${mes}|${emp}`] = true;
+        else if (id && id.includes('|')) map[id] = true;
+      });
+      return map;
+    }
+    const pages = await queryAll(DB_USERS, { property: 'Perfil', select: { equals: 'config_auto' } });
     const map = {};
     pages.forEach(p => {
-      const pr = p.properties;
-      const mes = getTxt(pr['Mês']) || getTxt(pr.Mes);
-      const emp = getSel(pr.Empreiteira);
-      const id = getTitle(pr.ID);
-      if (mes && emp) map[`${mes}|${emp}`] = true;
-      else if (id && id.includes('|')) map[id] = true;
+      const key = getTxt(p.properties.NIF);
+      if (key && getChk(p.properties.Ativo)) map[key] = true;
     });
     return map;
   }
 
   async function isAutoClosed(ym, empreiteira) {
-    if (!DB_FECHOS || !ym || !empreiteira) return false;
+    if (!ym || !empreiteira) return false;
     const key = `${ym}|${empreiteira}`;
-    const pages = await queryAll(DB_FECHOS, {
+    if (DB_FECHOS) {
+      const pages = await queryAll(DB_FECHOS, {
+        and: [
+          { property: 'ID', title: { equals: key } },
+          { property: 'Fechado', checkbox: { equals: true } }
+        ]
+      });
+      return pages.length > 0;
+    }
+    const pages = await queryAll(DB_USERS, {
       and: [
-        { property: 'ID', title: { equals: key } },
-        { property: 'Fechado', checkbox: { equals: true } }
+        { property: 'Perfil', select: { equals: 'config_auto' } },
+        { property: 'NIF', rich_text: { equals: key } },
+        { property: 'Ativo', checkbox: { equals: true } }
       ]
     });
     return pages.length > 0;
   }
 
   async function getUserByNif(nif) {
+    if (!/^\d{9}$/.test(String(nif || ''))) return null;
     const pages = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: String(nif) } });
     if (!pages.length) return null;
     const p = pages[0];
     const pr = p.properties;
+    const rawSalt = getTxt(pr.Salt);
+    const parsed = parseSaltAndCfg(rawSalt);
     return {
       pageId: p.id,
       nome: getTitle(pr.Nome),
@@ -329,7 +346,9 @@ module.exports = async function handler(req, res) {
       empreiteira: getSel(pr.Empreiteira),
       zona: getTxt(pr.Zona),
       ativo: getChk(pr.Ativo),
-      salt: getTxt(pr.Salt),
+      rawSalt,
+      salt: parsed.saltHex,
+      teamCfg: parsed.cfg,
       hash: getTxt(pr.Hash)
     };
   }
@@ -364,8 +383,10 @@ module.exports = async function handler(req, res) {
       }
 
       if (!u.hash || !u.hash.startsWith('scrypt:')) {
-        recordFailedAttempt(rlKey);
-        return res.status(401).json({ error: 'NIF ou palavra-passe inválidos. Se ainda não ativou o acesso, use "Primeiro acesso" com o código do administrador.' });
+        return res.status(403).json({
+          code: 'NEEDS_PASSWORD',
+          error: 'Acesso ainda não ativado ou palavra-passe expirada. Utilize "Primeiro acesso? Criar palavra-passe".'
+        });
       }
 
       if (!verifyPassword(senha, u.salt, u.hash)) {
@@ -375,56 +396,58 @@ module.exports = async function handler(req, res) {
 
       clearAttempts(rlKey);
       const token = signToken(
-        { nif: u.nif, hv: sessionTag(u.hash), exp: Date.now() + 30 * 24 * 60 * 60 * 1000 },
+        { nif: u.nif, papel: u.papel, exp: Date.now() + 30 * 24 * 60 * 60 * 1000 },
         AUTH_SECRET
       );
-      return res.status(200).json({ ok: true, token, user: sanitizeUser(u) });
+      return res.status(200).json({ ok: true, token, user: sanitizeUser(u, DEFAULT_GLOBAL_CFG) });
     }
 
     if (action === 'firstAccess') {
       const nif = String(body.nif || '').replace(/\D/g, '');
       const senha = String(body.senha || '').trim();
-      const codigo = String(body.codigo || '').trim();
       const ip = String(req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
       const rlKey = `pa:${ip}:${nif}`;
-      const rlNif = `pa:${nif}`;
 
-      const waitSec = Math.max(checkRateLimit(rlKey), checkRateLimit(rlNif));
+      const waitSec = checkRateLimit(rlKey);
       if (waitSec > 0) {
         return res.status(429).json({ error: `Demasiadas tentativas. Aguarde ${waitSec} segundos.` });
       }
 
       if (!/^\d{9}$/.test(nif) || senha.length < 8 || !/[A-Za-z]/.test(senha) || !/\d/.test(senha)) {
+        recordFailedAttempt(rlKey);
         return res.status(400).json({ error: 'NIF inválido ou palavra-passe fraca (mínimo 8 caracteres com letras e números).' });
       }
 
       const u = await getUserByNif(nif);
-      // Resposta única para todos os falhanços: não revela se o NIF existe nem em que estado está
-      if (!u || !u.ativo || !codigo || !codigoValido(codigo, u)) {
+      if (!u || !u.ativo) {
         recordFailedAttempt(rlKey);
-        recordFailedAttempt(rlNif);
-        return res.status(403).json({ error: 'Código de ativação inválido ou expirado. Peça um novo ao administrador.' });
+        return res.status(403).json({ error: 'Não foi possível ativar o acesso. Confirme o NIF com o administrador.' });
       }
 
-      const salt = crypto.randomBytes(16).toString('hex');
-      const hash = hashPassword(senha, salt);
+      if (u.hash && u.hash.startsWith('scrypt:')) {
+        return res.status(409).json({ error: 'Este NIF já tem palavra-passe ativa. Utilize "Entrar".' });
+      }
+
+      const saltHex = crypto.randomBytes(16).toString('hex');
+      const hash = hashPassword(senha, saltHex);
+      const packedSalt = packSaltAndCfg(saltHex, u.teamCfg);
 
       const r = await fetch(`https://api.notion.com/v1/pages/${u.pageId}`, {
         method: 'PATCH',
         headers,
-        body: JSON.stringify({ properties: { Salt: txt(salt), Hash: txt(hash) } })
+        body: JSON.stringify({ properties: { Salt: txt(packedSalt), Hash: txt(hash) } })
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.message);
 
       clearAttempts(rlKey);
-      clearAttempts(rlNif);
       u.hash = hash;
+      u.salt = saltHex;
       const token = signToken(
-        { nif: u.nif, hv: sessionTag(hash), exp: Date.now() + 30 * 24 * 60 * 60 * 1000 },
+        { nif: u.nif, papel: u.papel, exp: Date.now() + 30 * 24 * 60 * 60 * 1000 },
         AUTH_SECRET
       );
-      return res.status(200).json({ ok: true, token, user: sanitizeUser(u) });
+      return res.status(200).json({ ok: true, token, user: sanitizeUser(u, DEFAULT_GLOBAL_CFG) });
     }
 
     /* ---------- 2. VERIFICAÇÃO OBRIGATÓRIA DE SESSÃO (BEARER TOKEN) ---------- */
@@ -439,25 +462,38 @@ module.exports = async function handler(req, res) {
     if (!currentUser || !currentUser.ativo) {
       return res.status(401).json({ error: 'Utilizador desativado ou não encontrado.' });
     }
-    if (!session.hv || session.hv !== sessionTag(currentUser.hash)) {
-      return res.status(401).json({ error: 'Sessão inválida ou expirada. Inicie sessão novamente.' });
-    }
 
     const isAdmin = currentUser.papel === 'escritorio';
 
     /* ---------- 3. AÇÕES AUTENTICADAS ---------- */
     if (action === 'bootstrap') {
-      const [uPages, wPages, ePages, fechados, settings] = await Promise.all([
+      const [uPages, wPages, ePages, fechados] = await Promise.all([
         queryAll(DB_USERS),
         isAdmin ? queryAll(DB_WOS) : queryAll(DB_WOS, { property: 'EquipaNIF', rich_text: { equals: currentUser.nif } }),
         queryAll(DB_EQUIP),
-        getClosedAutosMap(),
-        readSettings()
+        getClosedAutosMap()
       ]);
 
+      let globalCfg = normalizeGlobalCfg(null);
+      const realUserPages = [];
+      uPages.forEach(p => {
+        const pr = p.properties;
+        const nifVal = getTxt(pr.NIF);
+        const perfilVal = getSel(pr.Perfil);
+        if (nifVal === 'CFG-GLOBAL') {
+          const parsedG = parseSaltAndCfg(getTxt(pr.Salt));
+          if (parsedG.cfg) globalCfg = normalizeGlobalCfg(parsedG.cfg);
+          return;
+        }
+        if (perfilVal === 'config_auto') return;
+        if (!/^\d{9}$/.test(nifVal)) return;
+        realUserPages.push(p);
+      });
+
       const users = isAdmin
-        ? uPages.map(p => {
+        ? realUserPages.map(p => {
             const pr = p.properties;
+            const parsed = parseSaltAndCfg(getTxt(pr.Salt));
             return sanitizeUser({
               pageId: p.id,
               nome: getTitle(pr.Nome),
@@ -466,10 +502,11 @@ module.exports = async function handler(req, res) {
               empreiteira: getSel(pr.Empreiteira),
               zona: getTxt(pr.Zona),
               ativo: getChk(pr.Ativo),
+              teamCfg: parsed.cfg,
               hash: getTxt(pr.Hash)
-            });
+            }, globalCfg);
           })
-        : [sanitizeUser(currentUser)];
+        : [sanitizeUser(currentUser, globalCfg)];
 
       const allowedWoIds = new Set(wPages.map(p => getTitle(p.properties.ID)));
       const equipMap = {};
@@ -516,18 +553,85 @@ module.exports = async function handler(req, res) {
         };
       });
 
-      return res.status(200).json({ ok: true, me: sanitizeUser(currentUser), users, wos, fechados, settings });
+      return res.status(200).json({
+        ok: true,
+        me: sanitizeUser(currentUser, globalCfg),
+        users,
+        wos,
+        fechados,
+        globalCfg
+      });
     }
 
-    if (action === 'saveSettings') {
-      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem alterar as configurações.' });
-      const settings = await writeSettings(body.settings || {});
-      return res.status(200).json({ ok: true, settings });
+    if (action === 'saveGlobalConfig') {
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem alterar parâmetros globais.' });
+      const cleanGlobal = normalizeGlobalCfg(body.globalCfg);
+      const packed = packSaltAndCfg('', cleanGlobal);
+      const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: 'CFG-GLOBAL' } });
+      if (existing.length) {
+        const r = await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message);
+      } else {
+        const r = await fetch('https://api.notion.com/v1/pages', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            parent: { database_id: DB_USERS },
+            properties: {
+              Nome: title('Configuracao Global Sistema'),
+              NIF: txt('CFG-GLOBAL'),
+              Perfil: sel('escritorio'),
+              Ativo: chk(false),
+              Salt: txt(packed),
+              Hash: txt('')
+            }
+          })
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message);
+      }
+      return res.status(200).json({ ok: true, globalCfg: cleanGlobal });
+    }
+
+    if (action === 'saveTeamConfig') {
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem configurar perfis de equipa.' });
+      const nif = String(body.nif || '').replace(/\D/g, '');
+      if (!/^\d{9}$/.test(nif)) return res.status(400).json({ error: 'NIF de equipa inválido.' });
+
+      const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: nif } });
+      if (!existing.length) return res.status(404).json({ error: 'Equipa não encontrada no Notion.' });
+
+      const page = existing[0];
+      const parsed = parseSaltAndCfg(getTxt(page.properties.Salt));
+      const cleanTeam = normalizeTeamCfg(body.teamCfg, DEFAULT_GLOBAL_CFG);
+      const packedSalt = packSaltAndCfg(parsed.saltHex, cleanTeam);
+
+      const props = { Salt: txt(packedSalt) };
+      if (body.empreiteira !== undefined && getSel(page.properties.Perfil) !== 'escritorio') {
+        props.Empreiteira = sel(body.empreiteira);
+      }
+      if (body.zona !== undefined && getSel(page.properties.Perfil) !== 'escritorio') {
+        props.Zona = txt(body.zona);
+      }
+
+      const r = await fetch(`https://api.notion.com/v1/pages/${page.id}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ properties: props })
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.message);
+
+      return res.status(200).json({ ok: true, teamCfg: cleanTeam });
     }
 
     if (action === 'toggleAutoClose') {
       if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem fechar ou reabrir autos.' });
-      if (!DB_FECHOS) return res.status(500).json({ error: 'Variável DB_FECHOS_ID não configurada na Vercel.' });
 
       const ym = String(body.ym || '').trim();
       const emp = String(body.empreiteira || '').trim();
@@ -536,37 +640,65 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'Mês ou empreiteira inválidos.' });
       }
       const key = `${ym}|${emp}`;
-      const existing = await queryAll(DB_FECHOS, { property: 'ID', title: { equals: key } });
+
+      if (DB_FECHOS) {
+        const existing = await queryAll(DB_FECHOS, { property: 'ID', title: { equals: key } });
+        if (existing.length) {
+          const r = await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({
+              properties: {
+                'Mês': txt(ym),
+                Empreiteira: sel(emp),
+                Fechado: chk(close)
+              }
+            })
+          });
+          const j = await r.json();
+          if (!r.ok) throw new Error(j.message);
+        } else if (close) {
+          const r = await fetch('https://api.notion.com/v1/pages', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              parent: { database_id: DB_FECHOS },
+              properties: {
+                ID: title(key),
+                'Mês': txt(ym),
+                Empreiteira: sel(emp),
+                Fechado: chk(true)
+              }
+            })
+          });
+          const j = await r.json();
+          if (!r.ok) throw new Error(j.message);
+        }
+        return res.status(200).json({ ok: true, closed: close });
+      }
+
+      const existing = await queryAll(DB_USERS, {
+        and: [
+          { property: 'Perfil', select: { equals: 'config_auto' } },
+          { property: 'NIF', rich_text: { equals: key } }
+        ]
+      });
       if (existing.length) {
-        const r = await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
-          method: 'PATCH',
-          headers,
-          body: JSON.stringify({
-            properties: {
-              'Mês': txt(ym),
-              Empreiteira: sel(emp),
-              Fechado: chk(close)
-            }
-          })
+        await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+          method: 'PATCH', headers, body: JSON.stringify({ properties: { Ativo: chk(close) } })
         });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.message);
       } else if (close) {
-        const r = await fetch('https://api.notion.com/v1/pages', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            parent: { database_id: DB_FECHOS },
+        await fetch('https://api.notion.com/v1/pages', {
+          method: 'POST', headers, body: JSON.stringify({
+            parent: { database_id: DB_USERS },
             properties: {
-              ID: title(key),
-              'Mês': txt(ym),
-              Empreiteira: sel(emp),
-              Fechado: chk(true)
+              Nome: title(`Auto Fechado ${key}`),
+              NIF: txt(key),
+              Perfil: sel('config_auto'),
+              Ativo: chk(true)
             }
           })
         });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.message);
       }
       return res.status(200).json({ ok: true, closed: close });
     }
@@ -588,31 +720,32 @@ module.exports = async function handler(req, res) {
         Ativo: chk(u.ativo !== false)
       };
 
-      let codigoAtivacao = '';
-      if (u.resetPassword === true) {
-        codigoAtivacao = novoCodigo();
-        props.Salt = txt(String(Date.now() + CODE_TTL_MS));
-        props.Hash = txt(codigoHash(codigoAtivacao));
-      }
-
       const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: nif } });
       if (existing.length) {
+        const parsed = parseSaltAndCfg(getTxt(existing[0].properties.Salt));
+        const finalCfg = u.teamCfg ? normalizeTeamCfg(u.teamCfg, DEFAULT_GLOBAL_CFG) : parsed.cfg;
+        if (u.resetPassword === true) {
+          props.Salt = txt(packSaltAndCfg('', finalCfg));
+          props.Hash = txt('');
+        } else if (u.teamCfg) {
+          props.Salt = txt(packSaltAndCfg(parsed.saltHex, finalCfg));
+        }
         const r = await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
           method: 'PATCH', headers, body: JSON.stringify({ properties: props })
         });
         const j = await r.json();
         if (!r.ok) throw new Error(j.message);
-        return res.status(200).json({ ok: true, pageId: j.id, codigo: codigoAtivacao || undefined });
+        return res.status(200).json({ ok: true, pageId: j.id, teamCfg: normalizeTeamCfg(finalCfg, DEFAULT_GLOBAL_CFG) });
       } else {
-        codigoAtivacao = novoCodigo();
-        props.Salt = txt(String(Date.now() + CODE_TTL_MS));
-        props.Hash = txt(codigoHash(codigoAtivacao));
+        const initCfg = u.papel === 'tecnico' ? normalizeTeamCfg(u.teamCfg || null, DEFAULT_GLOBAL_CFG) : null;
+        props.Salt = txt(packSaltAndCfg('', initCfg));
+        props.Hash = txt('');
         const r = await fetch('https://api.notion.com/v1/pages', {
           method: 'POST', headers, body: JSON.stringify({ parent: { database_id: DB_USERS }, properties: props })
         });
         const j = await r.json();
         if (!r.ok) throw new Error(j.message);
-        return res.status(200).json({ ok: true, pageId: j.id, codigo: codigoAtivacao });
+        return res.status(200).json({ ok: true, pageId: j.id, teamCfg: normalizeTeamCfg(initCfg, DEFAULT_GLOBAL_CFG) });
       }
     }
 
@@ -635,7 +768,6 @@ module.exports = async function handler(req, res) {
 
     if (action === 'saveWo') {
       const w = body.wo || {};
-      const settings = await readSettings();
       const woId = String(w.id || '').trim().toUpperCase();
       if (!/^[A-Z0-9-]{4,24}$/.test(woId)) {
         return res.status(400).json({ error: 'Número de WO inválido.' });
@@ -670,9 +802,9 @@ module.exports = async function handler(req, res) {
 
       if (!isAdmin) {
         const empTec = currentUser.empreiteira || 'Wondercom';
-        // A hora vem sempre do servidor; qualquer hora enviada pelo cliente é ignorada
-        const effectiveTs = serverTime.ts;
-        const fonteHora = 'Servidor';
+        const isOfflineQueued = Boolean(w.offlineQueued && typeof w.offlineTs === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(w.offlineTs));
+        const effectiveTs = isOfflineQueued ? w.offlineTs : serverTime.ts;
+        const fonteHora = isOfflineQueued ? 'Telemóvel' : 'Servidor';
         const ymCheck = effectiveTs.slice(0, 7);
 
         if (await isAutoClosed(ymCheck, empTec)) {
@@ -689,12 +821,6 @@ module.exports = async function handler(req, res) {
             return res.status(403).json({ error: 'Esta WO pertence a outra equipa.' });
           }
 
-          const ymWo = getTxt(exPr.Data).slice(0, 7);
-          const empWo = getSel(exPr.Empreiteira) || empTec;
-          if (ymWo && ymWo !== ymCheck && await isAutoClosed(ymWo, empWo)) {
-            return res.status(403).json({ error: `O auto de ${ymWo} (${empWo}) já está fechado no servidor.` });
-          }
-
           if (exPendencia) {
             props = {
               Justificativa: txt(w.justificativa),
@@ -704,8 +830,7 @@ module.exports = async function handler(req, res) {
           } else if (exEstado === 'agendada' || exEstado === 'curso') {
             const tipo = TIPOS_SERVER[w.tipo] ? w.tipo : 'inst_padrao';
             const estado = w.estado === 'concluida' ? 'concluida' : 'insucesso';
-            const pontosOriginais = Number(exPr.Pontos?.number || 0);
-            const pontosCalc = estado === 'concluida' ? (pontosOriginais || calcularPontosServidor(tipo, effectiveTs, settings.technicianServices?.[currentUser.nif] || settings.services)) : 0;
+            const pontosCalc = estado === 'concluida' ? calcularPontosServidor(tipo, effectiveTs) : 0;
             tsEquip = effectiveTs;
             props = {
               Data: txt(effectiveTs.slice(0, 10)),
@@ -719,15 +844,18 @@ module.exports = async function handler(req, res) {
               Validados: num(0),
               Validada: chk(false),
               UsouEquip: chk(Boolean(w.usouEquip)),
-              Pendencia: chk(false)
+              Pendencia: chk(isOfflineQueued)
             };
+            if (isOfflineQueued) {
+              props.Motivo = txt((estado === 'insucesso' ? w.motivo + ' · ' : '') + 'Enviada em modo offline (rever hora do telemóvel)');
+            }
           } else {
             return res.status(403).json({ error: 'Esta WO já foi submetida e não pode ser alterada pelo técnico.' });
           }
         } else {
           const tipo = TIPOS_SERVER[w.tipo] ? w.tipo : 'inst_padrao';
           const estado = w.estado === 'concluida' ? 'concluida' : 'insucesso';
-          const pontosCalc = estado === 'concluida' ? calcularPontosServidor(tipo, effectiveTs, settings.technicianServices?.[currentUser.nif] || settings.services) : 0;
+          const pontosCalc = estado === 'concluida' ? calcularPontosServidor(tipo, effectiveTs) : 0;
           tsEquip = effectiveTs;
           props = {
             ID: title(woId),
@@ -739,12 +867,12 @@ module.exports = async function handler(req, res) {
             Local: txt(currentUser.zona || '—'),
             Tipo: sel(tipo),
             Estado: sel(estado),
-            Motivo: txt(estado === 'insucesso' ? w.motivo : ''),
+            Motivo: txt(isOfflineQueued ? ((estado === 'insucesso' ? w.motivo + ' · ' : '') + 'Enviada em modo offline (rever hora do telemóvel)') : (estado === 'insucesso' ? w.motivo : '')),
             Pontos: num(pontosCalc),
             Validados: num(0),
             Validada: chk(false),
             UsouEquip: chk(Boolean(w.usouEquip)),
-            Pendencia: chk(false),
+            Pendencia: chk(isOfflineQueued),
             Justificativa: txt(''),
             AnexoNome: txt('')
           };
@@ -756,8 +884,7 @@ module.exports = async function handler(req, res) {
         if (await isAutoClosed(ymAdmin, w.empreiteira)) {
           return res.status(403).json({ error: `O auto de ${ymAdmin} (${w.empreiteira}) está fechado. Reabra o auto antes de alterar.` });
         }
-        const pontosOriginais = existing.length ? Number(existing[0].properties.Pontos?.number || 0) : 0;
-        const pontosCalc = w.estado === 'insucesso' ? 0 : (pontosOriginais || calcularPontosServidor(tipo, enviadoEm, settings.technicianServices?.[String(w.equipa || '').replace(/\D/g, '')] || settings.services));
+        const pontosCalc = w.estado === 'insucesso' ? 0 : calcularPontosServidor(tipo, enviadoEm);
         tsEquip = enviadoEm;
         props = {
           ID: title(woId),
@@ -797,48 +924,30 @@ module.exports = async function handler(req, res) {
         pageId = j.id;
       }
 
-      if (Array.isArray(w.equip)) {
+      if (Array.isArray(w.equip) && w.equip.length) {
         const oldEq = await queryAll(DB_EQUIP, { property: 'WO', rich_text: { equals: woId } });
         const existingSerials = new Set(oldEq.map(p => getTitle(p.properties.Serial) + '|' + getSel(p.properties.Movimento)));
-        const desejados = new Set();
-        const falhas = [];
         for (const eq of w.equip) {
           const serial = String(eq.serial || '').trim().toUpperCase();
           const mov = eq.mov === 'recolhido' ? 'recolhido' : 'instalado';
           if (!/^[A-Z0-9-]{6,24}$/.test(serial)) continue;
           const key = serial + '|' + mov;
-          desejados.add(key);
-          if (existingSerials.has(key)) continue;
-          const er = await fetch('https://api.notion.com/v1/pages', {
-            method: 'POST', headers, body: JSON.stringify({
-              parent: { database_id: DB_EQUIP },
-              properties: {
-                Serial: title(serial),
-                WO: txt(woId),
-                Movimento: sel(mov),
-                Tipo: sel(eq.tipo || 'ONT'),
-                Leitura: sel(eq.leitura || 'manual'),
-                Timestamp: txt(tsEquip),
-                FotoOk: chk(Boolean(eq.fotoOk))
-              }
-            })
-          });
-          if (!er.ok) falhas.push(serial);
-        }
-        // O técnico reenviou a WO sem alguns equipamentos: remove-os (arquiva) para o Notion refletir o envio
-        if (!isAdmin) {
-          for (const p of oldEq) {
-            const key = getTitle(p.properties.Serial) + '|' + getSel(p.properties.Movimento);
-            if (desejados.has(key)) continue;
-            const dr = await fetch(`https://api.notion.com/v1/pages/${p.id}`, {
-              method: 'PATCH', headers, body: JSON.stringify({ archived: true })
+          if (!existingSerials.has(key)) {
+            await fetch('https://api.notion.com/v1/pages', {
+              method: 'POST', headers, body: JSON.stringify({
+                parent: { database_id: DB_EQUIP },
+                properties: {
+                  Serial: title(serial),
+                  WO: txt(woId),
+                  Movimento: sel(mov),
+                  Tipo: sel(eq.tipo || 'ONT'),
+                  Leitura: sel(eq.leitura || 'manual'),
+                  Timestamp: txt(tsEquip),
+                  FotoOk: chk(Boolean(eq.fotoOk))
+                }
+              })
             });
-            if (!dr.ok) falhas.push(getTitle(p.properties.Serial));
           }
-        }
-        if (falhas.length) {
-          console.error('Falha ao gravar equipamentos', woId, falhas);
-          return res.status(502).json({ error: `A WO foi gravada mas ${falhas.length} equipamento(s) falharam (${falhas.join(', ')}). Envie de novo para completar.` });
         }
       }
 
@@ -854,8 +963,7 @@ module.exports = async function handler(req, res) {
     if (action === 'batchValidateWos') {
       if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem validar WOs.' });
       const closedMap = await getClosedAutosMap();
-      const ids = Array.isArray(body.ids) ? body.ids.slice(0, 300) : [];
-      const validadas = [], ignoradas = [];
+      const ids = Array.isArray(body.ids) ? body.ids : [];
       for (const rawId of ids) {
         const id = String(rawId || '').trim().toUpperCase();
         const existing = await queryAll(DB_WOS, { property: 'ID', title: { equals: id } });
@@ -863,10 +971,9 @@ module.exports = async function handler(req, res) {
           const pr = existing[0].properties;
           const ym = getTxt(pr.Data).slice(0, 7);
           const emp = getSel(pr.Empreiteira);
-          if (closedMap[`${ym}|${emp}`]) { ignoradas.push({ id, motivo: 'auto fechado' }); continue; }
-          if (getSel(pr.Estado) !== 'concluida') { ignoradas.push({ id, motivo: 'WO não concluída' }); continue; }
+          if (closedMap[`${ym}|${emp}`]) continue;
           const pts = getNum(pr.Pontos);
-          const vr = await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+          await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
             method: 'PATCH', headers, body: JSON.stringify({
               properties: {
                 Validada: chk(true),
@@ -875,17 +982,13 @@ module.exports = async function handler(req, res) {
               }
             })
           });
-          if (vr.ok) validadas.push(id); else ignoradas.push({ id, motivo: 'erro do Notion' });
-        } else {
-          ignoradas.push({ id, motivo: 'WO não encontrada' });
         }
       }
-      return res.status(200).json({ ok: true, validadas, ignoradas });
+      return res.status(200).json({ ok: true });
     }
 
     return res.status(400).json({ error: 'Ação inválida.' });
   } catch (err) {
-    console.error('Erro /api/notion:', err);
-    return res.status(500).json({ error: 'Erro interno no servidor. Tente novamente.' });
+    return res.status(500).json({ error: err.message || 'Erro interno no servidor Notion.' });
   }
 };
