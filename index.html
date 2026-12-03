@@ -1,281 +1,809 @@
-<!doctype html>
-<html lang="pt-PT">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Gestão de WOs · Império Trivial</title>
-<link rel="manifest" href="/manifest.json">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/icon.svg">
-<meta name="theme-color" content="#D2490A">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Império WOs">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@600;700&display=swap">
-<style>
-  :root {
-    --bg: #F5F4F2; --surface: #FFFFFF; --surface-2: #EEECE8; --line: #DAD6CF;
-    --fg: #1C1A17; --muted: #66615A;
-    --accent: #D2490A; --accent-ink: #B13D07; --accent-soft: #FCE8DC; --on-accent: #FFFFFF;
-    --ok: #1B6E46; --ok-soft: #DCF0E5; --warn: #8A5A00; --warn-soft: #FAEDCB;
-    --bad: #B0261B; --bad-soft: #FADFDB; --info: #1F5C99; --info-soft: #DDEAF7;
-    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-    --font-head: "Space Grotesk", "Inter", system-ui, sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-    color-scheme: light;
-    box-sizing: border-box;
-    padding-top: env(safe-area-inset-top, 0px);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+const mB = calcWoUnidadeEquipa(w, w.equipa);
+        h += '<tr><td class="mono"><button type="button" class="linkbtn" data-act="abrir-wo" data-id="' + esc(w.id) + '">' + esc(w.id) + '</button></td>' +
+          '<td>' + pill('bad', 'Não Paga pela Empreiteira') + '</td>' +
+          '<td>' + esc(eqCurto(w.equipa)) + ' · <span class="muted">' + fmtUnid(mB.previsto, mB.modo) + ' (não validado)</span></td>' +
+          '<td>' + esc(info.detalhe) + '</td></tr>';
+      });
+
+      c.divergencias.forEach(({ w }) => {
+        const mB = calcWoUnidadeEquipa(Object.assign({}, w, { estado: 'concluida', validada: false }), w.equipa);
+        h += '<tr><td class="mono"><button type="button" class="linkbtn" data-act="abrir-wo" data-id="' + esc(w.id) + '">' + esc(w.id) + '</button></td>' +
+          '<td>' + pill('warn', 'Paga na Empreiteira · ' + ESTADOS[w.estado].nome + ' aqui') + '</td>' +
+          '<td>' + esc(eqCurto(w.equipa)) + ' · ' + esc(TIPOS[w.tipo].nome) + ' (' + fmtUnid(mB.previsto, mB.modo) + ')</td>' +
+          '<td><button type="button" class="btn sm pri" data-act="forcar-val-wo" data-id="' + esc(w.id) + '">Marcar Concluída &amp; Validar</button></td></tr>';
+      });
+
+      c.soTecnico.forEach(w => {
+        const mB = calcWoUnidadeEquipa(w, w.equipa);
+        h += '<tr><td class="mono"><button type="button" class="linkbtn" data-act="abrir-wo" data-id="' + esc(w.id) + '">' + esc(w.id) + '</button></td>' +
+          '<td>' + pill('bad', 'Ausente no Auto da Empreiteira') + '</td>' +
+          '<td>' + esc(eqCurto(w.equipa)) + ' · ' + esc(TIPOS[w.tipo].nome) + ' (' + fmtUnid(mB.previsto, mB.modo) + ')</td>' +
+          '<td>Não consta a pagamento no ficheiro da empreiteira (' + (w.validada ? 'permanece validada' : 'não validada') + ').</td></tr>';
+      });
+
+      c.soEmpreiteira.slice(0, 60).forEach(x => {
+        h += '<tr><td class="mono">' + esc(x.id) + '</td><td>' + pill('info', 'Paga na Empreiteira · Sem equipa') + '</td><td>–</td><td class="small muted">' + esc(x.linha) + '</td></tr>';
+      });
+
+      h += '</tbody></table></div>';
+    } else {
+      h += '<div class="msg ok">100% das WOs coincidem com o pagamento da empreiteira e estão validadas com os valores configurados nas brigadas!</div>';
+    }
+    el.innerHTML = h;
   }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #121110; --surface: #1B1A18; --surface-2: #262421; --line: #373430;
-      --fg: #F1EFEC; --muted: #A5A097;
-      --accent: #FF7A3D; --accent-ink: #FF9A66; --accent-soft: #3A2417; --on-accent: #1A0D05;
-      --ok: #5CCB92; --ok-soft: #153325; --warn: #E8B650; --warn-soft: #3A2F12;
-      --bad: #FF8F84; --bad-soft: #3E1D19; --info: #7DB6F0; --info-soft: #17283A;
-      color-scheme: dark;
+
+  /* ---------- PASSO 3: Auto Consolidado & Pagamento às Brigadas (Valores Configurados na Brigada) ---------- */
+  function calcAuto() {
+    const emp = $('#a-emp').value, lista = wosMes().filter(w => !emp || woEmpreiteira(w) === emp);
+    const linhas = Object.keys(TIPOS).map(k => {
+      const ws = lista.filter(w => w.tipo === k && faturavel(w));
+      const pts = round2(ws.reduce((a, w) => a + Number(w.validados || 0), 0));
+      const eurValBrigadas = round2(ws.reduce((a, w) => {
+        const mB = calcWoUnidadeEquipa(w, w.equipa);
+        return a + (mB.modo === 'valor' ? mB.validado : 0);
+      }, 0));
+      return { k, wos: ws.length, base: TIPOS[k].pts, pts, eurValBrigadas };
+    });
+
+    const porEq = equipasAtivas().filter(e => !emp || e.empreiteira === emp).map(e => {
+      const cfg = getTeamCfg(e.nif);
+      const ws = lista.filter(w => w.equipa === e.nif && faturavel(w));
+      const p = round2(ws.reduce((a, w) => a + Number(w.validados || 0), 0));
+      const eur = round2(ws.reduce((a, w) => a + calcWoValorEuro(w, cfg).validado, 0));
+      const premio = cfg.contrato === 'pontos' ? calcPremioPontos(p) : null;
+      return { e, cfg, wos: ws.length, p, eur, premio };
+    });
+
+    const totalPts = round2(linhas.reduce((a, l) => a + l.pts, 0));
+    const totalEurContratoValor = round2(porEq.reduce((a, x) => a + (x.cfg.contrato === 'valor' ? x.eur : 0), 0));
+    const rejeit = round2(lista.filter(faturavel).reduce((a, w) => a + Math.max(0, Number(w.pontos || 0) - Number(w.validados || 0)), 0));
+    return {
+      emp, lista, linhas, porEq, totalPts, totalEurContratoValor,
+      ins: lista.filter(w => w.estado === 'insucesso'),
+      abertas: lista.filter(aberta).length,
+      pvd: lista.filter(porValidar).length,
+      rejeit
+    };
+  }
+
+  function renderAutos() {
+    const a = calcAuto(), fechado = a.emp && S.fechados[chaveAuto(S.mes, a.emp)];
+    if ($('#a-mes-livre') && $('#a-mes-livre').value !== S.mes) $('#a-mes-livre').value = S.mes;
+    if ($('#imp-eq-mes') && !$('#imp-eq-mes').dataset.touched) $('#imp-eq-mes').value = S.mes;
+
+    $('#a-estado').innerHTML = !a.emp ? '<span class="muted">Escolha uma empreiteira para fechar o auto.</span>' : fechado ? pill('ok', 'Auto fechado') : pill('warn', 'Aguarda conferência / fecho');
+
+    // Tabela Principal: Apuramento por Brigada com o Valor Exato Configurado na Brigada
+    let h = '<div class="panel">' +
+      '<div class="panel-head"><div><div class="row" style="gap:8px;margin-bottom:3px"><span class="step-tag">3º Resumo Final</span><h2>Apuramento por Brigada · ' + esc(mesLabel(S.mes)) + (a.emp ? ' · ' + esc(a.emp) : ' · todas as empreiteiras') + '</h2></div>' +
+      '<span class="small muted">Contabiliza apenas WOs validadas (pagas pela empreiteira), remuneradas pelos valores configurados em cada brigada.</span></div></div>' +
+      '<div class="tw"><table><thead><tr><th>Brigada / Equipa</th><th>Empreiteira</th><th>Perfil da Brigada</th><th class="n">WOs Validadas</th><th class="n">Pontos Validados</th><th class="n">Valor da Brigada (Configurado)</th></tr></thead><tbody>' +
+      (a.porEq.length ? a.porEq.map(x => {
+        const isVal = x.cfg.contrato === 'valor';
+        const colRemun = isVal
+          ? '<strong style="color:var(--ok)">' + fmtEur(x.eur) + '</strong><div class="small muted">Tabela € da brigada</div>'
+          : '<strong>' + fmtPts(x.p) + ' pts</strong>' + (x.premio && x.premio.valor > 0 ? '<div class="small" style="color:var(--ok)">Prémio: ' + fmtEur(x.premio.valor) + '</div>' : '<div class="small muted">Contrato por Pontos</div>');
+        return '<tr><td><strong>' + esc(x.e.nome) + '</strong>' + (x.e.zona ? ' <span class="muted small">· ' + esc(x.e.zona) + '</span>' : '') + '</td>' +
+          '<td>' + esc(x.e.empreiteira || '–') + '</td>' +
+          '<td>' + pill(isVal ? 'ok' : 'warn', isVal ? 'Valor por Serviço (€)' : 'Por Pontuação') + ' <span class="small muted">' + (x.cfg.tipoEquipa === 'individual' ? 'Ind.' : 'Dupla') + '</span></td>' +
+          '<td class="n">' + x.wos + '</td>' +
+          '<td class="n">' + fmtPts(x.p) + ' pts</td>' +
+          '<td class="n">' + colRemun + '</td></tr>';
+      }).join('') : '<tr><td colspan="6" class="empty">Nenhuma brigada registada para este filtro.</td></tr>') +
+      '</tbody><tfoot><tr><td colspan="3">Totais consolidados do auto</td>' +
+      '<td class="n">' + a.porEq.reduce((s, x) => s + x.wos, 0) + '</td>' +
+      '<td class="n">' + fmtPts(a.totalPts) + ' pts</td>' +
+      '<td class="n">' + (a.totalEurContratoValor > 0 ? fmtEur(a.totalEurContratoValor) + ' (contratos €)' : fmtPts(a.totalPts) + ' pts') + '</td></tr></tfoot></table></div></div>';
+
+    // Detalhe por Tipo de Serviço + Fora do Auto
+    h += '<div class="cols"><div class="panel"><div class="panel-head"><h2>Serviços Validados no Auto</h2><span class="small muted">Inclui bónus de horário conforme regra da brigada</span></div><div class="tw"><table><thead><tr><th>Tipo de Serviço</th><th class="n">WOs Validadas</th><th class="n">Total Pontos</th><th class="n">Subtotal Brigadas (€)</th></tr></thead><tbody>' +
+      a.linhas.map(l => '<tr><td>' + esc(TIPOS[l.k].nome) + '</td><td class="n">' + l.wos + '</td><td class="n"><strong>' + fmtPts(l.pts) + ' pts</strong></td><td class="n">' + (l.eurValBrigadas > 0 ? fmtEur(l.eurValBrigadas) : '–') + '</td></tr>').join('') +
+      '</tbody><tfoot><tr><td>Total</td><td class="n">' + a.linhas.reduce((x, l) => x + l.wos, 0) + '</td><td class="n">' + fmtPts(a.totalPts) + ' pts</td><td class="n">' + (a.totalEurContratoValor > 0 ? fmtEur(a.totalEurContratoValor) : '–') + '</td></tr></tfoot></table></div></div>' +
+      '<div class="panel"><div class="panel-head"><h2>Fora do Auto (Não Faturável)</h2></div>' +
+      '<p style="margin:0 0 6px">' + pill(a.pvd ? 'warn' : 'ok', a.pvd + ' por validar') + (a.pvd ? ' (aguardam pagamento da empreiteira)' : ' (tudo conferido)') + '</p>' +
+      '<p style="margin:0 0 6px">' + pill('bad', a.ins.length + ' insucessos') + ' sem validação</p>' +
+      '<p style="margin:0 0 6px">' + pill(a.rejeit > 0 ? 'warn' : 'mut', fmtPts(a.rejeit) + ' pts descontados') + ' na validação</p>' +
+      '<p style="margin:0">' + pill(a.abertas ? 'warn' : 'ok', a.abertas + ' WOs abertas') + (a.abertas ? ' ainda por fechar' : '') + '</p></div></div>';
+
+    const pode = a.emp && !fechado && a.abertas === 0 && a.pvd === 0;
+    h += '<div class="panel"><div class="row">' +
+      (fechado ? '<button type="button" class="btn" data-act="reabrir-auto">Reabrir auto</button>' : '<button type="button" class="btn pri" data-act="fechar-auto"' + (pode ? '' : ' disabled') + '>Fechar auto do mês</button>') +
+      '<button type="button" class="btn" data-act="exportar-auto-xlsx">Exportar Auto das Brigadas (.xlsx)</button>' +
+      '<button type="button" class="btn" data-act="copiar-auto">Copiar resumo</button>' +
+      '<span class="small muted">' +
+      (!a.emp ? 'Selecione uma empreiteira para fechar.' : fechado ? 'Fechado: as WOs desta empreiteira e mês estão bloqueadas.' : (a.abertas || a.pvd) ? 'Nota: ainda existem WOs abertas ou não pagas/por validar.' : 'Ao fechar, as WOs desta empreiteira e mês ficam bloqueadas.') + '</span></div>' +
+      (S.copiaTxt ? '<textarea class="copy" id="copia-area" readonly aria-label="Texto do auto para copiar" style="margin-top:12px">' + esc(S.copiaTxt) + '</textarea>' : '') + '</div>';
+
+    $('#auto-tab').innerHTML = h;
+    if (S.copiaTxt) { const ta = $('#copia-area'); if (ta) { ta.focus(); ta.select(); } }
+  }
+
+  function textoAuto() {
+    const a = calcAuto();
+    const rows = [['Brigada', 'Empreiteira', 'Contrato', 'WOs Validadas', 'Pontos Validados', 'Valor Configurado na Brigada']]
+      .concat(a.porEq.map(x => [
+        x.e.nome,
+        x.e.empreiteira || '',
+        x.cfg.contrato === 'valor' ? 'Valor (€)' : 'Pontuação',
+        x.wos,
+        fmtPts(x.p),
+        x.cfg.contrato === 'valor' ? fmtEur(x.eur) : (fmtPts(x.p) + ' pts')
+      ]));
+    return 'Auto das Brigadas · ' + mesLabel(S.mes) + (a.emp ? ' · ' + a.emp : '') + '\n' + rows.map(r => r.join('\t')).join('\n');
+  }
+
+  function exportarAutoExcel() {
+    const a = calcAuto();
+    if (!window.XLSX) { S.copiaTxt = textoAuto(); return renderAutos(); }
+    const resumoRows = [
+      ['Auto Consolidado das Brigadas · ' + mesLabel(S.mes) + (a.emp ? ' (' + a.emp + ')' : '')],
+      [],
+      ['Brigada / Equipa', 'NIF', 'Empreiteira', 'Modelo Contrato', 'Composição', 'WOs Pagas / Validadas', 'Pontos Validados', 'Valor € (Contrato Valor)', 'Prémio Estimado € (Contrato Pontos)']
+    ];
+    a.porEq.forEach(x => {
+      resumoRows.push([
+        x.e.nome,
+        x.e.nif,
+        x.e.empreiteira || '',
+        x.cfg.contrato === 'valor' ? 'Valor por Serviço (€)' : 'Por Pontuação',
+        x.cfg.tipoEquipa === 'individual' ? 'Individual' : 'Dupla',
+        x.wos,
+        x.p,
+        x.cfg.contrato === 'valor' ? x.eur : '',
+        (x.premio && x.premio.valor > 0) ? x.premio.valor : ''
+      ]);
+    });
+
+    const wosVal = a.lista.filter(faturavel);
+    const detRows = [['Nº WO', 'Data', 'Hora', 'Empreiteira', 'Brigada', 'NIF Brigada', 'Serviço', 'Modelo Contrato Brigada', 'Pontos Validados', 'Valor € na Brigada']];
+    wosVal.forEach(w => {
+      const mB = calcWoUnidadeEquipa(w, w.equipa);
+      detRows.push([
+        w.id,
+        w.data,
+        (w.enviadoEm || '').slice(11, 16) || '10:00',
+        woEmpreiteira(w),
+        eqCurto(w.equipa),
+        w.equipa,
+        (TIPOS[w.tipo] || TIPOS.inst_padrao).nome,
+        mB.modo === 'valor' ? 'Valor (€)' : 'Pontuação',
+        Number(w.validados || 0),
+        mB.modo === 'valor' ? mB.validado : ''
+      ]);
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws1 = XLSX.utils.aoa_to_sheet(resumoRows);
+    ws1['!cols'] = [{ wch: 24 }, { wch: 12 }, { wch: 14 }, { wch: 22 }, { wch: 12 }, { wch: 18 }, { wch: 16 }, { wch: 22 }, { wch: 26 }];
+    const ws2 = XLSX.utils.aoa_to_sheet(detRows);
+    ws2['!cols'] = [{ wch: 20 }, { wch: 12 }, { wch: 8 }, { wch: 14 }, { wch: 22 }, { wch: 12 }, { wch: 20 }, { wch: 18 }, { wch: 16 }, { wch: 18 }];
+    XLSX.utils.book_append_sheet(wb, ws1, 'Resumo_Brigadas');
+    XLSX.utils.book_append_sheet(wb, ws2, 'WOs_Validadas');
+    XLSX.writeFile(wb, 'Auto_Brigadas_' + S.mes + (a.emp ? '_' + a.emp : '') + '.xlsx');
+  }
+
+
+  /* ---------- Equipas e Utilizadores (com botão Excluir) ---------- */
+  function renderTecnicos() {
+    const filEmp = $('#u-fil-emp').value;
+    const lista = S.users.filter(u => !filEmp || u.empreiteira === filEmp);
+
+    $('#tec-lista').innerHTML = lista.length ? '<table><thead><tr><th>Equipa / Utilizador</th><th>NIF</th><th>Perfil</th><th>Empreiteira</th><th>Zona</th><th>Acesso</th><th></th></tr></thead><tbody>' +
+      lista.map(u => {
+        const est = !u.ativo ? pill('bad', 'Desativado') : u.hasPassword ? pill('ok', 'Ativo') : pill('warn', 'Por ativar');
+        const isAdmin = u.papel === 'escritorio';
+        const isSelf = u.nif === S.user.nif;
+        const tc = !isAdmin ? getTeamCfg(u.nif) : null;
+        return '<tr><td><strong>' + esc(u.nome) + '</strong>' + (tc ? '<div class="small muted">' + (tc.tipoEquipa === 'individual' ? 'Individual' : 'Equipa Dupla') + ' · ' + (tc.contrato === 'valor' ? 'Contrato por Valor (€)' : 'Contrato por Pontuação') + '</div>' : '') + '</td><td class="mono">' + esc(u.nif) + '</td>' +
+          '<td>' + (isAdmin ? pill('mut', 'Administrador') : pill('ok', 'Equipa / Técnico')) + ' ' + (!isAdmin ? '<button type="button" class="btn sm" data-act="ir-cfg-equipa" data-nif="' + esc(u.nif) + '">Perfil &amp; Meta</button>' : '') + '</td>' +
+          '<td>' + (u.empreiteira ? pill('info', u.empreiteira) : '–') + '</td>' +
+          '<td>' + esc(u.zona || '–') + '</td>' +
+          '<td>' + est + '</td><td class="n"><div class="row" style="justify-content:flex-end">' +
+          (u.hasPassword ? '<button type="button" class="btn sm" data-act="repor-senha" data-nif="' + esc(u.nif) + '">Repor senha</button>' : '') +
+          (!isSelf ? '<button type="button" class="btn sm" data-act="toggle-user" data-nif="' + esc(u.nif) + '">' + (u.ativo ? 'Desativar' : 'Ativar') + '</button>' : '') +
+          (!isSelf ? '<button type="button" class="btn sm danger" data-act="excluir-user" data-nif="' + esc(u.nif) + '" data-nome="' + esc(u.nome) + '">Excluir</button>' : '') +
+          '</div></td></tr>';
+      }).join('') + '</tbody></table>' : '<p class="empty">Nenhuma equipa encontrada para esta empreiteira.</p>';
+  }
+
+
+  /* ---------- Aba Configuração de Equipas, Contratos (€ / Pts) e Metas Saudáveis ---------- */
+  function fillGlobalCfgForm() {
+    const g = S.globalCfg || DEFAULT_GLOBAL_CFG;
+    const setV = (id, val) => { const el = $(id); if (el) el.value = val; };
+    setV('#gc-v-inst', g.valoresPadrao.inst_padrao);
+    setV('#gc-v-drop', g.valoresPadrao.troca_drop);
+    setV('#gc-v-1p', g.valoresPadrao.inst_1p);
+    setV('#gc-v-sup', g.valoresPadrao.sup_add);
+    const chk = $('#gc-bonus-val');
+    if (chk) chk.checked = Boolean(g.bonusHorarioEmValor);
+    setV('#gc-adm-pts', g.metas.adminPontosMes);
+    setV('#gc-adm-val', g.metas.adminValorMes);
+    setV('#gc-adm-taxa', g.metas.taxaSucesso);
+    setV('#gc-ind-pd', g.metas.indPontosDia);
+    setV('#gc-ind-pm', g.metas.indPontosMes);
+    setV('#gc-ind-vd', g.metas.indValorDia);
+    setV('#gc-ind-vm', g.metas.indValorMes);
+    setV('#gc-dup-pd', g.metas.dupPontosDia);
+    setV('#gc-dup-pm', g.metas.dupPontosMes);
+    setV('#gc-dup-vd', g.metas.dupValorDia);
+    setV('#gc-dup-vm', g.metas.dupValorMes);
+  }
+
+  function renderConfigEquipas() {
+    fillGlobalCfgForm();
+    const q = ($('#cfg-q') ? $('#cfg-q').value : '').trim().toLowerCase();
+    const emp = $('#cfg-emp') ? $('#cfg-emp').value : '';
+    const equipas = equipasAtivas().filter(u =>
+      (!emp || u.empreiteira === emp) &&
+      (!q || u.nome.toLowerCase().includes(q) || u.nif.includes(q) || (u.zona || '').toLowerCase().includes(q))
+    );
+
+    const el = $('#cfg-equipas-lista');
+    if (!el) return;
+    if (!equipas.length) {
+      el.innerHTML = '<p class="empty">Nenhuma equipa registada com este filtro.</p>';
+      return;
+    }
+
+    el.innerHTML = equipas.map(u => {
+      const cfg = getTeamCfg(u.nif);
+      const mt = getMetaEquipa(u.nif);
+      const isOpen = S.cfgOpenNif === u.nif;
+      const resumoServicos = cfg.contrato === 'valor'
+        ? Object.keys(TIPOS).map(k => TIPOS[k].nome + ': ' + fmtEur(cfg.valores[k])).join(' · ')
+        : Object.keys(TIPOS).map(k => TIPOS[k].nome + ': ' + fmtPts(TIPOS[k].pts) + ' pts').join(' · ');
+
+      let bodyHtml = '';
+      if (isOpen) {
+        bodyHtml = '<div class="hr" style="margin:4px 0"></div>' +
+          '<div class="grid-form">' +
+          '<div class="field"><label>Composição da Equipa</label>' +
+          '<select id="te-tipo-' + esc(u.nif) + '" data-cfg-preview="' + esc(u.nif) + '">' +
+          '<option value="dupla"' + (cfg.tipoEquipa === 'dupla' ? ' selected' : '') + '>Equipa Dupla (2+ Técnicos)</option>' +
+          '<option value="individual"' + (cfg.tipoEquipa === 'individual' ? ' selected' : '') + '>Equipa Individual (1 Técnico)</option>' +
+          '</select></div>' +
+          '<div class="field"><label>Modelo de Contrato</label>' +
+          '<select id="te-mod-' + esc(u.nif) + '" data-cfg-preview="' + esc(u.nif) + '">' +
+          '<option value="pontos"' + (cfg.contrato === 'pontos' ? ' selected' : '') + '>1º Contrato por Pontuação (Dados atuais)</option>' +
+          '<option value="valor"' + (cfg.contrato === 'valor' ? ' selected' : '') + '>2º Contrato por Valor de Serviço (€)</option>' +
+          '</select></div>' +
+          '<div class="field"><label>Meta Saudável desta Equipa</label>' +
+          '<select id="te-mcustom-' + esc(u.nif) + '" data-cfg-preview="' + esc(u.nif) + '">' +
+          '<option value="auto"' + (!cfg.metaCustom ? ' selected' : '') + '>Usar Meta Padrão (' + (cfg.tipoEquipa === 'individual' ? 'Individual' : 'Dupla') + ')</option>' +
+          '<option value="custom"' + (cfg.metaCustom ? ' selected' : '') + '>Personalizar Meta desta Equipa</option>' +
+          '</select></div>' +
+          '</div>' +
+
+          '<div id="te-valbox-' + esc(u.nif) + '" class="cfg-box"' + (cfg.contrato === 'valor' ? '' : ' hidden') + '>' +
+          '<div class="row" style="justify-content:space-between"><strong>Tabela de Valores por Serviço desta Equipa (€)</strong>' +
+          '<button type="button" class="btn sm" data-act="repor-val-padrao" data-nif="' + esc(u.nif) + '">Carregar Predefinição Global</button></div>' +
+          '<div class="grid-form">' +
+          '<div class="field"><label>Instalação Padrão (€)</label><input id="te-vi-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + cfg.valores.inst_padrao + '"></div>' +
+          '<div class="field"><label>Troca de Drop (€)</label><input id="te-vd-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + cfg.valores.troca_drop + '"></div>' +
+          '<div class="field"><label>Instalação 1P (€)</label><input id="te-v1-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + cfg.valores.inst_1p + '"></div>' +
+          '<div class="field"><label>Suporte / Adicional (€)</label><input id="te-vs-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + cfg.valores.sup_add + '"></div>' +
+          '</div>' +
+          '<label class="row small" style="cursor:pointer;color:var(--fg)">' +
+          '<input id="te-bval-' + esc(u.nif) + '" type="checkbox" style="min-height:18px;width:18px"' + (cfg.bonusValor ? ' checked' : '') + '>' +
+          'Aplicar acréscimos de Pós-Horário (+25%) e Sábado (+50%) aos valores em € desta equipa</label>' +
+          '</div>' +
+
+          '<div id="te-ptsbox-' + esc(u.nif) + '" class="cfg-box"' + (cfg.contrato === 'pontos' ? '' : ' hidden') + '>' +
+          '<strong>Tabela de Pontuação Ativa (Padrão Império Trivial)</strong>' +
+          '<div class="small muted">Instalação Padrão: <strong>5,0 pts</strong> · Troca de Drop: <strong>3,5 pts</strong> · Instalação 1P: <strong>3,2 pts</strong> · Suporte / Adicional: <strong>1,5 pts</strong> · Pós-Horário ≥18h (+25%) e Sábado (+50%).</div>' +
+          '</div>' +
+
+          '<div id="te-metabox-' + esc(u.nif) + '" class="cfg-box"' + (cfg.metaCustom ? '' : ' hidden') + '>' +
+          '<strong>Meta Saudável Personalizada (' + (cfg.contrato === 'valor' ? 'em Euros €' : 'em Pontos') + ')</strong>' +
+          '<div class="grid-form">' +
+          '<div class="field"><label>Meta Saudável Diária</label><input id="te-mdia-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + (cfg.metaDia || mt.dia) + '"></div>' +
+          '<div class="field"><label>Meta Saudável Mensal</label><input id="te-mmes-' + esc(u.nif) + '" type="number" step="1" min="0" value="' + (cfg.metaMes || mt.mes) + '"></div>' +
+          '</div></div>' +
+
+          '<div class="row" style="justify-content:space-between">' +
+          '<div id="te-msg-' + esc(u.nif) + '"></div>' +
+          '<div class="row">' +
+          '<button type="button" class="btn" data-act="toggle-cfg-equipa" data-nif="' + esc(u.nif) + '">Fechar</button>' +
+          '<button type="button" class="btn pri" data-act="salvar-cfg-equipa" data-nif="' + esc(u.nif) + '">Guardar Perfil no Notion</button>' +
+          '</div></div>';
+      }
+
+      return '<div class="cfg-card' + (isOpen ? ' open' : '') + '" id="cfg-card-' + esc(u.nif) + '">' +
+        '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
+        '<div><div class="row" style="gap:8px"><strong>' + esc(u.nome) + '</strong> <span class="mono small muted">NIF ' + esc(u.nif) + '</span> ' +
+        pill('info', u.empreiteira || 'Wondercom') + ' ' +
+        pill('mut', cfg.tipoEquipa === 'individual' ? 'Equipa Individual' : 'Equipa Dupla') + ' ' +
+        pill(cfg.contrato === 'valor' ? 'ok' : 'warn', cfg.contrato === 'valor' ? 'Contrato por Valor (€)' : 'Contrato por Pontuação') +
+        (cfg.metaCustom ? ' ' + pill('info', 'Meta Personalizada') : '') + '</div>' +
+        '<div class="small muted" style="margin-top:4px">' + esc(resumoServicos) + '</div>' +
+        '<div class="small" style="margin-top:3px"><strong>Meta Saudável ativa:</strong> ' + fmtUnid(mt.dia, mt.modo) + '/dia · ' + fmtUnid(mt.sem, mt.modo) + '/semana · <strong>' + fmtUnid(mt.mes, mt.modo) + '/mês</strong></div>' +
+        '</div>' +
+        '<button type="button" class="btn sm' + (isOpen ? '' : ' pri') + '" data-act="toggle-cfg-equipa" data-nif="' + esc(u.nif) + '">' + (isOpen ? 'Minimizar' : 'Configurar Perfil & Meta') + '</button>' +
+        '</div>' + bodyHtml + '</div>';
+    }).join('');
+  }
+
+  /* ---------- Técnico: análise da foto ---------- */
+  async function carregarImg(file) {
+    const url = URL.createObjectURL(file);
+    try { const img = new Image(); img.src = url; await img.decode(); return img; } finally { setTimeout(() => URL.revokeObjectURL(url), 1500); }
+  }
+  async function lerCodigos(canvas) {
+    const out = new Set(); let suportado = false;
+    if ('BarcodeDetector' in window) {
+      try { const fm = await BarcodeDetector.getSupportedFormats(); const det = new BarcodeDetector({ formats: fm }); const r = await det.detect(canvas); suportado = true; r.forEach(b => b.rawValue && out.add(b.rawValue)); } catch (e) {}
+    }
+    if (!out.size && window.ZXing) {
+      try {
+        suportado = true;
+        const hints = new Map(); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+        const rd = new ZXing.MultiFormatReader(); rd.setHints(hints);
+        const bmp = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(canvas)));
+        const r = rd.decode(bmp); if (r && r.getText()) out.add(r.getText());
+      } catch (e) {}
+    }
+    return { codigos: Array.from(out).map(c => String(c).replace(/\s+/g, '').toUpperCase()), suportado };
+  }
+  async function analisarFoto(file) {
+    const img = await carregarImg(file);
+    const W0 = img.naturalWidth, H0 = img.naturalHeight;
+    const sc = Math.min(1, 1280 / Math.max(W0, H0)), w = Math.max(1, Math.round(W0 * sc)), h = Math.max(1, Math.round(H0 * sc));
+    const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0, w, h);
+    const s2 = Math.min(1, 640 / Math.max(w, h)), aw = Math.max(3, Math.round(w * s2)), ah = Math.max(3, Math.round(h * s2));
+    const c2 = document.createElement('canvas'); c2.width = aw; c2.height = ah; const x2 = c2.getContext('2d', { willReadFrequently: true }); x2.drawImage(c, 0, 0, aw, ah);
+    const d = x2.getImageData(0, 0, aw, ah).data, g = new Float32Array(aw * ah); let sum = 0;
+    for (let i = 0, p = 0; i < d.length; i += 4, p++) { g[p] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; sum += g[p]; }
+    const media = sum / g.length; let ls = 0, ls2 = 0, n = 0;
+    for (let y = 1; y < ah - 1; y++) for (let x = 1; x < aw - 1; x++) { const p = y * aw + x, l = 4 * g[p] - g[p - 1] - g[p + 1] - g[p - aw] - g[p + aw]; ls += l; ls2 += l * l; n++; }
+    const nitidez = ls2 / n - Math.pow(ls / n, 2);
+    const problemas = [];
+    if (Math.min(W0, H0) < 720) problemas.push('A foto tem pouca resolução. Aproxime-se da etiqueta.');
+    if (media < 60) problemas.push('A foto está muito escura. Procure mais luz.');
+    if (media > 215) problemas.push('A foto está muito clara ou com reflexo.');
+    if (nitidez < 40) problemas.push('A foto está desfocada. Segure o telemóvel firme e foque na etiqueta.');
+    const lido = await lerCodigos(c);
+    return { problemas, codigos: lido.codigos, suportado: lido.suportado, thumb: c2.toDataURL('image/jpeg', 0.72), nitidez: Math.round(nitidez), media: Math.round(media) };
+  }
+
+
+  /* ---------- Helpers de Datas & Dashboard Técnico (Diário, Semanal, Mensal) ---------- */
+  const DIAS_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+  function shiftDateIso(isoDate, deltaDays) {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const dt = new Date(y, m - 1, d + deltaDays);
+    return dt.getFullYear() + '-' + pad(dt.getMonth() + 1, 2) + '-' + pad(dt.getDate(), 2);
+  }
+  function shiftMonthIso(ym, deltaMonths) {
+    const [y, m] = ym.split('-').map(Number);
+    const dt = new Date(y, m - 1 + deltaMonths, 1);
+    return dt.getFullYear() + '-' + pad(dt.getMonth() + 1, 2);
+  }
+  function getMondayIso(isoDate) {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    const day = dt.getDay();
+    const diff = day === 0 ? -6 : 1 - day;
+    dt.setDate(dt.getDate() + diff);
+    return dt.getFullYear() + '-' + pad(dt.getMonth() + 1, 2) + '-' + pad(dt.getDate(), 2);
+  }
+
+  function renderVerticalBarChart(bars, goalVal, modo, compact, clickAct) {
+    const maxBar = bars.reduce((m, b) => Math.max(m, b.val), 0);
+    const topRef = Math.max(maxBar, goalVal || 0, 1) * 1.15;
+    const goalBottomPct = goalVal > 0 ? Math.min(92, Math.round((goalVal / topRef) * 100)) : 0;
+
+    let h = '<div class="vchart-wrap"><div class="vchart' + (compact ? ' compact' : '') + '">';
+    if (goalVal > 0) {
+      h += '<div class="goal-line" style="bottom:' + goalBottomPct + '%"><span class="goal-tag">Meta ' + esc(fmtUnidCurto(goalVal, modo)) + '</span></div>';
+    }
+    bars.forEach(b => {
+      const hPct = b.val > 0 ? Math.max(6, Math.round((b.val / topRef) * 100)) : 3;
+      const cls = ['vcol'];
+      if (b.val > 0) cls.push('has');
+      if (goalVal > 0 && b.val >= goalVal) cls.push('hit');
+      if (b.today) cls.push('today');
+      if (b.sel) cls.push('sel');
+      if (clickAct) cls.push('clickable');
+      const attr = clickAct ? ' data-act="' + clickAct + '" data-dia="' + esc(b.key) + '"' : '';
+      h += '<div class="' + cls.join(' ') + '"' + attr + ' title="' + esc(b.tooltip || (b.label + ': ' + fmtUnid(b.val, modo))) + '">' +
+        '<span class="vval">' + (b.val > 0 ? esc(fmtUnidCurto(b.val, modo)) : '–') + '</span>' +
+        '<div class="vbar-track"><div class="vbar" style="height:' + hPct + '%"></div></div>' +
+        '</div>';
+    });
+    h += '</div><div class="vchart-lbls' + (compact ? ' compact' : '') + '">' +
+      bars.map(b => '<span class="' + ((b.today || b.sel) ? 'on' : '') + '">' + esc(b.label) + '</span>').join('') +
+      '</div></div>';
+    return h;
+  }
+
+  function renderIncentivoTecnico() {
+    const box = $('#nova-incentivo');
+    if (!box || !S.user || S.user.papel !== 'tecnico') return;
+    const nif = S.user.nif;
+    const mt = getMetaEquipa(nif);
+    const hojeIso = agoraTs().slice(0, 10);
+    const mesAtual = hojeIso.slice(0, 7);
+    const segIso = getMondayIso(hojeIso);
+
+    const minhas = S.wos.filter(w => w.equipa === nif || w.registadoPor === nif);
+    const somar = lista => round2(lista.reduce((a, w) => a + calcWoUnidadeEquipa(w, nif).efetivo, 0));
+
+    const prodHoje = somar(minhas.filter(w => w.data === hojeIso));
+    const prodSem = somar(minhas.filter(w => w.data >= segIso && w.data <= shiftDateIso(segIso, 6)));
+    const prodMes = somar(minhas.filter(w => w.data.startsWith(mesAtual)));
+
+    const pctHoje = mt.dia > 0 ? (prodHoje / mt.dia) * 100 : 0;
+    const pctMes = mt.mes > 0 ? (prodMes / mt.mes) * 100 : 0;
+    const faltaHoje = Math.max(0, round2(mt.dia - prodHoje));
+
+    let frase = '';
+    if (pctHoje >= 100) {
+      frase = 'Meta Saudável de hoje superada! Excelente ritmo — tudo o que fizer agora reforça o acumulado do mês.';
+    } else if (prodHoje > 0) {
+      frase = 'Bom ritmo! Faltam apenas ' + fmtUnid(faltaHoje, mt.modo) + ' hoje para atingir a sua Meta Saudável diária.';
+    } else {
+      frase = 'Bom trabalho hoje! A sua Meta Saudável diária é de ' + fmtUnid(mt.dia, mt.modo) + '. Registe a primeira WO para iniciar o gráfico!';
+    }
+
+    if (S.incFechado) {
+      box.innerHTML = '<div class="incentive-card" style="padding:10px 14px">' +
+        '<div class="row" style="justify-content:space-between">' +
+        '<div class="small"><strong>Hoje:</strong> ' + fmtUnid(prodHoje, mt.modo) + ' / ' + fmtUnid(mt.dia, mt.modo) + ' (' + Math.round(pctHoje) + '%) · <strong>Mês:</strong> ' + fmtUnid(prodMes, mt.modo) + '</div>' +
+        '<div class="row"><button type="button" class="btn sm" data-act="toggle-incentivo">Ver gráfico</button>' +
+        '<a href="#relatorio" class="btn sm pri">Relatório</a></div></div></div>';
+      return;
+    }
+
+    const ult7 = [];
+    for (let i = 6; i >= 0; i--) {
+      const dIso = shiftDateIso(hojeIso, -i);
+      const [y, m, d] = dIso.split('-').map(Number);
+      const wd = DIAS_CURTOS[new Date(y, m - 1, d).getDay()];
+      const v = somar(minhas.filter(w => w.data === dIso));
+      ult7.push({ key: dIso, label: i === 0 ? 'Hoje' : wd, val: v, today: i === 0, tooltip: fmtData(dIso) + ': ' + fmtUnid(v, mt.modo) });
+    }
+
+    box.innerHTML = '<div class="incentive-card">' +
+      '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
+      '<div class="ring-wrap">' + svgRing(pctHoje, true) +
+      '<div style="flex:1;min-width:190px">' +
+      '<div class="row" style="gap:6px;margin-bottom:3px"><strong>O seu Ritmo Diário</strong> ' +
+      pill('mut', mt.tipoEquipa === 'individual' ? 'Individual' : 'Equipa Dupla') + ' ' +
+      statusSaudePill(pctHoje) + '</div>' +
+      '<div style="font:700 20px/1.2 var(--font-head)">' + fmtUnid(prodHoje, mt.modo) + ' <span class="small muted" style="font-weight:500">de ' + fmtUnid(mt.dia, mt.modo) + ' hoje</span></div>' +
+      '<div class="small muted" style="margin-top:3px">' + esc(frase) + '</div>' +
+      '</div></div>' +
+      '<button type="button" class="btn sm" data-act="toggle-incentivo" title="Minimizar cartão">Minimizar</button>' +
+      '</div>' +
+
+      '<div class="mini-stats">' +
+      '<div class="mini-stat"><div class="k">Hoje</div><div class="v">' + fmtUnid(prodHoje, mt.modo) + '</div><div class="s">meta ' + fmtUnidCurto(mt.dia, mt.modo) + '</div></div>' +
+      '<div class="mini-stat"><div class="k">Esta Semana</div><div class="v">' + fmtUnid(prodSem, mt.modo) + '</div><div class="s">meta ' + fmtUnidCurto(mt.sem, mt.modo) + '</div></div>' +
+      '<div class="mini-stat"><div class="k">Mês (' + Math.round(pctMes) + '%)</div><div class="v">' + fmtUnid(prodMes, mt.modo) + '</div><div class="s">meta ' + fmtUnidCurto(mt.mes, mt.modo) + '</div></div>' +
+      '</div>' +
+
+      '<div><div class="row" style="justify-content:space-between;margin-bottom:2px"><span class="small muted" style="font-weight:600">Evolução dos últimos 7 dias</span>' +
+      '<a href="#relatorio" class="linkish small">Ver relatório Diário, Semanal e Mensal →</a></div>' +
+      renderVerticalBarChart(ult7, mt.dia, mt.modo, true, 'ir-dia-rel') +
+      '</div></div>';
+  }
+
+  /* ---------- Técnico: assistente Nova WO ---------- */
+  function novoFluxo() { return { step: 1, wo: '', resultado: '', tipo: '', usou: '', motivo: '', inst: [], rec: [], pend: null, msg: null, enviada: null, enviando: false }; }
+  const radios = (nome, lista, val) => '<div class="opts" role="radiogroup">' + lista.map(([v, t, s, c]) => '<label class="opt ' + (c || '') + '"><input type="radio" name="n-' + nome + '" data-bind="' + nome + '" value="' + v + '"' + (val === v ? ' checked' : '') + '><span>' + esc(t) + (s ? '<small>' + esc(s) + '</small>' : '') + '</span></label>').join('') + '</div>';
+  const passos = n => '<div class="steps" aria-label="Passo ' + n + ' de 3">' + [1, 2, 3].map(i => '<i class="' + (i <= n ? 'on' : '') + '"></i>').join('') + '</div>';
+  function listaEq(arr, mov) {
+    return arr.length ? arr.map((e, i) => '<div class="eqitem">' + (e.foto ? '<img alt="Foto da etiqueta" src="' + esc(e.foto) + '">' : '<span class="thumb"></span>') +
+      '<div class="info"><div class="mono">' + esc(e.serial) + '</div><div class="small muted">' + esc(e.tipo) + ' · ' + esc((LEITURAS[e.leitura] || ['', ''])[1]) + '</div></div>' +
+      '<button type="button" class="btn sm danger" data-act="rem-n-eq" data-mov="' + mov + '" data-i="' + i + '">Remover</button></div>').join('') : '<p class="muted small" style="margin:4px 0 8px">Nenhum.</p>';
+  }
+  function painelCaptura() {
+    const p = S.nova.pend; if (!p) return '';
+    let h = '<div class="capture" id="captura"><div class="field"><label for="pe-tipo">Tipo de equipamento (' + (p.mov === 'instalado' ? 'instalado' : 'recolhido') + ')</label><select id="pe-tipo" data-bindpend="tipo">' + TIPOS_EQ.map(t => '<option' + (p.tipo === t ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></div>';
+    if (p.analisando) return h + '<div class="msg info" role="status">A analisar a foto…</div></div>';
+    if (!p.analise) return h + '<button type="button" class="btn pri lg block" data-act="tirar-foto">Fotografar a etiqueta</button><p class="small muted" style="margin:0">Enquadre o código de barras e o número de série. Evite reflexos.</p><button type="button" class="btn" data-act="cancel-pend">Cancelar</button></div>';
+    const a = p.analise;
+    h += '<img class="preview" alt="Foto da etiqueta" src="' + esc(p.thumb) + '">';
+    if (p.estado === 'ok') h += '<div class="msg ok" role="status">Código lido na etiqueta. Confirme o número de série abaixo.</div>';
+    else if (p.estado === 'semleitor') h += '<div class="msg warn" role="status">Este telemóvel não lê códigos automaticamente. Escreva o número de série que vê na etiqueta.' + (a.problemas.length ? ' ' + esc(a.problemas.join(' ')) : '') + '</div>';
+    else h += '<div class="msg bad" role="alert">' + esc(a.problemas.length ? a.problemas.join(' ') : 'Não consegui ler o código na foto.') + ' Tire outra foto.</div>';
+    if (p.estado === 'mau' && !p.override) {
+      h += '<button type="button" class="btn pri lg block" data-act="tirar-foto">Tirar outra foto</button><button type="button" class="btn block" data-act="override">A imagem está boa, escrevo eu o número</button>';
+    } else {
+      if (a.codigos.length > 1) h += '<div class="small muted">Vários códigos lidos. Toque para escolher:</div><div class="codes">' + a.codigos.map(c => '<button type="button" class="btn sm mono" data-act="usar-cod" data-c="' + esc(c) + '">' + esc(c) + '</button>').join('') + '</div>';
+      h += '<div class="field"><label for="pe-serial">Número de série</label><input id="pe-serial" type="text" class="mono" autocapitalize="characters" spellcheck="false" data-bindpend="serial" value="' + esc(p.serial) + '"></div>' +
+        '<div class="row"><button type="button" class="btn pri lg" data-act="guardar-eq">Guardar equipamento</button><button type="button" class="btn" data-act="tirar-foto">Outra foto</button><button type="button" class="btn" data-act="cancel-pend">Cancelar</button></div>';
+    }
+    if (p.msg) h += '<div class="msg bad" role="alert">' + esc(p.msg) + '</div>';
+    return h + '</div>';
+  }
+  function renderNova() {
+    renderIncentivoTecnico();
+    const n = S.nova, el = $('#nova-body'); let h = '';
+    if (n.enviada) {
+      const ev = n.enviada;
+      const cfgTec = getTeamCfg(S.user.nif);
+      const woSaved = byId(ev.id);
+      const metricaTxt = cfgTec.contrato === 'valor'
+        ? 'Valor previsto do serviço: <strong>' + fmtEur(woSaved ? calcWoValorEuro(woSaved, cfgTec).previsto : 0) + '</strong>'
+        : 'Pontuação prevista: <strong>' + fmtPts(ev.pontos) + ' pts</strong>';
+      el.innerHTML = '<div class="panel" style="display:grid;gap:14px">' +
+        '<div class="msg ok" role="status"><strong>WO ' + esc(ev.id) + ' gravada no Notion com sucesso.</strong>' +
+        '<div class="small" style="margin-top:8px">Hora registada: <strong>' + esc(ev.ts.replace('T', ' ')) + '</strong> (' + esc(ev.fonteHora) + ') · Regra: <strong>' + esc(ev.etiqueta) + '</strong></div>' +
+        '<div class="small" style="margin-top:4px">' + metricaTxt + ' (validada automaticamente após conferência com o auto da empreiteira).</div></div>' +
+        '<button type="button" class="btn pri lg block" data-act="outra-wo">Registar outra WO</button></div>';
+      return;
+    }
+    if (n.step === 1) {
+      const prevRegra = analisarRegrasHorario(agoraTs());
+      const empTec = S.user.empreiteira || 'Wondercom';
+      h = '<div class="panel" style="display:grid;gap:18px">' + passos(1) + '<h2>Dados da WO</h2>' +
+        '<div class="rules-box"><div><strong>Equipa:</strong> ' + esc(S.user.nome) + ' · <strong>Empreiteira:</strong> ' + esc(empTec) + '</div>' +
+        '<div><strong>Horário atual:</strong> ' + esc(prevRegra.etiqueta) + '</div></div>' +
+        '<div class="field"><label class="qlabel" for="n-wo">Número da WO <em>*</em></label><input id="n-wo" type="text" data-bind="wo" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Ex.: WO-12345678" value="' + esc(n.wo) + '"></div>' +
+        '<div><span class="qlabel">A WO foi concluída? <em>*</em></span>' + radios('resultado', [['sucesso', 'Com sucesso', '', 'good'], ['insucesso', 'Sem sucesso', '', 'badc']], n.resultado) + '</div>' +
+        (n.resultado === 'insucesso' ? '<div class="field"><label class="qlabel" for="n-motivo">Motivo do insucesso <em>*</em></label><select id="n-motivo" data-bind="motivo"><option value="">Selecione…</option>' + MOTIVOS.map(m => '<option' + (n.motivo === m ? ' selected' : '') + '>' + esc(m) + '</option>').join('') + '</select></div>' : '') +
+        '<div><span class="qlabel">Tipo de Serviço <em>*</em></span>' + radios('tipo', Object.keys(TIPOS).map(k => {
+        const tc = getTeamCfg(S.user.nif);
+        const lblVal = tc.contrato === 'valor' ? fmtEur(tc.valores[k]) : (fmtPts(TIPOS[k].pts) + ' pts');
+        return [k, TIPOS[k].nome, lblVal + ' · ' + TIPOS[k].desc];
+      }), n.tipo) + '</div>' +
+        '<div><span class="qlabel">Usou equipamento? <em>*</em></span>' + radios('usou', [['sim', 'Sim'], ['nao', 'Não']], n.usou) + '</div>' +
+        (n.msg ? '<div class="msg bad" role="alert">' + esc(n.msg) + '</div>' : '') + '<button type="button" class="btn pri lg block" data-act="n-continuar">Continuar</button></div>';
+    } else if (n.step === 2) {
+      h = '<div class="panel" style="display:grid;gap:16px">' + passos(2) + '<h2>Equipamentos</h2><p class="muted" style="margin:0">Fotografe a etiqueta de cada equipamento. Registe separadamente o que instalou e o que recolheu.</p>' +
+        '<div><h3>Instalados (' + n.inst.length + ')</h3>' + listaEq(n.inst, 'instalado') + (n.pend && n.pend.mov === 'instalado' ? painelCaptura() : '<button type="button" class="btn lg block" data-act="add-eq" data-mov="instalado"' + (n.pend ? ' disabled' : '') + '>Adicionar equipamento instalado</button>') + '</div>' +
+        '<div><h3>Recolhidos (' + n.rec.length + ')</h3>' + listaEq(n.rec, 'recolhido') + (n.pend && n.pend.mov === 'recolhido' ? painelCaptura() : '<button type="button" class="btn lg block" data-act="add-eq" data-mov="recolhido"' + (n.pend ? ' disabled' : '') + '>Adicionar equipamento recolhido</button>') + '</div>' +
+        (n.msg ? '<div class="msg bad" role="alert">' + esc(n.msg) + '</div>' : '') +
+        '<div class="row"><button type="button" class="btn lg" data-act="n-voltar">Voltar</button><button type="button" class="btn pri lg" style="flex:1" data-act="n-continuar">Continuar</button></div></div>';
+    } else {
+      const tp = TIPOS[n.tipo];
+      h = '<div class="panel" style="display:grid;gap:14px">' + passos(3) + '<h2>Confirme e envie</h2><dl class="facts" style="grid-template-columns:1fr 1fr">' +
+        '<div><dt>WO</dt><dd class="mono">' + esc(n.wo) + '</dd></div><div><dt>Empreiteira</dt><dd>' + esc(S.user.empreiteira || 'Wondercom') + '</dd></div>' +
+        '<div><dt>Resultado</dt><dd>' + (n.resultado === 'sucesso' ? pill('ok', 'Com sucesso') : pill('bad', 'Sem sucesso')) + '</dd></div><div><dt>Serviço</dt><dd>' + esc(tp ? tp.nome : '') + '</dd></div>' +
+        (n.resultado === 'insucesso' ? '<div><dt>Motivo</dt><dd>' + esc(n.motivo) + '</dd></div>' : '') +
+        '<div><dt>Equipamento</dt><dd>' + (n.usou === 'sim' ? n.inst.length + ' instalado(s), ' + n.rec.length + ' recolhido(s)' : 'Não usou') + '</dd></div></dl>' +
+        (n.msg ? '<div class="msg bad" role="alert">' + esc(n.msg) + '</div>' : '') +
+        '<div class="row"><button type="button" class="btn lg" data-act="n-voltar"' + (n.enviando ? ' disabled' : '') + '>Voltar</button><button type="button" class="btn pri lg" style="flex:1" data-act="n-enviar"' + (n.enviando ? ' disabled' : '') + '>' + (n.enviando ? 'A gravar no Notion…' : 'Enviar WO') + '</button></div></div>';
+    }
+    el.innerHTML = h;
+  }
+  function continuar() {
+    const n = S.nova; n.msg = null;
+    if (n.step === 1) {
+      const wo = n.wo.trim().toUpperCase(), falta = [];
+      if (!/^[A-Z0-9._-]{3,32}$/.test(wo)) falta.push('o número da WO (4 a 24 letras, números ou hífen)');
+      if (!n.resultado) falta.push('se a WO foi com sucesso ou sem sucesso');
+      if (n.resultado === 'insucesso' && !n.motivo) falta.push('o motivo do insucesso');
+      if (!n.tipo) falta.push('o tipo de serviço');
+      if (!n.usou) falta.push('se usou equipamento');
+      if (falta.length) { n.msg = 'Falta indicar: ' + falta.join('; ') + '.'; return renderNova(); }
+      const ex = byId(wo);
+      if (ex && !aberta(ex)) { n.msg = 'A WO ' + wo + ' já foi enviada.'; return renderNova(); }
+      if (ex && ex.equipa !== S.user.nif) { n.msg = 'A WO ' + wo + ' está atribuída a outra equipa.'; return renderNova(); }
+      n.wo = wo; n.step = n.usou === 'sim' ? 2 : 3;
+    } else if (n.step === 2) {
+      if (n.pend) { n.msg = 'Termine ou cancele o equipamento que está a registar.'; return renderNova(); }
+      if (!n.inst.length && !n.rec.length) { n.msg = 'Indicou que usou equipamento. Registe pelo menos um instalado ou recolhido.'; return renderNova(); }
+      n.step = 3;
+    }
+    renderNova(); window.scrollTo({ top: 0 });
+  }
+  async function enviarWo() {
+    const n = S.nova, user = S.user;
+    if (n.enviando) return;
+    n.enviando = true; n.msg = null; renderNova();
+
+    const tsLocal = agoraTs();
+    const hoje = tsLocal.slice(0, 10);
+    const calc = calcularPontosWo(n.tipo, tsLocal);
+    const emp = user.empreiteira || 'Wondercom';
+
+    let w = byId(n.wo);
+    const base = {
+      empreiteira: emp,
+      tipo: n.tipo,
+      estado: n.resultado === 'sucesso' ? 'concluida' : 'insucesso',
+      motivo: n.resultado === 'insucesso' ? n.motivo : '',
+      usouEquip: n.usou === 'sim',
+      equip: n.usou === 'sim' ? n.inst.concat(n.rec).map(e => Object.assign({}, e, { ts: tsLocal })) : [],
+      validada: false,
+      pendencia: false,
+      justificativa: '',
+      anexoNome: '',
+      pontos: n.resultado === 'sucesso' ? calc.total : 0,
+      validados: 0,
+      registadoPor: user.nif,
+      enviadoEm: tsLocal,
+      fonteHora: 'Servidor'
+    };
+
+    if (w) {
+      if (bloqueada(w) || !aberta(w)) { n.enviando = false; n.msg = 'Esta WO já não pode ser alterada.'; return renderNova(); }
+      w.data = hoje;
+      Object.assign(w, base);
+    } else {
+      w = Object.assign({ id: n.wo, data: hoje, local: user.zona || '—', equipa: user.nif }, base);
+      if (bloqueada(w)) { n.enviando = false; n.msg = 'O auto deste mês (' + emp + ') já está fechado. Fale com o administrador.'; return renderNova(); }
+    }
+
+    for (const e of w.equip) {
+      const dup = findSerial(e.serial, e.mov, w.id);
+      if (dup) { n.enviando = false; n.msg = 'O número ' + e.serial + ' já foi registado na WO ' + dup.w.id + '.'; return renderNova(); }
+    }
+
+    const guardarOffline = () => {
+      const q = getOfflineQueue().filter(x => x.id !== w.id);
+      const itemOffline = Object.assign({}, w, { offlineQueued: true, offlineTs: tsLocal, fonteHora: 'Telemóvel', pendencia: true });
+      q.push(itemOffline);
+      setOfflineQueue(q);
+      if (!byId(w.id)) S.wos.push(itemOffline);
+      n.enviando = false;
+      n.enviada = {
+        id: w.id, ts: tsLocal, fonteHora: 'Telemóvel (Fila Offline)',
+        etiqueta: calc.etiqueta, pontos: w.pontos
+      };
+      setSyncMsg('Sem internet: WO ' + w.id + ' guardada na fila offline e será enviada automaticamente assim que houver sinal.', 'warn');
+      renderNova();
+    };
+
+    if (!navigator.onLine) {
+      return guardarOffline();
+    }
+
+    try {
+      const saved = await apiCall('saveWo', { wo: w });
+      const finalTs = saved.serverTs || tsLocal;
+      const finalCalc = calcularPontosWo(n.tipo, finalTs);
+      w.enviadoEm = finalTs;
+      w.data = finalTs.slice(0, 10);
+      w.fonteHora = saved.fonteHora || 'Servidor';
+      if (typeof saved.pontos === 'number') w.pontos = saved.pontos;
+      if (!byId(w.id)) S.wos.push(w);
+      n.enviando = false;
+      n.enviada = {
+        id: w.id, ts: finalTs, fonteHora: w.fonteHora,
+        etiqueta: finalCalc.etiqueta, pontos: w.pontos
+      };
+      renderNova();
+    } catch (err) {
+      if (err.message && (err.message.includes('Failed to fetch') || err.message.includes('NetworkError'))) {
+        return guardarOffline();
+      }
+      n.enviando = false;
+      n.msg = 'Falha ao gravar no Notion: ' + err.message;
+      renderNova();
     }
   }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  body {
-    margin: 0;
-    background: var(--bg); color: var(--fg);
-    font: 400 14px/1.5 var(--font-body);
-    padding-left: max(16px, env(safe-area-inset-left, 0px));
-    padding-right: max(16px, env(safe-area-inset-right, 0px));
-    padding-block: 16px 40px;
+  async function processarFoto(file) {
+    const p = S.nova && S.nova.pend; if (!p || !file) return;
+    p.analisando = true; p.analise = null; p.msg = null; p.override = false; renderNova();
+    try {
+      const a = await analisarFoto(file);
+      p.analise = a; p.thumb = a.thumb; p.codigoLido = a.codigos.find(c => SERIAL_RE.test(c)) || '';
+      if (p.codigoLido) { p.estado = 'ok'; p.serial = p.codigoLido; }
+      else if (a.problemas.length || a.suportado) { p.estado = 'mau'; p.serial = ''; }
+      else { p.estado = 'semleitor'; p.serial = ''; }
+    } catch (e) { p.analise = { problemas: ['Não foi possível abrir esta foto. Tire outra.'], codigos: [], suportado: true }; p.estado = 'mau'; }
+    p.analisando = false; renderNova();
   }
-  .wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 14px; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  h1, h2, h3 { font-family: var(--font-head); margin: 0; text-wrap: balance; }
-  h2 { font-size: 17px; letter-spacing: -0.2px; }
-  h3 { font-size: 14px; }
-  .num, td.n, th.n { font-variant-numeric: tabular-nums; }
-  .mono { font-family: var(--font-mono); font-size: 13px; }
-  .muted { color: var(--muted); }
-  .small { font-size: 12px; }
-
-  .top { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; }
-  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-  .brand svg { width: 38px; height: 38px; flex-shrink: 0; }
-  .brand .name { font: 700 20px/1.15 var(--font-head); letter-spacing: -0.3px; }
-  .brand .sub { font-size: 12px; color: var(--muted); }
-  .ctl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  label { font-size: 12px; font-weight: 600; color: var(--muted); }
-  input, select, textarea, button { font: inherit; }
-  input, select, textarea {
-    background: var(--surface); color: var(--fg); border: 1px solid var(--line);
-    border-radius: 8px; padding: 8px 10px; min-height: 36px; min-width: 0;
-  }
-  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
-
-  .tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
-  .tabs a { padding: 9px 14px; text-decoration: none; color: var(--muted); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 6px; }
-  .tabs a:hover { color: var(--fg); }
-  .tabs a[aria-current="page"] { color: var(--accent-ink); border-bottom-color: var(--accent); }
-  .badge-cnt { background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
-
-  .sync-bar {
-    display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between;
-    background: var(--surface-2); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 12.5px;
+  function guardarEq() {
+    const n = S.nova, p = n.pend, s = (p.serial || '').trim().toUpperCase();
+    if (!SERIAL_RE.test(s)) { p.msg = 'Número de série inválido. Use 6 a 24 letras, números ou hífen.'; return renderNova(); }
+    const lista = p.mov === 'instalado' ? n.inst : n.rec;
+    if (lista.some(e => e.serial === s)) { p.msg = 'Este número já foi adicionado nesta WO.'; return renderNova(); }
+    const dup = findSerial(s, p.mov, n.wo);
+    if (dup) { p.msg = 'O número ' + s + ' já foi registado como ' + p.mov + ' na WO ' + dup.w.id + '.'; return renderNova(); }
+    const leitura = p.estado === 'ok' && s === p.codigoLido ? 'auto' : p.override ? 'confirmada' : 'manual';
+    lista.push({ serial: s, tipo: p.tipo, mov: p.mov, ts: agoraTs(), leitura, fotoOk: true, foto: p.thumb });
+    n.pend = null; n.msg = null; renderNova();
   }
 
-  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
-  .panel-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-  .stack { display: grid; gap: 14px; }
-  .cols { display: grid; gap: 14px; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
-  @media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+  /* ---------- Técnico: As minhas WOs (Todas visíveis + Busca) ---------- */
+  function renderMinhas() {
+    const q = ($('#min-q') ? $('#min-q').value : '').trim().toUpperCase();
+    const todasMinhas = S.wos.filter(w => w.equipa === S.user.nif || w.registadoPor === S.user.nif)
+      .sort((a, b) => ((b.enviadoEm || b.data || '') > (a.enviadoEm || a.data || '') ? 1 : -1));
 
-  .kpis { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); }
-  .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
-  .kpi .l { font-size: 12px; color: var(--muted); font-weight: 600; }
-  .kpi .v { font: 700 28px/1.2 var(--font-head); letter-spacing: -0.5px; font-variant-numeric: tabular-nums; margin-top: 2px; }
-  .kpi .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    const filtradas = q ? todasMinhas.filter(w => {
+      const tpNome = ((TIPOS[w.tipo] || {}).nome || '').toUpperCase();
+      const temSerial = (w.equip || []).some(e => e.serial.toUpperCase().includes(q));
+      return w.id.toUpperCase().includes(q) || tpNome.includes(q) || temSerial;
+    }) : todasMinhas;
 
-  .tw { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; }
-  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-  tr:last-child td { border-bottom: 0; }
-  th.n, td.n { text-align: right; }
-  tfoot td { font-weight: 700; border-top: 2px solid var(--line); border-bottom: 0; }
-  td .linkbtn { background: none; border: 0; padding: 0; color: var(--accent-ink); font: 600 13px var(--font-mono); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-  tr.sel td { background: var(--accent-soft); }
+    const totEl = $('#min-total-txt');
+    if (totEl) totEl.textContent = filtradas.length + ' de ' + todasMinhas.length + ' WO(s)';
 
-  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-  .pill.ok { background: var(--ok-soft); color: var(--ok); }
-  .pill.bad { background: var(--bad-soft); color: var(--bad); }
-  .pill.warn { background: var(--warn-soft); color: var(--warn); }
-  .pill.info { background: var(--info-soft); color: var(--info); }
-  .pill.mut { background: var(--surface-2); color: var(--muted); }
-
-  .bar { display: flex; align-items: center; gap: 8px; min-width: 130px; }
-  .bar .track { flex: 1; height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; min-width: 60px; }
-  .bar .fill { height: 100%; border-radius: 4px; background: var(--ok); }
-  .bar .fill.bad { background: var(--bad); }
-  .bar .fill.acc { background: var(--accent); }
-  .bar .t { font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; font-weight: 600; }
-
-  .btn { background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; min-height: 36px; font-weight: 600; cursor: pointer; }
-  .btn:hover { border-color: var(--accent); }
-  .btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  .btn.pri:hover { filter: brightness(1.08); }
-  .btn.danger { color: var(--bad); }
-  .btn.danger:hover { border-color: var(--bad); background: var(--bad-soft); }
-  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-  .btn.sm { padding: 4px 10px; min-height: 28px; font-size: 12.5px; }
-  .btn.lg { min-height: 52px; font-size: 16px; padding: 12px 18px; }
-  .btn.block { width: 100%; }
-
-  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
-  .field { display: grid; gap: 4px; }
-  .grid-form { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); align-items: end; }
-
-  .msg { padding: 10px 12px; border-radius: 8px; font-weight: 500; }
-  .msg.ok { background: var(--ok-soft); color: var(--ok); }
-  .msg.bad { background: var(--bad-soft); color: var(--bad); }
-  .msg.warn { background: var(--warn-soft); color: var(--warn); }
-  .msg.info { background: var(--info-soft); color: var(--info); }
-
-  .facts { display: grid; gap: 10px 18px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 10px 0 14px; }
-  .facts dt { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; }
-  .facts dd { margin: 0; font-weight: 500; }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .hr { border-top: 1px solid var(--line); margin: 14px 0; }
-  .empty { color: var(--muted); padding: 14px 4px; }
-  textarea.copy { width: 100%; min-height: 110px; font: 12px var(--font-mono); background: var(--surface-2); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
-
-  .rules-box { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; display: grid; gap: 4px; }
-
-  /* Login */
-  .login { max-width: 420px; margin: 24px auto 0; width: 100%; }
-  .login form { display: grid; gap: 14px; }
-  .login input { min-height: 48px; font-size: 18px; }
-  .linkish { background: none; border: 0; color: var(--accent-ink); font-weight: 600; cursor: pointer; padding: 4px 0; text-decoration: underline; text-underline-offset: 3px; text-align: left; font-size: 12.5px; }
-
-  /* Fluxo do técnico */
-  .tech { max-width: 640px; margin: 0 auto; width: 100%; display: grid; gap: 14px; }
-  .tech input[type="text"], .tech input[type="search"], .tech select, .tech textarea { min-height: 46px; font-size: 15px; }
-  .opts { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
-  .opt { display: block; cursor: pointer; }
-  .opt input { position: absolute; opacity: 0; pointer-events: none; }
-  .opt span { padding: 14px 12px; border: 2px solid var(--line); border-radius: 10px; font: 600 15px var(--font-body); color: var(--fg); background: var(--surface); text-align: center; min-height: 54px; display: flex; flex-direction: column; justify-content: center; }
-  .opt small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); margin-top: 2px; }
-  .opt input:checked + span { border-color: var(--accent); background: var(--accent-soft); }
-  .opt input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .opt.good input:checked + span { border-color: var(--ok); background: var(--ok-soft); }
-  .opt.badc input:checked + span { border-color: var(--bad); background: var(--bad-soft); }
-  .steps { display: flex; gap: 6px; }
-  .steps i { flex: 1; height: 5px; border-radius: 3px; background: var(--line); }
-  .steps i.on { background: var(--accent); }
-  .qlabel { font: 700 15px var(--font-head); margin-bottom: 8px; display: block; color: var(--fg); }
-  .qlabel em { color: var(--bad); font-style: normal; }
-  .eqitem { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
-  .eqitem:last-child { border-bottom: 0; }
-  .eqitem img, .thumb { width: 54px; height: 54px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); flex-shrink: 0; }
-  .eqitem .info { flex: 1; min-width: 0; }
-  .eqitem .mono { overflow-wrap: anywhere; }
-  .capture { border: 2px dashed var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 12px; background: var(--surface-2); }
-  .preview { width: 100%; max-height: 260px; object-fit: contain; border-radius: 8px; background: #000; }
-  .codes { display: flex; gap: 8px; flex-wrap: wrap; }
-  .pend-card { border: 1px solid var(--bad); background: var(--surface); border-radius: 10px; padding: 14px; display: grid; gap: 10px; }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
-
-  /* Dashboard Moderno, Incentivo & Configuração de Equipas (v5) */
-  .bento-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.45fr); align-items: stretch; }
-  @media (max-width: 780px) { .bento-grid { grid-template-columns: minmax(0, 1fr); } }
-  .hero-card {
-    background: radial-gradient(circle at 95% 8%, var(--accent-soft) 0%, var(--surface) 58%);
-    border: 1px solid var(--line); border-radius: 14px; padding: 18px;
-    display: flex; flex-direction: column; justify-content: space-between; gap: 14px; position: relative; overflow: hidden;
-  }
-  .incentive-card {
-    background: linear-gradient(145deg, var(--surface) 0%, var(--surface-2) 100%);
-    border: 1px solid var(--line); border-left: 4px solid var(--accent);
-    border-radius: 14px; padding: 16px; display: grid; gap: 14px;
-    box-shadow: 0 4px 18px rgba(0,0,0,0.04);
-  }
-  .ring-wrap { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-  .ring-svg { width: 112px; height: 112px; flex-shrink: 0; transform: rotate(-90deg); }
-  .ring-svg.sm { width: 78px; height: 78px; }
-  .ring-bg { fill: none; stroke: var(--surface-2); stroke-width: 10; }
-  .ring-fg { fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset 0.5s ease; }
-  .ring-fg.ok { stroke: var(--ok); }
-  .ring-fg.warn { stroke: var(--warn); }
-  .ring-box { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  .ring-lbl { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
-  .ring-lbl strong { font: 700 20px/1.05 var(--font-head); font-variant-numeric: tabular-nums; }
-  .ring-lbl.sm strong { font-size: 15px; }
-  .ring-lbl span { font-size: 10.5px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; margin-top: 2px; }
-
-  .seg-tabs { display: inline-flex; background: var(--surface-2); padding: 4px; border-radius: 10px; border: 1px solid var(--line); gap: 4px; flex-wrap: wrap; }
-  .seg-btn {
-    background: transparent; border: 0; color: var(--muted); font-weight: 600; font-size: 13px;
-    padding: 6px 14px; border-radius: 7px; cursor: pointer; min-height: 32px;
-  }
-  .seg-btn:hover { color: var(--fg); }
-  .seg-btn.on { background: var(--accent); color: var(--on-accent); box-shadow: 0 2px 6px rgba(210,73,10,0.25); }
-
-  .vchart-wrap { position: relative; padding-top: 22px; }
-  .vchart {
-    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(28px, 1fr);
-    gap: 8px; align-items: end; height: 176px; padding: 18px 6px 0;
-    border-bottom: 1px solid var(--line); position: relative; overflow-x: auto;
-  }
-  .vchart.compact { height: 108px; gap: 6px; padding-top: 14px; }
-  .vcol { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; gap: 4px; cursor: default; }
-  .vcol.clickable { cursor: pointer; }
-  .vcol .vval { font: 600 10.5px/1 var(--font-mono); color: var(--muted); white-space: nowrap; }
-  .vcol.sel .vval, .vcol.today .vval { color: var(--accent-ink); font-weight: 700; }
-  .vbar-track { width: 100%; max-width: 34px; flex: 1; display: flex; align-items: flex-end; justify-content: center; position: relative; z-index: 2; }
-  .vbar {
-    width: 100%; border-radius: 6px 6px 2px 2px; background: var(--line);
-    min-height: 4px; transition: height 0.35s ease, background 0.2s ease;
-  }
-  .vcol.has .vbar { background: var(--accent); opacity: 0.78; }
-  .vcol.hit .vbar { background: var(--ok); opacity: 0.92; }
-  .vcol.today .vbar, .vcol.sel .vbar { background: var(--accent); opacity: 1; box-shadow: 0 0 0 2px var(--accent-soft); }
-  .vcol.today.hit .vbar, .vcol.sel.hit .vbar { background: var(--ok); box-shadow: 0 0 0 2px var(--ok-soft); }
-  .vchart-lbls { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(28px, 1fr); gap: 8px; padding: 6px 6px 0; text-align: center; }
-  .vchart-lbls.compact { gap: 6px; }
-  .vchart-lbls span { font-size: 11px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .vchart-lbls span.on { color: var(--accent-ink); font-weight: 700; }
-  .goal-line {
-    position: absolute; left: 0; right: 0; border-top: 2px dashed var(--ok);
-    pointer-events: none; z-index: 1; opacity: 0.85;
-  }
-  .goal-tag {
-    position: absolute; right: 4px; top: -18px; background: var(--ok-soft); color: var(--ok);
-    font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+    $('#min-lista').innerHTML = filtradas.length ? filtradas.map(w => {
+      const tsRef = w.enviadoEm || (w.data + 'T10:00');
+      const regra = analisarRegrasHorario(tsRef);
+      const met = calcWoUnidadeEquipa(w, S.user.nif);
+      const valMostrar = w.estado === 'concluida' ? (w.validada && !w.pendencia ? met.validado : met.previsto) : 0;
+      const eqInfo = (w.equip && w.equip.length)
+        ? '<div class="small muted">Equip.: ' + w.equip.map(e => esc(e.serial) + ' (' + (e.mov === 'instalado' ? 'Inst.' : 'Rec.') + ')').join(', ') + '</div>'
+        : '';
+      return '<div class="eqitem"><div class="info"><div class="mono">' + esc(w.id) + ' · <strong>' + fmtUnid(valMostrar, met.modo) + '</strong></div>' +
+        '<div class="small muted">' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + ' · ' + esc(tsRef.replace('T', ' ')) + (w.fonteHora ? ' (' + esc(w.fonteHora) + ')' : '') + ' · ' + esc(regra.etiqueta) + '</div>' +
+        eqInfo + '</div>' + estadoPill(w) + '</div>';
+    }).join('') : '<p class="empty">' + (q ? 'Nenhuma WO ou equipamento encontrado.' : 'Ainda não enviou nenhuma WO.') + '</p>';
   }
 
-  .mini-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .mini-stat { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; }
-  .mini-stat .k { font-size: 11px; color: var(--muted); font-weight: 600; }
-  .mini-stat .v { font: 700 16px/1.25 var(--font-head); font-variant-numeric: tabular-nums; margin-top: 2px; }
-  .mini-stat .s { font-size: 11px; color: var(--muted); }
+  /* ---------- Técnico: Pendências / Correções (Justificar + Anexar PDF ou Foto) ---------- */
+  function renderPendencias() {
+    const pends = S.wos.filter(w => (w.equipa === S.user.nif || w.registadoPor === S.user.nif) && w.pendencia)
+      .sort((a, b) => ((b.enviadoEm || b.data || '') > (a.enviadoEm || a.data || '') ? 1 : -1));
 
-  .cfg-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--surface); display: grid; gap: 12px; }
-  .cfg-card.open { border-color: var(--accent); box-shadow: 0 4px 16px rgba(0,0,0,0.05); }
-  .cfg-box { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 10px; }
+    const el = $('#pend-lista');
+    if (!pends.length) {
+      el.innerHTML = '<p class="empty">Não tem nenhuma WO pendente de correção ou justificativa neste momento.</p>';
+      return;
+    }
 
-  /* Importador Excel Autos Anteriores & Conferência Empreiteira (v6) */
-  .step-tag {
-    display: inline-flex; align-items: center; justify-content: center;
-    background: var(--accent-soft); color: var(--accent-ink); font: 700 11.5px/1 var(--font-head);
-    padding: 4px 9px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.5px;
+    el.innerHTML = pends.map(w => {
+      const tsRef = w.enviadoEm || (w.data + 'T10:00');
+      return '<div class="pend-card">' +
+        '<div class="row" style="justify-content:space-between">' +
+        '<div><strong class="mono">' + esc(w.id) + '</strong> · ' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + '</div>' +
+        pill('bad', 'Não validada') + '</div>' +
+        '<div class="small muted">Data: ' + esc(tsRef.replace('T', ' ')) + ' · Valor na sua brigada: <strong>' + fmtUnid(calcWoUnidadeEquipa(w, S.user.nif).previsto, getTeamCfg(S.user.nif).contrato) + '</strong></div>' +
+        (w.motivo ? '<div class="msg bad"><strong>Motivo indicado pelo administrador:</strong> ' + esc(w.motivo) + '</div>' : '') +
+        '<div class="field"><label for="just-txt-' + esc(w.id) + '">Justificativa / Esclarecimento <em>*</em></label>' +
+        '<textarea id="just-txt-' + esc(w.id) + '" rows="3" placeholder="Explique o motivo ou detalhe da execução da WO…">' + esc(w.justificativa || '') + '</textarea></div>' +
+        '<div class="field"><label for="just-file-' + esc(w.id) + '">Anexar PDF da WO ou Foto comprovativa</label>' +
+        '<input id="just-file-' + esc(w.id) + '" type="file" accept=".pdf,image/*"></div>' +
+        (w.anexoNome ? '<div class="small ok">Ficheiro anexado: <strong class="mono">' + esc(w.anexoNome) + '</strong></div>' : '') +
+        '<div id="just-msg-' + esc(w.id) + '"></div>' +
+        '<button type="button" class="btn pri" data-act="enviar-justificativa" data-id="' + esc(w.id) + '">Enviar Justificativa e Comprovativo</button>' +
+        '</div>';
+    }).join('');
   }
-  .prog-wrap { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; }
-  .prog-bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
-  .prog-fill { height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.25s ease; }
-  .rule-callout {
-    background: var(--accent-soft); color: var(--fg); border-left: 4px solid var(--accent);
-    padding: 10px 12px; border-radius: 8px; font-size: 12.5px; line-height: 1.45;
-  }
-</style>
-chartHtml = renderVerticalBarChart(bars10, mt.dia, mt.modo, false, 'sel-dia-rel');
+
+  /* ---------- Técnico: Dashboard de Performance Diário, Semanal e Mensal ---------- */
+  function renderRelatorioTecnico() {
+    const nif = S.user.nif;
+    const cfg = getTeamCfg(nif);
+    const mt = getMetaEquipa(nif);
+    const hojeIso = agoraTs().slice(0, 10);
+    const meses = Array.from(new Set(S.wos.map(w => w.data.slice(0, 7)).concat([hojeIso.slice(0, 7)]))).sort().reverse();
+    if (!meses.includes(S.relMes)) S.relMes = meses[0];
+    if (!S.relDiaSel) S.relDiaSel = hojeIso;
+
+    const todasMinhas = S.wos.filter(w => w.equipa === nif || w.registadoPor === nif);
+    const per = S.relPeriodo || 'diario';
+
+    // Definir conjunto de WOs do período ativo, meta de referência e barras do gráfico principal
+    let wosPeriodo = [];
+    let metaAlvo = mt.mes;
+    let tituloPeriodo = '';
+    let chartTitulo = '';
+    let chartHtml = '';
+    let extraDetalheHtml = '';
+
+    const somarEfetivo = arr => round2(arr.reduce((a, w) => a + calcWoUnidadeEquipa(w, nif).efetivo, 0));
+    const somarValidado = arr => round2(arr.reduce((a, w) => a + calcWoUnidadeEquipa(w, nif).validado, 0));
+
+    if (per === 'diario') {
+      metaAlvo = mt.dia;
+      const diaAtivo = S.relDiaSel || hojeIso;
+      wosPeriodo = todasMinhas.filter(w => w.data === diaAtivo);
+      tituloPeriodo = diaAtivo === hojeIso ? 'Hoje (' + fmtData(diaAtivo) + ')' : 'Dia ' + diaAtivo.split('-').reverse().join('/');
+      chartTitulo = 'Últimos 10 dias (toque numa barra para ver o dia)';
+      const bars10 = [];
+      for (let i = 9; i >= 0; i--) {
+        const dIso = shiftDateIso(hojeIso, -i);
+        const v = somarEfetivo(todasMinhas.filter(w => w.data === dIso));
+        bars10.push({
+          key: dIso,
+          label: dIso === hojeIso ? 'Hoje' : fmtData(dIso),
+          val: v,
+          today: dIso === hojeIso,
+          sel: dIso === diaAtivo,
+          tooltip: dIso.split('-').reverse().join('/') + ': ' + fmtUnid(v, mt.modo)
+        });
+      }
+      chartHtml = renderVerticalBarChart(bars10, mt.dia, mt.modo, false, 'sel-dia-rel');
 
       extraDetalheHtml = '<div class="panel"><div class="panel-head"><h3>Serviços registados em ' + esc(tituloPeriodo) + '</h3>' +
         (diaAtivo !== hojeIso ? '<button type="button" class="btn sm" data-act="sel-dia-rel" data-dia="' + hojeIso + '">Voltar para Hoje</button>' : '') +
