@@ -768,9 +768,9 @@ module.exports = async function handler(req, res) {
 
     if (action === 'saveWo') {
       const w = body.wo || {};
-      const woId = String(w.id || '').trim().toUpperCase();
-      if (!/^[A-Z0-9-]{4,24}$/.test(woId)) {
-        return res.status(400).json({ error: 'Número de WO inválido.' });
+      const woId = String(w.id || '').trim().toUpperCase().replace(/[\s/]+/g, '-');
+      if (!/^[A-Z0-9._-]{3,32}$/.test(woId)) {
+        return res.status(400).json({ error: 'Número de WO inválido (use 3 a 32 letras/números).' });
       }
 
       const existing = await queryAll(DB_WOS, { property: 'ID', title: { equals: woId } });
@@ -960,31 +960,188 @@ module.exports = async function handler(req, res) {
       });
     }
 
+    if (action === 'batchImportWos') {
+      if (!isAdmin) {
+        return res.status(403).json({ error: 'Apenas administradores podem lançar autos anteriores em Excel.' });
+      }
+      const list = Array.isArray(body.wos) ? body.wos : [];
+      if (!list.length) return res.status(400).json({ error: 'Nenhuma WO enviada no lote.' });
+      if (list.length > 25) return res.status(400).json({ error: 'Envie no máximo 25 WOs por lote.' });
+
+      const closedMap = await getClosedAutosMap();
+      const serverTime = getLisbonTimestamp();
+      const saved = [];
+
+      // Verificar antes se algum auto de destino está fechado
+      for (const raw of list) {
+        const dataStr = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.data || '')) ? String(raw.data) : serverTime.ts.slice(0, 10);
+        const empStr = String(raw.empreiteira || 'Wondercom').trim();
+        const ym = dataStr.slice(0, 7);
+        if (closedMap[`${ym}|${empStr}`]) {
+          return res.status(403).json({ error: `O auto de ${ym} (${empStr}) está fechado. Reabra o auto antes de importar.` });
+        }
+      }
+
+      // Processar em sub-grupos de 4 em paralelo para rapidez e respeito ao limite da API Notion
+      const CONC = 4;
+      for (let i = 0; i < list.length; i += CONC) {
+        const slice = list.slice(i, i + CONC);
+        const chunkRes = await Promise.all(slice.map(async (raw) => {
+          const woId = String(raw.id || '').trim().toUpperCase().replace(/[\s/]+/g, '-');
+          if (!/^[A-Z0-9._-]{3,32}$/.test(woId)) {
+            throw new Error(`Número de WO inválido na importação: "${raw.id || ''}"`);
+          }
+          const tipo = TIPOS_SERVER[raw.tipo] ? raw.tipo : 'inst_padrao';
+          const dataStr = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.data || '')) ? String(raw.data) : serverTime.ts.slice(0, 10);
+          const horaPart = /^\d{2}:\d{2}$/.test(String(raw.hora || '')) ? String(raw.hora) : '10:00';
+          const enviadoEm = (raw.enviadoEm && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(raw.enviadoEm)))
+            ? String(raw.enviadoEm).slice(0, 16)
+            : `${dataStr}T${horaPart}`;
+          const estado = raw.estado === 'insucesso' ? 'insucesso' : 'concluida';
+          const pontosCalc = estado === 'insucesso' ? 0 : calcularPontosServidor(tipo, enviadoEm);
+          const isVal = estado === 'concluida' ? Boolean(raw.validada) : true;
+          const validadosCalc = (estado === 'concluida' && isVal) ? pontosCalc : 0;
+          const empStr = String(raw.empreiteira || 'Wondercom').trim();
+          const eqNif = String(raw.equipa || '').replace(/\D/g, '');
+          const localStr = String(raw.local || '—').trim() || '—';
+          const fonteHora = String(raw.fonteHora || 'Excel Admin');
+          const motivoStr = String(raw.motivo || '');
+
+          const props = {
+            ID: title(woId),
+            Data: txt(dataStr),
+            EnviadoEm: txt(enviadoEm),
+            FonteHora: sel(fonteHora),
+            Empreiteira: sel(empStr),
+            EquipaNIF: txt(eqNif),
+            Local: txt(localStr),
+            Tipo: sel(tipo),
+            Estado: sel(estado),
+            Motivo: txt(motivoStr),
+            Pontos: num(pontosCalc),
+            Validados: num(validadosCalc),
+            Validada: chk(isVal),
+            UsouEquip: chk(false),
+            Pendencia: chk(false)
+          };
+
+          let targetPageId = raw.pageId || '';
+          if (!targetPageId) {
+            const ex = await queryAll(DB_WOS, { property: 'ID', title: { equals: woId } });
+            if (ex.length) targetPageId = ex[0].id;
+          }
+
+          if (targetPageId) {
+            const r = await fetch(`https://api.notion.com/v1/pages/${targetPageId}`, {
+              method: 'PATCH', headers, body: JSON.stringify({ properties: props })
+            });
+            const j = await r.json();
+            if (!r.ok) throw new Error(j.message || `Erro ao atualizar WO ${woId}`);
+            targetPageId = j.id;
+          } else {
+            props.Justificativa = txt('');
+            props.AnexoNome = txt('');
+            const r = await fetch('https://api.notion.com/v1/pages', {
+              method: 'POST', headers, body: JSON.stringify({ parent: { database_id: DB_WOS }, properties: props })
+            });
+            const j = await r.json();
+            if (!r.ok) throw new Error(j.message || `Erro ao criar WO ${woId}`);
+            targetPageId = j.id;
+          }
+
+          return {
+            pageId: targetPageId,
+            id: woId,
+            data: dataStr,
+            enviadoEm,
+            fonteHora,
+            empreiteira: empStr,
+            equipa: eqNif,
+            registadoPor: eqNif,
+            local: localStr,
+            tipo,
+            estado,
+            motivo: motivoStr,
+            pontos: pontosCalc,
+            validados: validadosCalc,
+            validada: isVal,
+            usouEquip: false,
+            pendencia: false,
+            justificativa: '',
+            anexoNome: '',
+            equip: []
+          };
+        }));
+        saved.push(...chunkRes);
+      }
+
+      return res.status(200).json({ ok: true, saved });
+    }
+
     if (action === 'batchValidateWos') {
       if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem validar WOs.' });
       const closedMap = await getClosedAutosMap();
-      const ids = Array.isArray(body.ids) ? body.ids : [];
-      for (const rawId of ids) {
-        const id = String(rawId || '').trim().toUpperCase();
-        const existing = await queryAll(DB_WOS, { property: 'ID', title: { equals: id } });
-        if (existing.length) {
-          const pr = existing[0].properties;
-          const ym = getTxt(pr.Data).slice(0, 7);
-          const emp = getSel(pr.Empreiteira);
-          if (closedMap[`${ym}|${emp}`]) continue;
-          const pts = getNum(pr.Pontos);
-          await fetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
-            method: 'PATCH', headers, body: JSON.stringify({
-              properties: {
+
+      // Suporta formato rico body.items = [{ id, pageId, validate, pontos, data, empreiteira, motivo, forceConcluida }] ou formato simples body.ids
+      let workItems = [];
+      if (Array.isArray(body.items) && body.items.length) {
+        workItems = body.items;
+      } else if (Array.isArray(body.ids)) {
+        workItems = body.ids.map(rawId => ({ id: String(rawId || '').trim().toUpperCase(), validate: true }));
+      }
+
+      const CONC = 4;
+      let updatedCount = 0;
+      for (let i = 0; i < workItems.length; i += CONC) {
+        const slice = workItems.slice(i, i + CONC);
+        await Promise.all(slice.map(async (it) => {
+          const id = String(it.id || '').trim().toUpperCase();
+          if (!id) return;
+          let pageId = it.pageId || '';
+          let ym = it.data ? String(it.data).slice(0, 7) : '';
+          let emp = it.empreiteira || '';
+          let pts = typeof it.pontos === 'number' ? it.pontos : null;
+
+          if (!pageId || !ym || pts === null) {
+            const existing = await queryAll(DB_WOS, { property: 'ID', title: { equals: id } });
+            if (!existing.length) return;
+            pageId = existing[0].id;
+            const pr = existing[0].properties;
+            ym = getTxt(pr.Data).slice(0, 7);
+            emp = getSel(pr.Empreiteira);
+            pts = getNum(pr.Pontos);
+          }
+
+          if (closedMap[`${ym}|${emp}`]) return;
+
+          const shouldValidate = it.validate !== false;
+          const patchProps = shouldValidate
+            ? {
                 Validada: chk(true),
                 Validados: num(pts),
                 Pendencia: chk(false)
               }
-            })
+            : {
+                Validada: chk(false),
+                Validados: num(0)
+              };
+
+          if (shouldValidate && it.forceConcluida) {
+            patchProps.Estado = sel('concluida');
+            patchProps.Motivo = txt('');
+          }
+          if (!shouldValidate && typeof it.motivo === 'string') {
+            patchProps.Motivo = txt(it.motivo);
+          }
+
+          const r = await fetch(`https://api.notion.com/v1/pages/${pageId}`, {
+            method: 'PATCH', headers, body: JSON.stringify({ properties: patchProps })
           });
-        }
+          if (r.ok) updatedCount++;
+        }));
       }
-      return res.status(200).json({ ok: true });
+
+      return res.status(200).json({ ok: true, updatedCount });
     }
 
     return res.status(400).json({ error: 'Ação inválida.' });
