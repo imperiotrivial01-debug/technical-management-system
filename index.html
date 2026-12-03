@@ -394,6 +394,41 @@
     background: var(--bad-soft); border: 1px solid var(--bad); border-radius: 12px;
     padding: 14px 16px; display: grid; gap: 10px;
   }
+
+  /* Resumo Dinâmico Rico da Equipa (Donut + Insights + Ranking Interativo v13) */
+  .insight-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); }
+  .insight-card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px 14px; display: grid; gap: 4px; position: relative; overflow: hidden;
+  }
+  .insight-card.gold { border-top: 3px solid var(--accent); }
+  .insight-card.blue { border-top: 3px solid var(--info); }
+  .insight-card.green { border-top: 3px solid var(--ok); }
+  .insight-card.red { border-top: 3px solid var(--bad); }
+  .insight-card .tag { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.45px; color: var(--muted); }
+  .insight-card .title { font: 700 13.5px/1.3 var(--font-head); color: var(--fg); }
+  .insight-card .big { font: 700 18px/1.15 var(--font-head); font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .insight-card .sub { font-size: 11.5px; color: var(--muted); }
+
+  .donut-panel {
+    display: grid; gap: 18px; grid-template-columns: 156px minmax(0, 1fr); align-items: center;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px;
+  }
+  @media (max-width: 540px) { .donut-panel { grid-template-columns: 1fr; justify-items: center; } }
+  .donut-box { position: relative; width: 152px; height: 152px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .donut-svg { width: 152px; height: 152px; transform: rotate(-90deg); }
+  .donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 12px; pointer-events: none; }
+  .donut-center strong { font: 700 17px/1.15 var(--font-head); font-variant-numeric: tabular-nums; }
+  .donut-center span { font-size: 10.5px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; margin-top: 2px; }
+  .donut-legend { display: grid; gap: 9px; width: 100%; }
+  .leg-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+  .leg-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .leg-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+  .rank-item { display: grid; gap: 5px; padding: 9px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .rank-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .rank-name { font-weight: 600; font-size: 13px; color: var(--fg); }
+  .rank-val { font: 700 13.5px/1 var(--font-head); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rank-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -1239,6 +1274,8 @@
     confTempRegras: {},
     confDupDecision: {},
     minPeriodo: 'mes',
+    tecRankModo: 'valor',
+    incMes: '',
     confOpenTeam: null,
     conferencia: null,
     wizard: null
@@ -3287,7 +3324,7 @@
     return h;
   }
 
-  /* Helper: agrega a produção mensal da equipa em Instalações, Suportes, Adicionais, Bonificações e Penalizações */
+  /* Helper: agrega a produção mensal da equipa com detalhe por serviço (mais feitos & mais rentáveis), adicionais, bonificações e penalizações */
   function resumirProducaoMensalTecnico(nif, ym) {
     const cfg = getTeamCfg(nif);
     const mt = getMetaEquipa(nif);
@@ -3297,38 +3334,62 @@
     const aj = getAutoAjusteEquipa(ym, nif);
 
     let instQtd = 0, instVal = 0, supQtd = 0, supVal = 0, addQtd = 0, addVal = 0;
+    const itensDetalhados = [];
 
     if (aj.servicosDet && aj.servicosDet.length) {
-      // Usar o detalhe exato vindo do Auto da Empreiteira quando disponível
       aj.servicosDet.forEach(sv => {
         const d = stripAccents((sv.cod || '') + ' ' + (sv.desc || ''));
+        let cat = 'inst';
         if (d.includes('pcfa') || d.includes('adicion') || d.includes('compens')) {
-          addQtd += sv.qtd; addVal = round2(addVal + sv.total);
+          cat = 'add'; addQtd += sv.qtd; addVal = round2(addVal + sv.total);
         } else if (d.includes('pf2') || d.includes('pfn2') || d.includes('manut') || d.includes('suport') || d.includes('po2')) {
-          supQtd += sv.qtd; supVal = round2(supVal + sv.total);
+          cat = 'sup'; supQtd += sv.qtd; supVal = round2(supVal + sv.total);
         } else {
-          instQtd += sv.qtd; instVal = round2(instVal + sv.total);
+          cat = 'inst'; instQtd += sv.qtd; instVal = round2(instVal + sv.total);
         }
+        itensDetalhados.push({
+          cod: sv.cod || '',
+          nome: sv.desc || sv.cod || 'Serviço',
+          qtd: Number(sv.qtd || 0),
+          unit: Number(sv.unit || 0),
+          total: round2(Number(sv.total || 0)),
+          cat
+        });
       });
     } else {
-      // Fallback pelas WOs registadas pela equipa no mês
+      const porTipoMap = {};
       concl.forEach(w => {
         const u = calcWoUnidadeEquipa(w, nif).efetivo;
+        const tp = TIPOS[w.tipo] || TIPOS.inst_padrao;
+        if (!porTipoMap[w.tipo]) {
+          porTipoMap[w.tipo] = { cod: '', nome: tp.nome, qtd: 0, total: 0, cat: w.tipo === 'sup_add' ? 'sup' : 'inst' };
+        }
+        porTipoMap[w.tipo].qtd += 1;
+        porTipoMap[w.tipo].total = round2(porTipoMap[w.tipo].total + u);
         if (w.tipo === 'sup_add') { supQtd++; supVal = round2(supVal + u); }
         else { instQtd++; instVal = round2(instVal + u); }
       });
+      Object.values(porTipoMap).forEach(it => {
+        it.unit = it.qtd ? round2(it.total / it.qtd) : 0;
+        itensDetalhados.push(it);
+      });
     }
 
-    // Separar Compensações Adicionais (PCFA) das restantes Bonificações caso tenham entrado em bonificacoes
+    // Separar Compensações Adicionais (PCFA) das restantes Bonificações
     let bonifPure = 0, bonifQtd = 0;
     (aj.bonificacoes || []).forEach(b => {
       const d = stripAccents(b.desc || '');
+      const valAbs = round2(Math.abs(b.valor || 0));
+      const mQtd = String(b.desc || '').match(/\((\d+)x\)/);
+      const q = mQtd ? Number(mQtd[1]) : 1;
       if (d.includes('pcfa') || d.includes('compensacao adicional')) {
-        addVal = round2(addVal + Math.abs(b.valor || 0));
-        addQtd += 1;
+        addVal = round2(addVal + valAbs);
+        addQtd += q;
+        itensDetalhados.push({ cod: 'ADD', nome: b.desc, qtd: q, unit: q ? round2(valAbs / q) : valAbs, total: valAbs, cat: 'add' });
       } else {
-        bonifPure = round2(bonifPure + Math.abs(b.valor || 0));
-        bonifQtd += 1;
+        bonifPure = round2(bonifPure + valAbs);
+        bonifQtd += q;
+        itensDetalhados.push({ cod: 'BON', nome: b.desc, qtd: q, unit: q ? round2(valAbs / q) : valAbs, total: valAbs, cat: 'bonif' });
       }
     });
 
@@ -3338,6 +3399,12 @@
     const totalBruto = round2(instVal + supVal + addVal + bonifPure);
     const totalLiquido = round2(totalBruto - penalVal);
 
+    // Rankings: serviço que mais rendeu & serviço mais feito
+    const soServicos = itensDetalhados.filter(x => x.cat === 'inst' || x.cat === 'sup');
+    const poolTop = soServicos.length ? soServicos : itensDetalhados;
+    const topGanho = poolTop.slice().sort((a, b) => b.total - a.total)[0] || null;
+    const topQtd = poolTop.slice().sort((a, b) => b.qtd - a.qtd)[0] || null;
+
     return {
       ym, modoBase, cfg, mt, aj,
       totalWos: minhasMes.length, conclQtd: concl.length, insucQtd: insuc.length,
@@ -3345,65 +3412,180 @@
       instQtd, instVal, supQtd, supVal, addQtd, addVal,
       bonifQtd, bonifVal: bonifPure,
       penalQtd, penalVal,
-      totalBruto, totalLiquido
+      totalBruto, totalLiquido,
+      itensDetalhados, topGanho, topQtd
     };
+  }
+
+  /* Gráfico Donut SVG moderno com proporção dos ganhos da equipa */
+  function renderDonutGanhosSvg(res) {
+    const slices = [
+      { lbl: 'Instalações', qtd: res.instQtd, val: res.instVal, color: '#2B7CD3' },
+      { lbl: 'Suportes / Manut.', qtd: res.supQtd, val: res.supVal, color: '#E8772E' },
+      { lbl: 'Adicionais / Comp.', qtd: res.addQtd, val: res.addVal, color: '#E0A82E' },
+      { lbl: 'Bonificações', qtd: res.bonifQtd, val: res.bonifVal, color: '#22A06B' }
+    ];
+    const totalPos = slices.reduce((s, x) => s + Math.max(0, x.val), 0);
+    const r = 56, c = 2 * Math.PI * r;
+    let offset = 0;
+
+    let segsSvg = '<circle cx="76" cy="76" r="' + r + '" fill="none" stroke="var(--surface-2)" stroke-width="18"></circle>';
+    if (totalPos > 0) {
+      slices.forEach(sl => {
+        if (sl.val <= 0) return;
+        const frac = sl.val / totalPos;
+        const len = Math.max(2, frac * c);
+        segsSvg += '<circle cx="76" cy="76" r="' + r + '" fill="none" stroke="' + sl.color + '" stroke-width="18" ' +
+          'stroke-dasharray="' + round2(len) + ' ' + round2(c) + '" stroke-dashoffset="' + round2(-offset) + '"></circle>';
+        offset += len;
+      });
+    }
+
+    const legendHtml = slices.map(sl => {
+      const pct = totalPos > 0 ? Math.round((sl.val / totalPos) * 100) : 0;
+      const valTxt = (sl.lbl === 'Adicionais / Comp.' || sl.lbl === 'Bonificações') ? fmtEur(sl.val) : fmtUnid(sl.val, res.modoBase);
+      return '<div class="leg-row">' +
+        '<div class="leg-l"><span class="leg-dot" style="background:' + sl.color + '"></span>' +
+        '<span>' + esc(sl.lbl) + (sl.qtd > 0 ? ' <span class="muted small">(' + sl.qtd + ')</span>' : '') + '</span></div>' +
+        '<div class="num"><strong>' + esc(valTxt) + '</strong> <span class="muted small">' + pct + '%</span></div></div>';
+    }).join('') +
+    (res.penalVal > 0
+      ? '<div class="leg-row" style="border-top:1px dashed var(--line);padding-top:7px;margin-top:2px">' +
+        '<div class="leg-l"><span class="leg-dot" style="background:var(--bad)"></span><span style="color:var(--bad)">Penalizações (' + res.penalQtd + ')</span></div>' +
+        '<strong class="num" style="color:var(--bad)">-' + fmtEur(res.penalVal) + '</strong></div>'
+      : '');
+
+    return '<div class="donut-panel">' +
+      '<div class="donut-box">' +
+      '<svg class="donut-svg" viewBox="0 0 152 152" aria-hidden="true">' + segsSvg + '</svg>' +
+      '<div class="donut-center"><strong>' + esc(fmtUnid(res.totalLiquido, res.modoBase)) + '</strong><span>Líquido</span></div>' +
+      '</div>' +
+      '<div class="donut-legend">' + legendHtml + '</div>' +
+      '</div>';
+  }
+
+  /* Bloco reutilizável de Resumo Dinâmico Detalhado (Insights + Donut + Ranking Interativo Mais Lucrativos / Mais Feitos) */
+  function renderBlocoResumoDinamicoEquipa(res) {
+    const modoRank = S.tecRankModo || 'valor';
+    const saldoExtras = round2(res.addVal + res.bonifVal - res.penalVal);
+    const totalServQtd = res.itensDetalhados.filter(x => x.cat === 'inst' || x.cat === 'sup').reduce((s, x) => s + x.qtd, 0);
+
+    // 1. Cartões de Destaques (O que mais rendeu + O que mais fez + Extras)
+    const pctTopGanho = (res.topGanho && res.totalBruto > 0) ? Math.round((res.topGanho.total / res.totalBruto) * 100) : 0;
+    const pctTopQtd = (res.topQtd && totalServQtd > 0) ? Math.round((res.topQtd.qtd / totalServQtd) * 100) : 0;
+
+    const insightsHtml = '<div class="insight-grid">' +
+      '<div class="insight-card gold">' +
+      '<span class="tag">O que mais rendeu</span>' +
+      (res.topGanho
+        ? '<span class="title">' + esc(res.topGanho.nome) + '</span>' +
+          '<span class="big" style="color:var(--accent-ink)">' + fmtUnid(res.topGanho.total, res.modoBase) + '</span>' +
+          '<span class="sub">' + res.topGanho.qtd + 'x · ' + pctTopGanho + '% dos ganhos brutos</span>'
+        : '<span class="sub">Sem produção neste mês</span>') +
+      '</div>' +
+      '<div class="insight-card blue">' +
+      '<span class="tag">Serviço mais realizado</span>' +
+      (res.topQtd
+        ? '<span class="title">' + esc(res.topQtd.nome) + '</span>' +
+          '<span class="big" style="color:var(--info)">' + res.topQtd.qtd + ' serviços</span>' +
+          '<span class="sub">' + (pctTopQtd ? (pctTopQtd + '% do volume · ') : '') + fmtUnid(res.topQtd.total, res.modoBase) + '</span>'
+        : '<span class="sub">Sem serviços neste mês</span>') +
+      '</div>' +
+      '<div class="insight-card ' + (saldoExtras >= 0 ? 'green' : 'red') + '">' +
+      '<span class="tag">Saldo Extras &amp; Penalizações</span>' +
+      '<span class="title">Adic. + Bonif. − Penal.</span>' +
+      '<span class="big" style="color:' + (saldoExtras >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + (saldoExtras >= 0 ? '+' : '') + fmtEur(saldoExtras) + '</span>' +
+      '<span class="sub">+' + fmtEur(round2(res.addVal + res.bonifVal)) + ' extras · -' + fmtEur(res.penalVal) + ' penal.</span>' +
+      '</div></div>';
+
+    // 2. Donut interativo de distribuição
+    const donutHtml = renderDonutGanhosSvg(res);
+
+    // 3. Ranking Dinâmico por Serviço Detalhado (alterna entre Mais Lucrativos vs Mais Feitos)
+    const ordenados = res.itensDetalhados.slice().sort((a, b) => modoRank === 'qtd' ? (b.qtd - a.qtd) : (b.total - a.total));
+    const maxVal = Math.max(1, ...ordenados.map(x => modoRank === 'qtd' ? x.qtd : x.total));
+    const catColor = c => c === 'inst' ? 'info' : c === 'sup' ? '' : c === 'add' ? 'warn' : 'ok';
+
+    const rankHtml = '<div style="display:grid;gap:10px">' +
+      '<div class="row" style="justify-content:space-between;align-items:center">' +
+      '<h3>Detalhe por Serviço &amp; Rubrica</h3>' +
+      '<div class="seg-tabs">' +
+      '<button type="button" class="seg-btn' + (modoRank === 'valor' ? ' on' : '') + '" data-act="tec-rank" data-modo="valor">Mais Lucrativos</button>' +
+      '<button type="button" class="seg-btn' + (modoRank === 'qtd' ? ' on' : '') + '" data-act="tec-rank" data-modo="qtd">Mais Feitos</button>' +
+      '</div></div>' +
+      (ordenados.length
+        ? ordenados.map((it, idx) => {
+            const metric = modoRank === 'qtd' ? it.qtd : it.total;
+            const barW = metric > 0 ? Math.max(5, Math.round((metric / maxVal) * 100)) : 0;
+            const pctGanho = res.totalBruto > 0 ? Math.round((it.total / res.totalBruto) * 100) : 0;
+            const mainTxt = modoRank === 'qtd'
+              ? (it.qtd + 'x (' + fmtUnid(it.total, it.cat === 'add' || it.cat === 'bonif' ? 'valor' : res.modoBase) + ')')
+              : fmtUnid(it.total, it.cat === 'add' || it.cat === 'bonif' ? 'valor' : res.modoBase);
+            return '<div class="rank-item">' +
+              '<div class="rank-head">' +
+              '<span class="rank-name">' + (idx === 0 ? '★ ' : '') + (it.cod ? '<span class="mono muted">' + esc(it.cod) + '</span> · ' : '') + esc(it.nome) + '</span>' +
+              '<span class="rank-val">' + esc(mainTxt) + '</span>' +
+              '</div>' +
+              '<div class="hbar-track"><div class="hbar-fill ' + catColor(it.cat) + '" style="width:' + barW + '%"></div></div>' +
+              '<div class="rank-sub"><span>' + it.qtd + ' realizado(s)' + (it.unit > 0 ? ' · ' + fmtUnid(it.unit, it.cat === 'add' || it.cat === 'bonif' ? 'valor' : res.modoBase) + '/un' : '') + '</span>' +
+              '<span>' + pctGanho + '% dos ganhos</span></div>' +
+              '</div>';
+          }).join('')
+        : '<p class="empty" style="padding:8px 0">Sem serviços registados neste mês.</p>') +
+      '</div>';
+
+    return insightsHtml + donutHtml + rankHtml;
   }
 
   function renderIncentivoTecnico() {
     const box = $('#nova-incentivo');
     if (!box || !S.user || S.user.papel !== 'tecnico') return;
     const nif = S.user.nif, mt = getMetaEquipa(nif);
-    const hojeIso = agoraTs().slice(0, 10), mesAtual = hojeIso.slice(0, 7);
-    const res = resumirProducaoMensalTecnico(nif, mesAtual);
+    const hojeIso = agoraTs().slice(0, 10), mesHoje = hojeIso.slice(0, 7);
+
+    // Meses disponíveis (com WOs ou com Auto gravado no Notion)
+    const mesesSet = new Set([mesHoje]);
+    S.wos.forEach(w => { if ((w.equipa === nif || w.registadoPor === nif) && w.data) mesesSet.add(w.data.slice(0, 7)); });
+    Object.keys(S.autoAjustes || {}).forEach(k => {
+      if (k.endsWith('|' + nif)) mesesSet.add(k.split('|')[0]);
+    });
+    const mesesDisp = Array.from(mesesSet).filter(m => /^\d{4}-\d{2}$/.test(m)).sort().reverse();
+    if (!S.incMes || !mesesDisp.includes(S.incMes)) {
+      // Se o mês atual estiver a 0 mas existir outro mês com auto/produção, mantém o mês atual por padrão mas permite trocar em 1 clique
+      S.incMes = mesesDisp[0];
+    }
+
+    const res = resumirProducaoMensalTecnico(nif, S.incMes);
     const minhas = S.wos.filter(w => w.equipa === nif || w.registadoPor === nif);
     const prodHoje = round2(minhas.filter(w => w.data === hojeIso).reduce((a, w) => a + calcWoUnidadeEquipa(w, nif).efetivo, 0));
     const pctMes = mt.mes > 0 ? (res.totalLiquido / mt.mes) * 100 : 0;
 
     if (S.incFechado) {
       box.innerHTML = '<div class="incentive-card" style="padding:10px 14px"><div class="row" style="justify-content:space-between">' +
-        '<div class="small"><strong>Resumo ' + esc(mesLabel(mesAtual)) + ':</strong> ' + fmtUnid(res.totalLiquido, res.modoBase) + ' · Hoje: ' + fmtUnid(prodHoje, mt.modo) + '</div>' +
+        '<div class="small"><strong>Resumo ' + esc(mesLabel(S.incMes)) + ':</strong> ' + fmtUnid(res.totalLiquido, res.modoBase) + ' · Hoje: ' + fmtUnid(prodHoje, mt.modo) + '</div>' +
         '<div class="row"><button type="button" class="btn sm" data-act="toggle-incentivo">Expandir resumo</button><a href="#relatorio" class="btn sm pri">Relatório</a></div></div></div>';
       return;
     }
 
-    // Gráfico proporcional das 5 componentes do mês
-    const maxComp = Math.max(res.instVal, res.supVal, res.addVal, res.bonifVal, res.penalVal, 1);
-    const comps = [
-      { lbl: 'Instalações (' + res.instQtd + ')', val: res.instVal, txt: fmtUnid(res.instVal, res.modoBase), cls: 'info' },
-      { lbl: 'Suportes / Manut. (' + res.supQtd + ')', val: res.supVal, txt: fmtUnid(res.supVal, res.modoBase), cls: '' },
-      { lbl: 'Adicionais / Comp.', val: res.addVal, txt: '+' + fmtEur(res.addVal), cls: 'warn' },
-      { lbl: 'Bonificações', val: res.bonifVal, txt: '+' + fmtEur(res.bonifVal), cls: 'ok' },
-      { lbl: 'Penalizações', val: res.penalVal, txt: '-' + fmtEur(res.penalVal), cls: 'bad' }
-    ];
-
     box.innerHTML = '<div class="incentive-card">' +
-      '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
-      '<div class="ring-wrap">' + svgRing(pctMes, true) +
-      '<div style="flex:1;min-width:190px">' +
-      '<div class="row" style="gap:6px;margin-bottom:3px"><strong>Resumo Mensal · ' + esc(mesLabel(mesAtual)) + '</strong> ' + statusSaudePill(pctMes) + '</div>' +
-      '<div style="font:700 21px/1.2 var(--font-head)">' + fmtUnid(res.totalLiquido, res.modoBase) + ' <span class="small muted" style="font-weight:500">líquido no mês</span></div>' +
-      '<div class="small muted" style="margin-top:3px">Hoje: <strong>' + fmtUnid(prodHoje, mt.modo) + '</strong> · Taxa sucesso: <strong>' + fmtPct(res.taxa) + '</strong></div></div></div>' +
-      '<button type="button" class="btn sm" data-act="toggle-incentivo">Minimizar</button></div>' +
+      '<div class="row" style="justify-content:space-between;align-items:center;gap:10px">' +
+      '<div><strong>Resumo Dinâmico da Equipa</strong><div class="small muted">Hoje: <strong>' + fmtUnid(prodHoje, mt.modo) + '</strong> · Taxa sucesso: <strong>' + fmtPct(res.taxa) + '</strong></div></div>' +
+      '<div class="row" style="gap:6px">' +
+      '<select id="inc-mes-sel" aria-label="Mês do resumo" style="min-height:32px;padding:4px 10px;font-size:12.5px">' +
+      mesesDisp.map(m => '<option value="' + m + '"' + (m === S.incMes ? ' selected' : '') + '>' + mesLabel(m) + '</option>').join('') +
+      '</select>' +
+      '<button type="button" class="btn sm" data-act="toggle-incentivo">Minimizar</button>' +
+      '</div></div>' +
 
-      '<div class="cat-grid">' +
-      '<div class="cat-tile info"><span class="k">Instalações</span><span class="v">' + res.instQtd + '</span><span class="s">' + fmtUnid(res.instVal, res.modoBase) + '</span></div>' +
-      '<div class="cat-tile acc"><span class="k">Suportes</span><span class="v">' + res.supQtd + '</span><span class="s">' + fmtUnid(res.supVal, res.modoBase) + '</span></div>' +
-      '<div class="cat-tile"><span class="k">Adicionais</span><span class="v">' + fmtEur(res.addVal) + '</span><span class="s">' + (res.addQtd || 0) + ' item(ns)</span></div>' +
-      '<div class="cat-tile ok"><span class="k">Bonificações</span><span class="v" style="color:var(--ok)">+' + fmtEur(res.bonifVal) + '</span><span class="s">' + res.bonifQtd + ' reg.</span></div>' +
-      '<div class="cat-tile bad"><span class="k">Penalizações</span><span class="v" style="color:var(--bad)">-' + fmtEur(res.penalVal) + '</span><span class="s">' + res.penalQtd + ' reg.</span></div>' +
-      '</div>' +
+      renderBlocoResumoDinamicoEquipa(res) +
 
-      '<div class="hbar-list">' +
-      comps.map(c => '<div class="hbar-row">' +
-        '<div class="hbar-meta"><span>' + esc(c.lbl) + '</span><strong class="num">' + esc(c.txt) + '</strong></div>' +
-        '<div class="hbar-track"><div class="hbar-fill ' + c.cls + '" style="width:' + (c.val > 0 ? Math.max(4, Math.round((c.val / maxComp) * 100)) : 0) + '%"></div></div>' +
-        '</div>').join('') +
-      '</div>' +
-
-      '<div class="row" style="justify-content:space-between">' +
+      '<div class="row" style="justify-content:space-between;padding-top:4px">' +
       '<a href="#minhas" class="linkish small">Ver gráfico por serviço &amp; taxa de sucesso →</a>' +
-      '<a href="#relatorio" class="linkish small">Ver detalhe completo do mês →</a>' +
+      '<a href="#relatorio" class="linkish small">Abrir relatório completo →</a>' +
       '</div></div>';
+
+    const incSel = $('#inc-mes-sel');
+    if (incSel) incSel.addEventListener('change', e => { S.incMes = e.target.value; renderIncentivoTecnico(); });
   }
 
   /* ---------- Técnico: assistente Nova WO ---------- */
@@ -3691,7 +3873,8 @@
   function renderRelatorioTecnico() {
     const nif = S.user.nif, cfg = getTeamCfg(nif), mt = getMetaEquipa(nif);
     const hojeIso = agoraTs().slice(0, 10);
-    const meses = Array.from(new Set(S.wos.map(w => w.data.slice(0, 7)).concat([hojeIso.slice(0, 7)]))).sort().reverse();
+    const ajMeses = Object.keys(S.autoAjustes || {}).filter(k => k.endsWith('|' + nif)).map(k => k.split('|')[0]);
+    const meses = Array.from(new Set(S.wos.map(w => w.data.slice(0, 7)).concat([hojeIso.slice(0, 7)], ajMeses))).filter(m => /^\d{4}-\d{2}$/.test(m)).sort().reverse();
     if (!meses.includes(S.relMes)) S.relMes = meses[0];
     if (!S.relDiaSel) S.relDiaSel = hojeIso;
 
@@ -3745,24 +3928,15 @@
 
       const resMes = resumirProducaoMensalTecnico(nif, S.relMes);
       const ajMes = resMes.aj;
-      extraDetalheHtml += '<div class="panel" style="display:grid;gap:14px"><h3 style="margin:0">Resumo Dinâmico do Mês (' + esc(mesLabel(S.relMes)) + ')</h3>' +
-        '<div class="cat-grid">' +
-        '<div class="cat-tile info"><span class="k">Instalações</span><span class="v">' + resMes.instQtd + '</span><span class="s">' + fmtUnid(resMes.instVal, resMes.modoBase) + '</span></div>' +
-        '<div class="cat-tile acc"><span class="k">Suportes</span><span class="v">' + resMes.supQtd + '</span><span class="s">' + fmtUnid(resMes.supVal, resMes.modoBase) + '</span></div>' +
-        '<div class="cat-tile"><span class="k">Adicionais</span><span class="v">' + fmtEur(resMes.addVal) + '</span><span class="s">' + resMes.addQtd + ' item(ns)</span></div>' +
-        '<div class="cat-tile ok"><span class="k">Bonificações</span><span class="v" style="color:var(--ok)">+' + fmtEur(resMes.bonifVal) + '</span></div>' +
-        '<div class="cat-tile bad"><span class="k">Penalizações</span><span class="v" style="color:var(--bad)">-' + fmtEur(resMes.penalVal) + '</span></div>' +
-        '</div>' +
-        (ajMes.servicosDet.length
-          ? '<div class="tw"><table><thead><tr><th>Cód.</th><th>Descrição Detalhada</th><th class="n">Qtd</th><th class="n">Unit. (€)</th><th class="n">Total (€)</th></tr></thead><tbody>' +
-            ajMes.servicosDet.map(sv => '<tr><td class="mono"><strong>' + esc(sv.cod) + '</strong></td><td>' + esc(sv.desc) + '</td><td class="n">' + sv.qtd + '</td><td class="n">' + fmtEur(sv.unit) + '</td><td class="n"><strong>' + fmtEur(sv.total) + '</strong></td></tr>').join('') +
-            '</tbody></table></div>'
-          : '') +
+      extraDetalheHtml += '<div class="panel" style="display:grid;gap:16px">' +
+        '<div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Análise Detalhada do Mês · ' + esc(mesLabel(S.relMes)) + '</h3>' +
+        pill('info', 'Total Líquido: ' + fmtUnid(resMes.totalLiquido, resMes.modoBase)) + '</div>' +
+        renderBlocoResumoDinamicoEquipa(resMes) +
         ((ajMes.bonificacoes.length || ajMes.penalizacoes.length)
           ? '<div class="bp-grid">' +
-            '<div class="bonus-box"><strong style="color:var(--ok)">Bonificações &amp; Adicionais (+ ' + fmtEur(ajMes.totalBonif) + ')</strong>' +
+            '<div class="bonus-box"><strong style="color:var(--ok)">Detalhe Bonificações &amp; Adicionais (+ ' + fmtEur(ajMes.totalBonif) + ')</strong>' +
             (ajMes.bonificacoes.length ? ajMes.bonificacoes.map(b => '<div class="bp-row"><span>' + esc(b.desc) + '</span><strong style="color:var(--ok)">+' + fmtEur(b.valor) + '</strong></div>').join('') : '<span class="small muted">Nenhuma.</span>') + '</div>' +
-            '<div class="penal-box"><strong style="color:var(--bad)">Penalizações (- ' + fmtEur(ajMes.totalPenal) + ')</strong>' +
+            '<div class="penal-box"><strong style="color:var(--bad)">Detalhe Penalizações (- ' + fmtEur(ajMes.totalPenal) + ')</strong>' +
             (ajMes.penalizacoes.length ? ajMes.penalizacoes.map(p => '<div class="bp-row"><span>' + esc(p.desc) + '</span><strong style="color:var(--bad)">-' + fmtEur(p.valor) + '</strong></div>').join('') : '<span class="small muted">Nenhuma.</span>') + '</div>' +
             '</div>'
           : '') +
@@ -3920,6 +4094,7 @@
     if (act === 'toggle-nova-emp') { const f = $('#emp-form'); f.hidden = !f.hidden; $('#emp-msg').textContent = ''; if (!f.hidden) $('#em-nome').focus(); return; }
     if (act === 'toggle-incentivo') { S.incFechado = !S.incFechado; return renderIncentivoTecnico(); }
     if (act === 'min-per') { S.minPeriodo = el.dataset.per || 'mes'; return renderMinhas(); }
+    if (act === 'tec-rank') { S.tecRankModo = el.dataset.modo === 'qtd' ? 'qtd' : 'valor'; renderIncentivoTecnico(); renderRelatorioTecnico(); return; }
     if (act === 'decidir-dup') {
       const dupId = el.dataset.dup, dec = el.dataset.dec;
       if (dupId && (dec === 'remover' || dec === 'manter')) {
