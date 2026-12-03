@@ -367,6 +367,33 @@
     width: 100%; max-width: 660px; max-height: 90vh; overflow-y: auto;
     padding: 24px 26px; box-shadow: var(--shadow-md); display: grid; gap: 18px;
   }
+
+  /* Gráficos dinâmicos do técnico & Alerta de duplicações (v10) */
+  .cat-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+  .cat-tile {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; display: grid; gap: 3px;
+  }
+  .cat-tile.ok { border-left: 3px solid var(--ok); }
+  .cat-tile.bad { border-left: 3px solid var(--bad); }
+  .cat-tile.info { border-left: 3px solid var(--info); }
+  .cat-tile.acc { border-left: 3px solid var(--accent); }
+  .cat-tile .k { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .cat-tile .v { font: 700 16px/1.2 var(--font-head); font-variant-numeric: tabular-nums; }
+  .cat-tile .s { font-size: 11px; color: var(--muted); }
+  .hbar-list { display: grid; gap: 10px; }
+  .hbar-row { display: grid; gap: 4px; }
+  .hbar-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px; }
+  .hbar-track { height: 9px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+  .hbar-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.35s ease; }
+  .hbar-fill.ok { background: var(--ok); }
+  .hbar-fill.info { background: var(--info); }
+  .hbar-fill.bad { background: var(--bad); }
+  .hbar-fill.warn { background: var(--warn); }
+  .dup-banner {
+    background: var(--bad-soft); border: 1px solid var(--bad); border-radius: 12px;
+    padding: 14px 16px; display: grid; gap: 10px;
+  }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -783,15 +810,16 @@
         </div>
       </section>
 
-      <!-- TÉCNICO: NOVA WO -->
+      <!-- TÉCNICO: NOVA WO (Registo no topo para maior rapidez, resumo dinâmico por baixo) -->
       <section id="v-nova" aria-label="Nova WO" hidden>
-        <div class="tech"><div id="nova-incentivo"></div><div id="nova-body"></div></div>
+        <div class="tech"><div id="nova-body"></div><div id="nova-incentivo"></div></div>
         <input type="file" id="foto-in" accept="image/*" capture="environment" hidden>
       </section>
 
       <!-- TÉCNICO: AS MINHAS WOs -->
       <section id="v-minhas" aria-label="As minhas WOs" hidden>
         <div class="tech">
+          <div id="min-resumo"></div>
           <div class="panel">
             <div class="panel-head">
               <h2>As minhas WOs</h2>
@@ -1002,6 +1030,28 @@
   const fmtUnid = (n, modo) => modo === 'valor' ? fmtEur(n) : (fmtPts(n) + ' pts');
   const fmtUnidCurto = (n, modo) => modo === 'valor' ? (Number(n || 0).toLocaleString('pt-PT', { minimumFractionDigits: 0, maximumFractionDigits: 1 }) + '€') : fmtPts(n);
 
+  /* Tabela de Regras de Preços do Auto do Maycon (pode ser aplicada em 1 clique a qualquer equipa) */
+  const REGRAS_PADRAO_MAYCON = {
+    'PF0': ['F', 26],       // Instalação FTTH Consumo - Residencial
+    'PF1': ['F', 26],       // Instalação FTTH
+    'PF2': ['F', 8],        // Manutenção FTTH
+    'PF4': ['F', 18],       // Reinstalação de Drop (Instalação Intermédia)
+    'PFN2': ['F', 16],      // FTTH Suporte (Domingos e Feriados)
+    'PFN4': ['F', 26],      // Reinstalação de Drop / Suporte (Domingos e Feriados)
+    'PW1': ['F', 20],       // Instalação de serviço com drop
+    'PBFI0': ['F', 3],      // Bonificação SL Inicio Intervenção Instalação
+    'PBFI2': ['F', 1],      // Bonificação SL Inicio Intervenção Suporte
+    'PCFA0': ['F', 5],      // Compensação Adicional Instalação
+    'PCFA2': ['F', 1],      // Compensação Adicional Suporte
+    'PPFR0': ['E', 100],    // Penalização SL NOK/Reincidência Instalação (valor exato Excel)
+    'PPFR2': ['E', 100],    // Penalização SL NOK/Reincidência Suporte (valor exato Excel)
+    'PD0': ['I', 0],        // Deslocação sem Intervenção (Improdutiva) - Não entra
+    'PDN0': ['I', 0],       // FTTH Improdutiva (Domingos e Feriados) - Não entra
+    'WPN3.10': ['I', 0],    // Penalidade 1 (Preenchimento WO) - Não entra
+    'COMISSAO:S': ['I', 0], // Comissão Acerto 4 - Não entra
+    'ACERTO CONT.': ['I', 0] // Acerto cont. - Não entra
+  };
+
   function normalizeTeamCfgClient(raw) {
     const g = (S && S.globalCfg) ? S.globalCfg : DEFAULT_GLOBAL_CFG;
     const r = raw && typeof raw === 'object' ? raw : {};
@@ -1011,6 +1061,17 @@
     const aliases = Array.isArray(r.aliases)
       ? Array.from(new Set(r.aliases.map(x => String(x || '').trim()).filter(Boolean))).slice(0, 20)
       : [];
+    const codigosRegras = {};
+    if (r.codigosRegras && typeof r.codigosRegras === 'object') {
+      Object.keys(r.codigosRegras).slice(0, 45).forEach(k => {
+        const val = r.codigosRegras[k];
+        if (Array.isArray(val) && val.length >= 2) {
+          const mode = val[0] === 'F' || val[0] === 'E' || val[0] === 'I' ? val[0] : 'F';
+          const amt = Number(val[1]);
+          codigosRegras[k] = [mode, Number.isFinite(amt) ? round2(amt) : 0];
+        }
+      });
+    }
     return {
       contrato: r.contrato === 'valor' ? 'valor' : 'pontos',
       tipoEquipa: r.tipoEquipa === 'individual' ? 'individual' : 'dupla',
@@ -1031,7 +1092,8 @@
         pctBonificacao: Math.min(200, numOr(ap.pctBonificacao, 100)),
         pctPenalizacao: Math.min(200, numOr(ap.pctPenalizacao, 100)),
         configurado: Boolean(ap.configurado)
-      }
+      },
+      codigosRegras
     };
   }
 
@@ -1042,12 +1104,14 @@
 
   function getAutoAjusteEquipa(ym, nif) {
     const a = S.autoAjustes && S.autoAjustes[ym + '|' + nif];
-    if (!a) return { bonificacoes: [], penalizacoes: [], totalBonif: 0, totalPenal: 0 };
+    if (!a) return { servicosDet: [], bonificacoes: [], penalizacoes: [], totalServicos: 0, totalBonif: 0, totalPenal: 0 };
+    const servicosDet = Array.isArray(a.servicosDet) ? a.servicosDet : [];
     const bonif = Array.isArray(a.bonificacoes) ? a.bonificacoes : [];
     const penal = Array.isArray(a.penalizacoes) ? a.penalizacoes : [];
+    const totalServicos = a.totalServicos != null ? Number(a.totalServicos) : round2(servicosDet.reduce((s, x) => s + Number(x.total || 0), 0));
     const totalBonif = a.totalBonif != null ? Number(a.totalBonif) : round2(bonif.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0));
     const totalPenal = a.totalPenal != null ? Number(a.totalPenal) : round2(penal.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0));
-    return { bonificacoes: bonif, penalizacoes: penal, totalBonif: round2(totalBonif), totalPenal: round2(totalPenal) };
+    return { servicosDet, bonificacoes: bonif, penalizacoes: penal, totalServicos: round2(totalServicos), totalBonif: round2(totalBonif), totalPenal: round2(totalPenal) };
   }
 
   function getMetaEquipa(nif) {
@@ -1140,6 +1204,9 @@
     confRaw: null,
     confIgnoredTeams: {},
     confManualAjustes: {},
+    confTempRegras: {},
+    confDupDecision: {},
+    minPeriodo: 'mes',
     confOpenTeam: null,
     conferencia: null,
     wizard: null
@@ -1662,25 +1729,30 @@
 
     const dataRows = rows.slice(hasHeader ? headerRowIdx + 1 : 0).filter(r => Array.isArray(r) && r.some(c => String(c == null ? '' : c).trim() !== ''));
 
-    let colWo = -1, colData = -1, colTipo = -1, colEq = -1, colLocal = -1, colHora = -1, colPago = -1, colBonus = -1, colPenal = -1, colValor = -1;
+    let colWo = -1, colData = -1, colTipo = -1, colDescCod = -1, colCod = -1, colItem = -1, colEq = -1, colLocal = -1, colHora = -1, colPago = -1, colBonus = -1, colPenal = -1, colValor = -1;
     headers.forEach((h, idx) => {
       const st = stripAccents(h);
-      if (colWo === -1 && (st === 'wo' || st.includes('n wo') || st.includes('no wo') || st.includes('num wo') || st.includes('ordem') || st === 'ot' || st.includes('work order') || st === 'id wo' || st === 'id')) colWo = idx;
+      if (colItem === -1 && (st === 'item' || st === 'categoria' || st === 'rubrica')) colItem = idx;
+      if (colCod === -1 && (st.includes('cod') || st === 'codigo' || st.includes('cod. fat'))) colCod = idx;
+      if (colDescCod === -1 && (st.includes('descric') || st.includes('detalhe'))) colDescCod = idx;
+      if (colWo === -1 && (st === 'wo' || st === 'wo id' || st.includes('wo id') || st.includes('n wo') || st.includes('no wo') || st.includes('num wo') || st.includes('ordem') || st === 'ot' || st.includes('work order') || st === 'id wo' || st === 'id')) colWo = idx;
       if (colData === -1 && (st.includes('data') || st === 'dia' || st.includes('execuc'))) colData = idx;
-      if (colTipo === -1 && (st.includes('servic') || st.includes('tipo') || st.includes('intervenc') || st.includes('descric') || st.includes('ativid') || st.includes('rubrica') || st.includes('motivo') || st.includes('observ'))) colTipo = idx;
-      if (colEq === -1 && (st.includes('equipa') || st.includes('brigada') || st.includes('tecnic') || st === 'nif' || st.includes('recurso'))) colEq = idx;
+      if (colTipo === -1 && (st.includes('servic') || st.includes('tipo interv') || st.includes('ativid'))) colTipo = idx;
+      if (colEq === -1 && (st.includes('tecnic') || st.includes('equipa') || st.includes('brigada') || st === 'nif' || st.includes('recurso'))) colEq = idx;
       if (colLocal === -1 && (st.includes('local') || st.includes('concelho') || st.includes('zona') || st.includes('cidade') || st.includes('morada'))) colLocal = idx;
       if (colHora === -1 && (st.includes('hora') || st.includes('horario'))) colHora = idx;
-      if (colPago === -1 && (st.includes('pago') || st.includes('pagament') || st.includes('estado') || st.includes('status') || st.includes('situac') || st.includes('validac') || st.includes('fatur'))) colPago = idx;
+      if (colPago === -1 && (st.includes('pago') || st.includes('pagament') || st.includes('estado') || st.includes('status') || st.includes('situac') || st.includes('validac'))) colPago = idx;
       if (colBonus === -1 && (st.includes('bonif') || st.includes('bonus') || st.includes('premio') || st.includes('incentiv') || st.includes('acresc'))) colBonus = idx;
       if (colPenal === -1 && (st.includes('penal') || st.includes('descont') || st.includes('multa') || st.includes('glosa') || st.includes('deduc'))) colPenal = idx;
-      if (colValor === -1 && (st.includes('valor') || st.includes('montante') || st.includes('importe') || st.includes('total') || st === 'eur' || st === '€')) colValor = idx;
+      if (colValor === -1 && (st === 'valor' || st.includes('valor') || st.includes('montante') || st.includes('importe') || st === 'eur' || st === '€')) colValor = idx;
     });
+    // Priorizar "Descrição código" como descrição detalhada do serviço (não apenas "Tipo Intervenção"!)
+    const colDescFinal = colDescCod !== -1 ? colDescCod : colTipo;
 
     if (colWo === -1 && maxCols > 0) {
       let bestWoCol = -1, bestWoHits = 0;
       for (let c = 0; c < maxCols; c++) {
-        if (c === colEq || c === colBonus || c === colPenal || c === colValor) continue;
+        if (c === colEq || c === colBonus || c === colPenal || c === colValor || c === colCod || c === colItem) continue;
         let hits = 0;
         dataRows.slice(0, 25).forEach(r => {
           const v = String(r[c] == null ? '' : r[c]).trim().toUpperCase();
@@ -1692,7 +1764,7 @@
       colWo = bestWoCol;
     }
 
-    return { headers, dataRows, maxCols, colWo, colData, colTipo, colEq, colLocal, colHora, colPago, colBonus, colPenal, colValor };
+    return { headers, dataRows, maxCols, colWo, colData, colTipo: colDescFinal, colDescCod, colCod, colItem, colEq, colLocal, colHora, colPago, colBonus, colPenal, colValor };
   }
 
   /* ---------- SUB-ABA 1: AUTO DA EMPREITEIRA (EQUIPA POR EQUIPA + BONIFICAÇÕES E PENALIZAÇÕES + CADASTRO ASSISTIDO) ---------- */
@@ -1717,6 +1789,47 @@
     return { paga: true, detalhe: 'Empreiteira: ' + rawStr };
   }
 
+  function buildRubricaKey(item, cod, desc) {
+    const itNorm = stripAccents(item).toUpperCase();
+    const codClean = String(cod || '').trim().toUpperCase();
+    if (!itNorm || itNorm === 'PRODUCAO') {
+      if (codClean) return codClean;
+      return stripAccents(desc || 'SEM CODIGO').toUpperCase().slice(0, 28);
+    }
+    if (itNorm.startsWith('ACERTO')) return 'ACERTO CONT.';
+    if (codClean && codClean.length >= 4 && !codClean.includes(' ')) return codClean;
+    if (codClean) return (itNorm + ':' + codClean).slice(0, 32);
+    return itNorm.slice(0, 32);
+  }
+
+  function classificarCategoriaRubrica(item, cod, desc, valorEmp) {
+    const itNorm = stripAccents(item);
+    const codUp = String(cod || '').trim().toUpperCase();
+    const dNorm = stripAccents(desc);
+    if (itNorm.includes('penal') || codUp.startsWith('PPF') || codUp.startsWith('WPN') || valorEmp < 0 || KW_PENAL.some(k => dNorm.includes(k))) {
+      return 'penal';
+    }
+    if (itNorm.includes('retenc') || itNorm.includes('comiss') || codUp.startsWith('PBF') || codUp.startsWith('PCF') || KW_BONUS.some(k => dNorm.includes(k))) {
+      return 'bonif';
+    }
+    if (itNorm.includes('acerto') || codUp === 'PD0' || codUp === 'PDN0' || dNorm.includes('improdutiv')) {
+      return 'outro';
+    }
+    return 'servico';
+  }
+
+  function aplicarRegraRubrica(regra, valorEmp, qtd) {
+    if (!regra || !Array.isArray(regra)) return { definida: false, unit: 0, total: 0, label: 'Sem preço definido' };
+    const mode = regra[0], amt = Number(regra[1] || 0);
+    if (mode === 'I') return { definida: true, unit: 0, total: 0, label: 'Não entra (0 €)' };
+    if (mode === 'E') {
+      const tot = round2(valorEmp * (amt / 100));
+      return { definida: true, unit: qtd ? round2(tot / qtd) : 0, total: tot, label: amt + '% do Excel' };
+    }
+    const tot = round2(amt * qtd);
+    return { definida: true, unit: amt, total: tot, label: fmtEur(amt) + '/un' };
+  }
+
   function prepararConferenciaEmpreiteira(wbObj, origemNome) {
     const firstSheet = wbObj.sheetNames[0] || '';
     const det = detetarCabecalhoEColunas(wbObj.sheets[firstSheet] || []);
@@ -1726,8 +1839,10 @@
       sheets: wbObj.sheets,
       selSheet: wbObj.sheetNames.length > 1 ? '__ALL__' : firstSheet,
       headers: det.headers,
+      colItem: det.colItem,
       colEq: det.colEq,
       colWo: det.colWo,
+      colCod: det.colCod,
       colDesc: det.colTipo,
       colPago: det.colPago,
       colBonus: det.colBonus,
@@ -1736,6 +1851,8 @@
     };
     S.confIgnoredTeams = {};
     S.confManualAjustes = {};
+    S.confTempRegras = {};
+    S.confDupDecision = {};
     S.conferencia = null;
     S.confOpenTeam = null;
     $('#btn-limpar-conf').hidden = false;
@@ -1767,12 +1884,14 @@
           key,
           excelNames: new Set(),
           user: matchedUser || null,
-          wosPagas: [],
+          rubricasMap: new Map(),
+          seenExactLines: new Map(),
+          duplicadas: [],
+          wosUnicasSet: new Set(),
+          wosPagasMap: new Map(),
           wosNaoPagas: [],
           wosDivergentes: [],
-          wosSemRegisto: [],
-          bonificacoes: [],
-          penalizacoes: [],
+          wosSemRegisto: new Set(),
           seenWoIds: new Set()
         });
       }
@@ -1783,19 +1902,29 @@
 
     targetSheets.forEach(shName => {
       const rows = cr.sheets[shName] || [];
-      const det = cr.selSheet === '__ALL__' ? detetarCabecalhoEColunas(rows) : detetarCabecalhoEColunas(rows);
+      const det = detetarCabecalhoEColunas(rows);
+      const cItem = cr.selSheet === '__ALL__' ? det.colItem : cr.colItem;
       const cEq = cr.selSheet === '__ALL__' ? det.colEq : cr.colEq;
       const cWo = cr.selSheet === '__ALL__' ? det.colWo : cr.colWo;
+      const cCod = cr.selSheet === '__ALL__' ? det.colCod : cr.colCod;
       const cDesc = cr.selSheet === '__ALL__' ? det.colTipo : cr.colDesc;
       const cPago = cr.selSheet === '__ALL__' ? det.colPago : cr.colPago;
-      const cBonus = cr.selSheet === '__ALL__' ? det.colBonus : cr.colBonus;
-      const cPenal = cr.selSheet === '__ALL__' ? det.colPenal : cr.colPenal;
       const cValor = cr.selSheet === '__ALL__' ? det.colValor : cr.colValor;
 
       det.dataRows.forEach(r => {
+        const rawItem = cItem >= 0 ? String(r[cItem] == null ? '' : r[cItem]).trim() : '';
         const rawEq = cEq >= 0 ? String(r[cEq] == null ? '' : r[cEq]).trim() : '';
+        const rawCod = cCod >= 0 ? String(r[cCod] == null ? '' : r[cCod]).trim() : '';
         const rawDesc = cDesc >= 0 ? String(r[cDesc] == null ? '' : r[cDesc]).trim() : '';
         const rawWoCell = cWo >= 0 ? r[cWo] : '';
+        const vValCol = cValor >= 0 ? parseNumeroFlex(r[cValor]) : NaN;
+        const valEmp = isNaN(vValCol) ? 0 : round2(vValCol);
+
+        // Ignorar linhas vazias ou de total geral
+        const linhaNorm = stripAccents(rawItem + ' ' + rawEq + ' ' + rawDesc + ' ' + String(rawWoCell || ''));
+        if (!linhaNorm || linhaNorm.startsWith('total') || linhaNorm.startsWith('subtotal')) return;
+        if (!rawEq && !rawCod && !rawDesc && !rawWoCell) return;
+
         let woId = normWoId(rawWoCell);
         if (!woId) {
           for (const c of r) {
@@ -1804,71 +1933,78 @@
           }
         }
 
-        // Ignorar linhas de total geral do Excel
-        const linhaNorm = stripAccents(rawEq + ' ' + rawDesc + ' ' + String(rawWoCell || ''));
-        if (linhaNorm.startsWith('total') || linhaNorm.startsWith('subtotal')) return;
-
-        // Tentar identificar equipa: 1º pela coluna equipa / nome da folha; 2º pela WO interna se existir
         const labelEq = rawEq || (cr.sheetNames.length > 1 ? shName : '');
         let matchedUser = encontrarBrigadaPorTexto(rawEq, cr.sheetNames.length > 1 ? shName : '', '');
         const internalWo = woId ? findInternalWo(woId) : null;
         if (!matchedUser && internalWo) {
           matchedUser = getEquipaByNif(internalWo.equipa) || null;
         }
-
         const teamLabelFinal = labelEq || (matchedUser ? matchedUser.nome : 'Equipa não identificada');
         const g = getOrCreateGroup(teamLabelFinal, matchedUser);
 
-        // 1. Verificar Bonificações e Penalizações em colunas dedicadas
-        const vBonusCol = cBonus >= 0 ? parseNumeroFlex(r[cBonus]) : NaN;
-        const vPenalCol = cPenal >= 0 ? parseNumeroFlex(r[cPenal]) : NaN;
-        const vValCol = cValor >= 0 ? parseNumeroFlex(r[cValor]) : NaN;
+        // Agrupar TODAS as linhas por Cód. Faturação + Descrição Detalhada (sem perder nenhuma linha da mesma WO!)
+        const rubKey = buildRubricaKey(rawItem, rawCod, rawDesc);
+        const descFinal = rawDesc || (rawCod ? (rawItem ? (rawItem + ' · ' + rawCod) : rawCod) : (rawItem || 'Serviço'));
+        const cat = classificarCategoriaRubrica(rawItem, rawCod, descFinal, valEmp);
+        if (woId) g.wosUnicasSet.add(woId);
 
-        let capturouAjuste = false;
-        if (!isNaN(vBonusCol) && vBonusCol > 0) {
-          g.bonificacoes.push({ desc: rawDesc || (woId ? ('Bonificação ' + woId) : 'Bonificação no Auto'), valorOrig: round2(vBonusCol) });
-          capturouAjuste = true;
-        }
-        if (!isNaN(vPenalCol) && vPenalCol !== 0) {
-          g.penalizacoes.push({ desc: rawDesc || (woId ? ('Penalização ' + woId) : 'Penalização no Auto'), valorOrig: round2(Math.abs(vPenalCol)) });
-          capturouAjuste = true;
-        }
-
-        // 2. Detetar linhas próprias de Bonificação / Penalização por palavras-chave ou valor negativo
-        const descNorm = stripAccents(rawDesc + ' ' + (cPago >= 0 ? String(r[cPago] || '') : ''));
-        const ehKwBonus = KW_BONUS.some(k => descNorm.includes(k));
-        const ehKwPenal = KW_PENAL.some(k => descNorm.includes(k));
-
-        if (!capturouAjuste && !isNaN(vValCol) && vValCol !== 0) {
-          if (vValCol < 0 || (ehKwPenal && !woId)) {
-            g.penalizacoes.push({ desc: rawDesc || (woId ? ('Penalização ' + woId) : 'Penalização / Desconto'), valorOrig: round2(Math.abs(vValCol)) });
-            capturouAjuste = true;
-          } else if (ehKwBonus && !woId) {
-            g.bonificacoes.push({ desc: rawDesc || 'Bonificação', valorOrig: round2(Math.abs(vValCol)) });
-            capturouAjuste = true;
+        // Deteção de duplicação EXATA: mesma WO + mesmo ITEM + mesmo Cód. + mesmo Valor
+        if (woId) {
+          const exactSig = woId + '|' + stripAccents(rawItem) + '|' + rubKey + '|' + valEmp.toFixed(2);
+          const prevCount = g.seenExactLines.get(exactSig) || 0;
+          g.seenExactLines.set(exactSig, prevCount + 1);
+          if (prevCount >= 1) {
+            const dupId = g.key + '::' + exactSig + '::' + prevCount;
+            const decision = S.confDupDecision[dupId] || 'pendente';
+            g.duplicadas.push({
+              dupId,
+              woId,
+              item: rawItem || 'Produção',
+              cod: rawCod || rubKey,
+              desc: descFinal,
+              valEmp,
+              decision
+            });
+            if (decision === 'remover') return; // Exclui a linha duplicada dos cálculos
           }
         }
 
-        // 3. Processar WO de produção (se existir woId)
+        if (!g.rubricasMap.has(rubKey)) {
+          g.rubricasMap.set(rubKey, {
+            rubKey,
+            item: rawItem || 'Produção',
+            cod: rawCod || rubKey,
+            desc: descFinal,
+            cat,
+            qtd: 0,
+            somaEmp: 0,
+            minEmp: valEmp,
+            maxEmp: valEmp,
+            wos: new Set()
+          });
+        }
+        const rb = g.rubricasMap.get(rubKey);
+        rb.qtd += 1;
+        rb.somaEmp = round2(rb.somaEmp + valEmp);
+        rb.minEmp = Math.min(rb.minEmp, valEmp);
+        rb.maxEmp = Math.max(rb.maxEmp, valEmp);
+        if (woId) rb.wos.add(woId);
+
+        // Registar também estado da WO para validação cruzada no Notion
         if (woId && !g.seenWoIds.has(woId)) {
           g.seenWoIds.add(woId);
           const stInfo = avaliarLinhaEmpreiteiraPaga(cPago >= 0 ? r[cPago] : '', cPago);
-          if (stInfo.paga) {
-            if (!internalWo) {
-              g.wosSemRegisto.push({ id: woId, desc: rawDesc || 'Serviço no Auto', detalhe: stInfo.detalhe });
-            } else if (internalWo.estado === 'concluida') {
-              g.wosPagas.push({ w: internalWo, desc: rawDesc, detalhe: stInfo.detalhe });
-            } else {
-              g.wosDivergentes.push({ w: internalWo, desc: rawDesc, detalhe: stInfo.detalhe });
-            }
-          } else {
-            g.wosNaoPagas.push({ id: woId, w: internalWo, desc: rawDesc, detalhe: stInfo.detalhe });
+          if (stInfo.paga && valEmp >= 0) {
+            if (!internalWo) g.wosSemRegisto.add(woId);
+            else if (internalWo.estado === 'concluida') g.wosPagasMap.set(woId, { w: internalWo, desc: descFinal });
+            else g.wosDivergentes.push({ w: internalWo, desc: descFinal });
+          } else if (!stInfo.paga) {
+            g.wosNaoPagas.push({ id: woId, w: internalWo, desc: descFinal, detalhe: stInfo.detalhe });
           }
         }
       });
     });
 
-    // Finalizar cada equipa: calcular WOs ausentes no auto + aplicar parâmetros memorizados (bonif/penal) + ajustes manuais
     const equipas = [];
     const naoCadastradas = [];
 
@@ -1877,7 +2013,6 @@
       const excelAlias = Array.from(g.excelNames)[0] || displayNome;
       const ignorada = Boolean(S.confIgnoredTeams[g.key]);
 
-      // WOs internas da equipa no mês que não apareceram no auto da empreiteira
       const wosAusentes = [];
       if (g.user) {
         listaMes.filter(w => w.equipa === g.user.nif && w.estado === 'concluida').forEach(w => {
@@ -1887,25 +2022,59 @@
         });
       }
 
-      // Parâmetros da equipa (memorizados no Notion)
       const cfg = g.user ? getTeamCfg(g.user.nif) : normalizeTeamCfgClient(null);
-      const ap = cfg.autoParams;
+      const regrasGuardadas = cfg.codigosRegras || {};
+      const regrasTemp = S.confTempRegras[g.key] || {};
+      const regrasEfetivas = Object.assign({}, regrasGuardadas, regrasTemp);
 
-      // Juntar bonificações/penalizações manuais adicionadas nesta sessão
+      const rubricas = [];
+      const semPreco = [];
+      const servicosDet = [];
+      const bonificacoes = [];
+      const penalizacoes = [];
+      const ignorados = [];
+
+      g.rubricasMap.forEach(rb => {
+        const regra = regrasEfetivas[rb.rubKey] || null;
+        const calc = aplicarRegraRubrica(regra, rb.somaEmp, rb.qtd);
+        const itemObj = Object.assign({}, rb, {
+          regra,
+          definida: calc.definida,
+          regraLabel: calc.label,
+          unitEquipa: calc.unit,
+          totalEquipa: calc.total
+        });
+        rubricas.push(itemObj);
+
+        if (!calc.definida) {
+          semPreco.push(itemObj);
+        } else if (regra[0] === 'I') {
+          ignorados.push(itemObj);
+        } else if (rb.cat === 'penal' || calc.total < 0) {
+          penalizacoes.push({ cod: rb.cod, desc: rb.cod + ' · ' + rb.desc + ' (' + rb.qtd + 'x)', valorOrig: Math.abs(rb.somaEmp), valor: Math.abs(calc.total) });
+        } else if (rb.cat === 'bonif') {
+          bonificacoes.push({ cod: rb.cod, desc: rb.cod + ' · ' + rb.desc + ' (' + rb.qtd + 'x)', valorOrig: rb.somaEmp, valor: Math.abs(calc.total) });
+        } else {
+          servicosDet.push({ cod: rb.cod, desc: rb.desc, qtd: rb.qtd, unit: calc.unit, total: calc.total });
+        }
+      });
+
+      // Somar ajustes manuais da sessão (ex.: Dívida, Vale, Retenção manual)
       const man = S.confManualAjustes[g.key] || { bonif: [], penal: [] };
-      const allBonif = g.bonificacoes.concat(man.bonif || []).map(b => ({
-        desc: b.desc,
-        valorOrig: round2(b.valorOrig),
-        valor: ap.incluirBonificacoes ? round2(b.valorOrig * (ap.pctBonificacao / 100)) : 0
-      }));
-      const allPenal = g.penalizacoes.concat(man.penal || []).map(p => ({
-        desc: p.desc,
-        valorOrig: round2(p.valorOrig),
-        valor: ap.incluirPenalizacoes ? round2(p.valorOrig * (ap.pctPenalizacao / 100)) : 0
-      }));
+      (man.bonif || []).forEach(b => bonificacoes.push({ cod: 'MANUAL', desc: b.desc, valorOrig: b.valorOrig, valor: b.valorOrig }));
+      (man.penal || []).forEach(p => penalizacoes.push({ cod: 'MANUAL', desc: p.desc, valorOrig: p.valorOrig, valor: p.valorOrig }));
 
-      const totalBonif = round2(allBonif.reduce((s, x) => s + x.valor, 0));
-      const totalPenal = round2(allPenal.reduce((s, x) => s + x.valor, 0));
+      const totalServicos = round2(servicosDet.reduce((s, x) => s + x.total, 0));
+      const totalBonif = round2(bonificacoes.reduce((s, x) => s + x.valor, 0));
+      const totalPenal = round2(penalizacoes.reduce((s, x) => s + x.valor, 0));
+      const totalLiquido = round2(totalServicos + totalBonif - totalPenal);
+      const totalEmp = round2(rubricas.reduce((s, x) => s + x.somaEmp, 0));
+
+      rubricas.sort((a, b) => {
+        const ord = { servico: 0, bonif: 1, penal: 2, outro: 3 };
+        if (ord[a.cat] !== ord[b.cat]) return ord[a.cat] - ord[b.cat];
+        return a.cod.localeCompare(b.cod, 'pt');
+      });
 
       const obj = {
         key: g.key,
@@ -1915,22 +2084,31 @@
         user: g.user,
         cfg,
         ignorada,
-        wosPagas: g.wosPagas,
+        rubricas,
+        duplicadas: g.duplicadas,
+        wosUnicasCount: g.wosUnicasSet.size,
+        semPreco,
+        servicosDet,
+        bonificacoes,
+        penalizacoes,
+        ignorados,
+        totalServicos,
+        totalBonif,
+        totalPenal,
+        totalLiquido,
+        totalEmp,
+        wosPagas: Array.from(g.wosPagasMap.values()),
         wosNaoPagas: g.wosNaoPagas,
         wosDivergentes: g.wosDivergentes,
-        wosSemRegisto: g.wosSemRegisto,
+        wosSemRegisto: Array.from(g.wosSemRegisto),
         wosAusentes,
-        bonificacoes: allBonif,
-        penalizacoes: allPenal,
-        totalBonif,
-        totalPenal
+        temTempRegras: Object.keys(regrasTemp).length > 0
       };
 
       equipas.push(obj);
       if (!g.user && !ignorada) naoCadastradas.push(obj);
     });
 
-    // Ordenar: não cadastradas primeiro (para chamar atenção), depois por nome
     equipas.sort((a, b) => {
       if (!!a.user !== !!b.user) return a.user ? 1 : -1;
       return a.displayNome.localeCompare(b.displayNome, 'pt');
@@ -1960,13 +2138,13 @@
       return out;
     };
 
-    // 1. Mapeador de Colunas
+    // 1. Mapeador de Colunas (dando destaque às colunas detalhadas: ITEM, Cód. faturação, Descrição código)
     let mh = '<div class="cfg-box">' +
       '<div class="row" style="justify-content:space-between">' +
-      '<strong>Mapeamento do Auto · ' + esc(cr.origemNome) + '</strong>' +
+      '<strong>Colunas Detetadas · ' + esc(cr.origemNome) + '</strong>' +
       (cr.sheetNames.length > 1
         ? '<div class="row"><label for="conf-sheet">Folha:</label><select id="conf-sheet">' +
-          '<option value="__ALL__"' + (cr.selSheet === '__ALL__' ? ' selected' : '') + '>Todas as folhas (' + cr.sheetNames.length + ' · 1 folha por equipa)</option>' +
+          '<option value="__ALL__"' + (cr.selSheet === '__ALL__' ? ' selected' : '') + '>Todas as folhas (' + cr.sheetNames.length + ')</option>' +
           cr.sheetNames.map(s => '<option value="' + esc(s) + '"' + (cr.selSheet === s ? ' selected' : '') + '>' + esc(s) + '</option>').join('') +
           '</select></div>'
         : '<span class="small muted">Folha: ' + esc(cr.sheetNames[0] || '') + '</span>') +
@@ -1974,13 +2152,12 @@
 
     if (cr.selSheet !== '__ALL__') {
       mh += '<div class="grid-form">' +
-        '<div class="field"><label>Coluna Equipa / Técnico</label><select id="conf-col-eq">' + colOpts(cr.colEq, 'Detetar pela WO / Folha') + '</select></div>' +
-        '<div class="field"><label>Coluna Nº da WO</label><select id="conf-col-wo">' + colOpts(cr.colWo, 'Nenhuma') + '</select></div>' +
-        '<div class="field"><label>Coluna Descrição / Rubrica</label><select id="conf-col-desc">' + colOpts(cr.colDesc, 'Nenhuma') + '</select></div>' +
-        '<div class="field"><label>Coluna Estado / Pago</label><select id="conf-col-pago">' + colOpts(cr.colPago, 'Todas pagas') + '</select></div>' +
-        '<div class="field"><label>Coluna Bonificações (€)</label><select id="conf-col-bonus">' + colOpts(cr.colBonus, 'Detetar por descrição') + '</select></div>' +
-        '<div class="field"><label>Coluna Penalizações (€)</label><select id="conf-col-penal">' + colOpts(cr.colPenal, 'Detetar por descrição') + '</select></div>' +
-        '<div class="field"><label>Coluna Valor (€) (p/ bonif./penal.)</label><select id="conf-col-valor">' + colOpts(cr.colValor, 'Nenhuma') + '</select></div>' +
+        '<div class="field"><label>Coluna Técnico / Equipa</label><select id="conf-col-eq">' + colOpts(cr.colEq, 'Detetar pela WO / Folha') + '</select></div>' +
+        '<div class="field"><label>Coluna ITEM / Categoria</label><select id="conf-col-item">' + colOpts(cr.colItem, 'Produção (padrão)') + '</select></div>' +
+        '<div class="field"><label>Coluna Cód. Faturação</label><select id="conf-col-cod">' + colOpts(cr.colCod, 'Usar Descrição') + '</select></div>' +
+        '<div class="field"><label>Coluna Descrição Detalhada *</label><select id="conf-col-desc">' + colOpts(cr.colDesc, 'Nenhuma') + '</select></div>' +
+        '<div class="field"><label>Coluna WO ID</label><select id="conf-col-wo">' + colOpts(cr.colWo, 'Nenhuma') + '</select></div>' +
+        '<div class="field"><label>Coluna Valor Empreiteira (€)</label><select id="conf-col-valor">' + colOpts(cr.colValor, 'Nenhuma') + '</select></div>' +
         '</div>';
     }
     mh += '</div>';
@@ -1995,22 +2172,20 @@
       cr.selSheet = e.target.value;
       if (cr.selSheet !== '__ALL__') {
         const d = detetarCabecalhoEColunas(cr.sheets[cr.selSheet] || []);
-        Object.assign(cr, { headers: d.headers, colEq: d.colEq, colWo: d.colWo, colDesc: d.colTipo, colPago: d.colPago, colBonus: d.colBonus, colPenal: d.colPenal, colValor: d.colValor });
+        Object.assign(cr, { headers: d.headers, colItem: d.colItem, colEq: d.colEq, colWo: d.colWo, colCod: d.colCod, colDesc: d.colTipo, colPago: d.colPago, colValor: d.colValor });
       }
       renderAutoEmpreiteiraUI();
     });
     bindSel('#conf-col-eq', 'colEq');
-    bindSel('#conf-col-wo', 'colWo');
+    bindSel('#conf-col-item', 'colItem');
+    bindSel('#conf-col-cod', 'colCod');
     bindSel('#conf-col-desc', 'colDesc');
-    bindSel('#conf-col-pago', 'colPago');
-    bindSel('#conf-col-bonus', 'colBonus');
-    bindSel('#conf-col-penal', 'colPenal');
+    bindSel('#conf-col-wo', 'colWo');
     bindSel('#conf-col-valor', 'colValor');
 
-    // 2. Separar Equipa por Equipa
     const { equipas, naoCadastradas } = extrairAutoEmpreiteiraPorEquipa();
 
-    // 3. Banner de Equipas Não Cadastradas (Pergunta se deseja cadastrar e quais parâmetros considerar)
+    // 2. Banner de Equipas Não Cadastradas
     if (naoCadastradas.length) {
       unregEl.innerHTML = '<div class="unreg-banner">' +
         '<div><strong>' + naoCadastradas.length + ' equipa(s) encontrada(s) no auto ainda não estão cadastradas</strong>' +
@@ -2018,9 +2193,7 @@
         naoCadastradas.map(t =>
           '<div class="unreg-item">' +
           '<div><strong>' + esc(t.displayNome) + '</strong> ' +
-          '<span class="small muted">· ' + (t.wosPagas.length + t.wosSemRegisto.length) + ' WO(s)' +
-          (t.totalBonif > 0 ? ' · +' + fmtEur(t.totalBonif) + ' bonif.' : '') +
-          (t.totalPenal > 0 ? ' · -' + fmtEur(t.totalPenal) + ' penal.' : '') + '</span></div>' +
+          '<span class="small muted">· ' + t.rubricas.length + ' tipo(s) de serviço/rubrica · Empreiteira: ' + fmtEur(t.totalEmp) + '</span></div>' +
           '<div class="row">' +
           '<button type="button" class="btn sm pri" data-act="abrir-wizard-equipa" data-key="' + esc(t.key) + '">Cadastrar / Definir Parâmetros</button>' +
           '<button type="button" class="btn sm" data-act="ignorar-equipa-auto" data-key="' + esc(t.key) + '">Ignorar</button>' +
@@ -2030,115 +2203,140 @@
       unregEl.innerHTML = '';
     }
 
-    // 4. Cartões Separados Equipa por Equipa
     const ativasNoAuto = equipas.filter(t => !t.ignorada);
     if (!ativasNoAuto.length) {
-      eqEl.innerHTML = '<div class="panel"><p class="empty">Nenhuma linha de equipa ou WO detetada. Ajuste o mapeamento de colunas acima.</p></div>';
+      eqEl.innerHTML = '<div class="panel"><p class="empty">Nenhuma equipa ou linha detetada. Ajuste o mapeamento de colunas acima.</p></div>';
       return;
     }
 
-    const totalWosPagas = ativasNoAuto.reduce((s, t) => s + t.wosPagas.length, 0);
-    const totalBonifGeral = round2(ativasNoAuto.reduce((s, t) => s + t.totalBonif, 0));
-    const totalPenalGeral = round2(ativasNoAuto.reduce((s, t) => s + t.totalPenal, 0));
+    const totalSemPreco = ativasNoAuto.reduce((s, t) => s + t.semPreco.length, 0);
+    const totalLiquidoAll = round2(ativasNoAuto.reduce((s, t) => s + t.totalLiquido, 0));
+    const totalBonifAll = round2(ativasNoAuto.reduce((s, t) => s + t.totalBonif, 0));
+    const totalPenalAll = round2(ativasNoAuto.reduce((s, t) => s + t.totalPenal, 0));
 
     let eh = '<div class="panel">' +
       '<div class="row" style="justify-content:space-between;align-items:center;gap:14px">' +
-      '<div><h3>Resumo Separado: ' + ativasNoAuto.length + ' Equipa(s) no Auto</h3>' +
-      '<div class="small muted" style="margin-top:3px">' + totalWosPagas + ' WO(s) pagas coincidentes · Bonificações: <strong style="color:var(--ok)">+' + fmtEur(totalBonifGeral) + '</strong> · Penalizações: <strong style="color:var(--bad)">-' + fmtEur(totalPenalGeral) + '</strong></div></div>' +
+      '<div><h3>Auto Separado: ' + ativasNoAuto.length + ' Equipa(s)</h3>' +
+      '<div class="small muted" style="margin-top:4px">' +
+      'Total Líquido Equipas: <strong>' + fmtEur(totalLiquidoAll) + '</strong> · ' +
+      'Bonificações: <strong style="color:var(--ok)">+' + fmtEur(totalBonifAll) + '</strong> · ' +
+      'Penalizações: <strong style="color:var(--bad)">-' + fmtEur(totalPenalAll) + '</strong>' +
+      (totalSemPreco > 0 ? ' · <strong style="color:var(--warn)">' + totalSemPreco + ' rubrica(s) aguardam preço</strong>' : '') +
+      '</div></div>' +
       '<div class="row">' +
       '<label class="row small" style="cursor:pointer;color:var(--fg)"><input id="conf-strict" type="checkbox" checked style="min-height:18px;width:18px"> Retirar validação a WOs não pagas</label>' +
-      '<button type="button" class="btn pri" data-act="executar-conferencia">Aplicar Conferência, Bonificações &amp; Penalizações no Notion</button>' +
+      '<button type="button" class="btn pri" data-act="executar-conferencia">Guardar Autos das Equipas no Notion</button>' +
       '</div></div></div>';
 
     eh += ativasNoAuto.map(t => {
-      const isOpen = S.confOpenTeam === t.key || ativasNoAuto.length <= 3;
-      const ap = t.cfg.autoParams;
+      const isOpen = S.confOpenTeam === t.key || ativasNoAuto.length <= 2 || t.semPreco.length > 0 || (t.duplicadas || []).some(d => d.decision === 'pendente');
       const paramBadge = !t.user
         ? pill('warn', 'Não Cadastrada')
-        : ap.configurado
-          ? pill('ok', 'Parâmetros Memorizados')
-          : pill('info', '1º Mês · Ajustar Parâmetros');
+        : t.semPreco.length > 0
+          ? pill('warn', t.semPreco.length + ' rubrica(s) sem preço')
+          : pill('ok', 'Preços Configurados');
 
       let body = '';
       if (isOpen) {
-        // Secção A: WOs / Serviços desta equipa
-        let wosHtml = '';
-        const totRowsWos = t.wosPagas.length + t.wosDivergentes.length + t.wosNaoPagas.length + t.wosSemRegisto.length + t.wosAusentes.length;
-        if (totRowsWos > 0) {
-          wosHtml = '<div><h3 style="margin-bottom:10px">Serviços / WOs desta Equipa (' + totRowsWos + ')</h3><div class="tw"><table><thead><tr><th>WO</th><th>Situação no Auto</th><th>Serviço / Descrição</th><th class="n">Valor na Brigada</th></tr></thead><tbody>';
-          t.wosPagas.forEach(({ w, desc }) => {
-            const mB = calcWoUnidadeEquipa(w, w.equipa);
-            wosHtml += '<tr><td class="mono"><button type="button" class="linkbtn" data-act="abrir-wo" data-id="' + esc(w.id) + '">' + esc(w.id) + '</button></td>' +
-              '<td>' + pill('ok', 'Paga pela Empreiteira') + '</td>' +
-              '<td>' + esc(desc || (TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + '</td>' +
-              '<td class="n"><strong>' + fmtUnid(mB.previsto, mB.modo) + '</strong></td></tr>';
-          });
-          t.wosDivergentes.forEach(({ w, desc }) => {
-            wosHtml += '<tr><td class="mono"><button type="button" class="linkbtn" data-act="abrir-wo" data-id="' + esc(w.id) + '">' + esc(w.id) + '</button></td>' +
-              '<td>' + pill('warn', 'Paga · Estado ' + ESTADOS[w.estado].nome + ' aqui') + '</td>' +
-              '<td>' + esc(desc || (TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + '</td>' +
-              '<td class="n"><button type="button" class="btn sm pri" data-act="forcar-val-wo" data-id="' + esc(w.id) + '">Validar</button></td></tr>';
-          });
-          t.wosNaoPagas.forEach(item => {
-            wosHtml += '<tr><td class="mono">' + esc(item.id) + '</td>' +
-              '<td>' + pill('bad', 'Não Paga / Glosada') + '</td>' +
-              '<td>' + esc(item.desc || item.detalhe) + '</td><td class="n muted">–</td></tr>';
-          });
-          t.wosAusentes.forEach(w => {
-            const mB = calcWoUnidadeEquipa(w, w.equipa);
-            wosHtml += '<tr><td class="mono"><button type="button" class="linkbtn" data-act="abrir-wo" data-id="' + esc(w.id) + '">' + esc(w.id) + '</button></td>' +
-              '<td>' + pill('bad', 'Ausente no Auto') + '</td>' +
-              '<td>' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + '</td>' +
-              '<td class="n muted">' + fmtUnid(mB.previsto, mB.modo) + '</td></tr>';
-          });
-          t.wosSemRegisto.forEach(x => {
-            wosHtml += '<tr><td class="mono">' + esc(x.id) + '</td>' +
-              '<td>' + pill('info', 'No Auto · Sem registo interno') + '</td>' +
-              '<td>' + esc(x.desc) + '</td><td class="n muted">–</td></tr>';
-          });
-          wosHtml += '</tbody></table></div></div>';
-        } else {
-          wosHtml = '<p class="small muted" style="margin:0">Sem linhas individuais de WO nesta equipa (apenas bonificações/penalizações detetadas).</p>';
+        // 0. Alerta de Duplicações Exatas (mesma WO + mesmo ITEM + mesmo código + mesmo valor)
+        let dupHtml = '';
+        const dupsPendentes = (t.duplicadas || []).filter(d => d.decision !== 'manter');
+        if ((t.duplicadas || []).length > 0) {
+          dupHtml = '<div class="dup-banner">' +
+            '<div><strong style="color:var(--bad)">Atenção · ' + t.duplicadas.length + ' linha(s) duplicada(s) detetada(s)</strong>' +
+            '<div class="small" style="margin-top:2px">Mesma WO, mesmo ITEM, mesmo código e mesmo valor repetidos no Excel. Escolha se pretende remover a cópia ou manter ambas:</div></div>' +
+            t.duplicadas.map(d =>
+              '<div class="unreg-item" style="gap:10px">' +
+              '<div><strong class="mono">' + esc(d.woId) + '</strong> · <strong>' + esc(d.item) + '</strong> (' + esc(d.cod) + ') · ' + esc(d.desc) + ' · <strong>' + fmtEur(d.valEmp) + '</strong> ' +
+              (d.decision === 'remover' ? pill('ok', 'Duplicada removida') : d.decision === 'manter' ? pill('info', 'Mantida') : pill('bad', 'Por decidir')) + '</div>' +
+              '<div class="row">' +
+              '<button type="button" class="btn sm' + (d.decision === 'remover' ? '' : ' pri') + '" data-act="decidir-dup" data-dup="' + esc(d.dupId) + '" data-dec="remover">Remover duplicada</button>' +
+              '<button type="button" class="btn sm" data-act="decidir-dup" data-dup="' + esc(d.dupId) + '" data-dec="manter">Manter ambas</button>' +
+              '</div></div>'
+            ).join('') + '</div>';
         }
 
-        // Secção B: Bonificações e Penalizações separadas
-        const bonifHtml = '<div class="bonus-box">' +
-          '<div class="row" style="justify-content:space-between"><strong style="color:var(--ok)">Bonificações (+ ' + fmtEur(t.totalBonif) + ')</strong>' +
-          '<span class="small muted">' + (ap.incluirBonificacoes ? (ap.pctBonificacao + '% aplicado') : 'Desativado no perfil') + '</span></div>' +
-          (t.bonificacoes.length
-            ? t.bonificacoes.map(b => '<div class="bp-row"><span>' + esc(b.desc) + '</span><strong style="color:var(--ok)">+' + fmtEur(b.valor) + (b.valor !== b.valorOrig ? ' <span class="small muted">(orig. ' + fmtEur(b.valorOrig) + ')</span>' : '') + '</strong></div>').join('')
-            : '<div class="small muted">Nenhuma bonificação detetada no Excel para esta equipa.</div>') +
-          '<button type="button" class="btn sm" data-act="add-manual-bp" data-tipo="bonif" data-key="' + esc(t.key) + '">+ Adicionar Bonificação</button>' +
-          '</div>';
+        // A. Alerta para rubricas/serviços sem preço definido (pergunta ao utilizador!)
+        let missingHtml = '';
+        if (t.semPreco.length > 0) {
+          missingHtml = '<div class="unreg-banner" style="padding:14px 16px">' +
+            '<div class="row" style="justify-content:space-between">' +
+            '<div><strong>' + t.semPreco.length + ' serviço(s) / rubrica(s) sem preço definido para ' + esc(t.displayNome) + '</strong>' +
+            '<div class="small" style="margin-top:2px">Indique abaixo o preço fixo (€), se segue o valor do Excel ou se não entra. Depois clique em Memorizar para os próximos meses.</div></div>' +
+            '<button type="button" class="btn sm pri" data-act="aplicar-padrao-maycon" data-key="' + esc(t.key) + '">Aplicar Tabela Padrão Maycon</button>' +
+            '</div>' +
+            t.semPreco.map(rb => {
+              const rId = esc(t.key + '||' + rb.rubKey);
+              return '<div class="unreg-item" style="gap:10px">' +
+                '<div style="flex:1 1 280px"><strong class="mono">' + esc(rb.cod) + '</strong> · <strong>' + esc(rb.desc) + '</strong>' +
+                '<div class="small muted">' + esc(rb.item) + ' · ' + rb.qtd + 'x · Valor Empreiteira: ' + fmtEur(rb.somaEmp) + (rb.qtd > 1 ? ' (' + fmtEur(rb.minEmp) + '/un)' : '') + '</div></div>' +
+                '<div class="row" style="gap:6px">' +
+                '<select class="small" data-r-mode="' + rId + '" style="min-height:32px;padding:4px 8px">' +
+                '<option value="F">Preço Fixo (€/un)</option>' +
+                '<option value="E">Valor do Excel (%)</option>' +
+                '<option value="I">Não entra (0 €)</option>' +
+                '</select>' +
+                '<input type="number" step="0.5" data-r-val="' + rId + '" placeholder="€ ou %" value="' + (rb.cat === 'penal' ? 100 : '') + '" style="width:92px;min-height:32px;padding:4px 8px">' +
+                '<button type="button" class="btn sm pri" data-act="definir-regra-rubrica" data-key="' + esc(t.key) + '" data-rub="' + esc(rb.rubKey) + '">Aplicar</button>' +
+                '</div></div>';
+            }).join('') +
+            '</div>';
+        }
 
-        const penalHtml = '<div class="penal-box">' +
-          '<div class="row" style="justify-content:space-between"><strong style="color:var(--bad)">Penalizações (- ' + fmtEur(t.totalPenal) + ')</strong>' +
-          '<span class="small muted">' + (ap.incluirPenalizacoes ? (ap.pctPenalizacao + '% aplicado') : 'Desativado no perfil') + '</span></div>' +
-          (t.penalizacoes.length
-            ? t.penalizacoes.map(p => '<div class="bp-row"><span>' + esc(p.desc) + '</span><strong style="color:var(--bad)">-' + fmtEur(p.valor) + (p.valor !== p.valorOrig ? ' <span class="small muted">(orig. ' + fmtEur(p.valorOrig) + ')</span>' : '') + '</strong></div>').join('')
-            : '<div class="small muted">Nenhuma penalização detetada no Excel para esta equipa.</div>') +
-          '<button type="button" class="btn sm" data-act="add-manual-bp" data-tipo="penal" data-key="' + esc(t.key) + '">+ Adicionar Penalização</button>' +
-          '</div>';
+        // B. Tabela Detalhada de TODAS as Rubricas (com Cód. + Descrição Detalhada)
+        const catBadge = c => c === 'servico' ? pill('info', 'Serviço') : c === 'bonif' ? pill('ok', 'Bonificação') : c === 'penal' ? pill('bad', 'Penalização') : pill('mut', 'Outro');
+        const rubTable = '<div><div class="row" style="justify-content:space-between;margin-bottom:10px">' +
+          '<h3>Detalhe por Código &amp; Descrição do Serviço (' + t.rubricas.length + ' rubricas)</h3>' +
+          '<div class="row">' +
+          (t.temTempRegras && t.user ? '<button type="button" class="btn sm pri" data-act="memorizar-regras-equipa" data-key="' + esc(t.key) + '">Memorizar Regras no Notion (Próximos Meses)</button>' : '') +
+          '<button type="button" class="btn sm" data-act="aplicar-padrao-maycon" data-key="' + esc(t.key) + '">Tabela Maycon</button>' +
+          '</div></div>' +
+          '<div class="tw"><table><thead><tr><th>Tipo</th><th>Cód.</th><th>Descrição Detalhada</th><th class="n">Qtd</th><th class="n">Empreiteira</th><th>Regra Equipa</th><th class="n">Total Equipa (€)</th><th></th></tr></thead><tbody>' +
+          t.rubricas.map(rb => {
+            const isIgn = rb.regra && rb.regra[0] === 'I';
+            const totStyle = !rb.definida ? 'color:var(--warn)' : isIgn ? 'color:var(--muted)' : (rb.totalEquipa < 0 ? 'color:var(--bad)' : (rb.cat === 'bonif' ? 'color:var(--ok)' : ''));
+            return '<tr style="' + (isIgn ? 'opacity:0.65' : '') + '">' +
+              '<td>' + catBadge(rb.cat) + '</td>' +
+              '<td class="mono"><strong>' + esc(rb.cod) + '</strong></td>' +
+              '<td>' + esc(rb.desc) + (rb.item && stripAccents(rb.item) !== 'producao' ? ' <span class="small muted">(' + esc(rb.item) + ')</span>' : '') + '</td>' +
+              '<td class="n">' + rb.qtd + '</td>' +
+              '<td class="n muted">' + fmtEur(rb.somaEmp) + '</td>' +
+              '<td>' + (rb.definida ? pill(isIgn ? 'mut' : 'ok', rb.regraLabel) : pill('warn', 'Por definir')) + '</td>' +
+              '<td class="n" style="' + totStyle + '"><strong>' + (rb.definida ? fmtEur(rb.totalEquipa) : '—') + '</strong></td>' +
+              '<td class="n"><button type="button" class="btn sm" data-act="editar-regra-inline" data-key="' + esc(t.key) + '" data-rub="' + esc(rb.rubKey) + '" title="Alterar preço desta rubrica">Alterar</button></td>' +
+              '</tr>';
+          }).join('') + '</tbody></table></div></div>';
 
-        body = '<div class="team-auto-body">' + wosHtml + '<div class="bp-grid">' + bonifHtml + penalHtml + '</div></div>';
+        // C. Resumo Financeiro da Equipa (Serviços + Bonificações - Penalizações + Ajustes Manuais)
+        const bpBox = '<div class="bp-grid">' +
+          '<div class="bonus-box">' +
+          '<div class="row" style="justify-content:space-between"><strong style="color:var(--ok)">Bonificações &amp; Retenções (+ ' + fmtEur(t.totalBonif) + ')</strong></div>' +
+          (t.bonificacoes.length ? t.bonificacoes.map(b => '<div class="bp-row"><span>' + esc(b.desc) + '</span><strong style="color:var(--ok)">+' + fmtEur(b.valor) + '</strong></div>').join('') : '<div class="small muted">Nenhuma bonificação ativa.</div>') +
+          '<button type="button" class="btn sm" data-act="add-manual-bp" data-tipo="bonif" data-key="' + esc(t.key) + '">+ Adicionar Bonificação / Retenção</button>' +
+          '</div>' +
+          '<div class="penal-box">' +
+          '<div class="row" style="justify-content:space-between"><strong style="color:var(--bad)">Penalizações &amp; Descontos (- ' + fmtEur(t.totalPenal) + ')</strong></div>' +
+          (t.penalizacoes.length ? t.penalizacoes.map(p => '<div class="bp-row"><span>' + esc(p.desc) + '</span><strong style="color:var(--bad)">-' + fmtEur(p.valor) + '</strong></div>').join('') : '<div class="small muted">Nenhuma penalização ativa.</div>') +
+          '<button type="button" class="btn sm" data-act="add-manual-bp" data-tipo="penal" data-key="' + esc(t.key) + '">+ Adicionar Desconto / Vale / Dívida</button>' +
+          '</div></div>';
+
+        body = '<div class="team-auto-body">' + dupHtml + missingHtml + rubTable + bpBox + '</div>';
       }
 
       return '<div class="team-auto-card' + (!t.user ? ' unreg' : '') + '">' +
         '<div class="team-auto-head">' +
         '<div>' +
-        '<div class="row" style="gap:8px"><strong>' + esc(t.displayNome) + '</strong> ' + paramBadge +
-        (t.user ? pill('mut', t.cfg.contrato === 'valor' ? 'Valor (€)' : 'Pontos') : '') + '</div>' +
+        '<div class="row" style="gap:8px"><strong>' + esc(t.displayNome) + '</strong> ' + paramBadge + '</div>' +
         '<div class="small muted" style="margin-top:4px">' +
-        'Excel: <em>' + esc(t.excelNames.join(', ')) + '</em> · ' +
-        '<strong>' + t.wosPagas.length + '</strong> WOs pagas' +
-        (t.wosNaoPagas.length ? ' · <span style="color:var(--bad)">' + t.wosNaoPagas.length + ' não pagas</span>' : '') +
-        (t.wosAusentes.length ? ' · <span style="color:var(--bad)">' + t.wosAusentes.length + ' ausentes</span>' : '') +
-        (t.totalBonif > 0 ? ' · <strong style="color:var(--ok)">+' + fmtEur(t.totalBonif) + '</strong>' : '') +
-        (t.totalPenal > 0 ? ' · <strong style="color:var(--bad)">-' + fmtEur(t.totalPenal) + '</strong>' : '') +
+        '<strong>' + t.wosUnicasCount + '</strong> WOs únicas · ' +
+        'Serviços: <strong>' + fmtEur(t.totalServicos) + '</strong> · ' +
+        'Bonif.: <strong style="color:var(--ok)">+' + fmtEur(t.totalBonif) + '</strong> · ' +
+        'Penal.: <strong style="color:var(--bad)">-' + fmtEur(t.totalPenal) + '</strong> · ' +
+        'Líquido: <strong>' + fmtEur(t.totalLiquido) + '</strong>' +
         '</div></div>' +
         '<div class="row">' +
-        '<button type="button" class="btn sm' + (!t.user ? ' pri' : '') + '" data-act="abrir-wizard-equipa" data-key="' + esc(t.key) + '">' + (!t.user ? 'Cadastrar &amp; Parâmetros' : 'Parâmetros do Auto') + '</button>' +
-        (ativasNoAuto.length > 3 ? '<button type="button" class="btn sm" data-act="toggle-team-auto" data-key="' + esc(t.key) + '">' + (isOpen ? 'Recolher' : 'Ver Detalhe') + '</button>' : '') +
+        '<button type="button" class="btn sm' + (!t.user ? ' pri' : '') + '" data-act="abrir-wizard-equipa" data-key="' + esc(t.key) + '">' + (!t.user ? 'Cadastrar &amp; Parâmetros' : 'Parâmetros') + '</button>' +
+        '<button type="button" class="btn sm" data-act="toggle-team-auto" data-key="' + esc(t.key) + '">' + (isOpen ? 'Recolher' : 'Ver Detalhe') + '</button>' +
         '</div></div>' + body + '</div>';
     }).join('');
 
@@ -2361,10 +2559,11 @@
           }
         });
       }
-      if (t.user && (t.bonificacoes.length || t.penalizacoes.length || S.autoAjustes[S.mes + '|' + t.user.nif])) {
+      if (t.user && (t.servicosDet.length || t.bonificacoes.length || t.penalizacoes.length || S.autoAjustes[S.mes + '|' + t.user.nif])) {
         ajustesSync.push({
           nif: t.user.nif,
           empreiteira: t.user.empreiteira || $('#a-emp').value || '',
+          servicosDet: t.servicosDet,
           bonificacoes: t.bonificacoes,
           penalizacoes: t.penalizacoes
         });
@@ -2630,7 +2829,7 @@
       const eur = round2(ws.reduce((a, w) => a + calcWoValorEuro(w, cfg).validado, 0));
       const premio = cfg.contrato === 'pontos' ? calcPremioPontos(p) : null;
       const aj = getAutoAjusteEquipa(S.mes, e.nif);
-      const baseEur = cfg.contrato === 'valor' ? eur : (premio ? premio.valor : 0);
+      const baseEur = aj.servicosDet.length ? aj.totalServicos : (cfg.contrato === 'valor' ? eur : (premio ? premio.valor : 0));
       const liquidoEur = round2(baseEur + aj.totalBonif - aj.totalPenal);
       return { e, cfg, wos: ws.length, p, eur, premio, aj, liquidoEur };
     });
@@ -2672,10 +2871,12 @@
       '<div class="tw"><table><thead><tr><th>Equipa / Brigada</th><th>Contrato</th><th class="n">WOs</th><th class="n">Produção Base</th><th class="n">Bonificações</th><th class="n">Penalizações</th><th class="n">Total Líquido (€)</th><th></th></tr></thead><tbody>' +
       (a.porEq.length ? a.porEq.map(x => {
         const isVal = x.cfg.contrato === 'valor';
-        const colBase = isVal
-          ? '<strong>' + fmtEur(x.eur) + '</strong>'
-          : '<strong>' + fmtPts(x.p) + ' pts</strong>' + (x.premio && x.premio.valor > 0 ? '<div class="small muted">Prémio: ' + fmtEur(x.premio.valor) + '</div>' : '');
-        const temAj = x.aj.bonificacoes.length > 0 || x.aj.penalizacoes.length > 0;
+        const colBase = x.aj.servicosDet.length
+          ? '<strong>' + fmtEur(x.aj.totalServicos) + '</strong><div class="small muted">' + x.aj.servicosDet.reduce((s, z) => s + z.qtd, 0) + ' serv. (Auto)</div>'
+          : (isVal
+            ? '<strong>' + fmtEur(x.eur) + '</strong>'
+            : '<strong>' + fmtPts(x.p) + ' pts</strong>' + (x.premio && x.premio.valor > 0 ? '<div class="small muted">Prémio: ' + fmtEur(x.premio.valor) + '</div>' : ''));
+        const temAj = x.aj.servicosDet.length > 0 || x.aj.bonificacoes.length > 0 || x.aj.penalizacoes.length > 0;
         const isDet = S.autoDetalheNif === x.e.nif;
 
         let rowHtml = '<tr><td><strong>' + esc(x.e.nome) + '</strong><div class="small muted">' + esc(x.e.empreiteira || '–') + (x.e.zona ? ' · ' + esc(x.e.zona) : '') + '</div></td>' +
@@ -2688,7 +2889,13 @@
           '<td class="n">' + (temAj ? '<button type="button" class="btn sm" data-act="toggle-auto-det" data-nif="' + esc(x.e.nif) + '">' + (isDet ? 'Ocultar' : 'Detalhe') + '</button>' : '') + '</td></tr>';
 
         if (isDet && temAj) {
-          rowHtml += '<tr><td colspan="8" style="background:var(--surface-2);padding:14px 18px"><div class="bp-grid">' +
+          const servTbl = x.aj.servicosDet.length
+            ? '<div style="margin-bottom:14px"><strong style="display:block;margin-bottom:8px">Serviços Detalhados no Auto (' + fmtEur(x.aj.totalServicos) + ')</strong>' +
+              '<div class="tw"><table><thead><tr><th>Cód.</th><th>Descrição Detalhada</th><th class="n">Qtd</th><th class="n">Unitário (€)</th><th class="n">Total (€)</th></tr></thead><tbody>' +
+              x.aj.servicosDet.map(sv => '<tr><td class="mono"><strong>' + esc(sv.cod) + '</strong></td><td>' + esc(sv.desc) + '</td><td class="n">' + sv.qtd + '</td><td class="n">' + fmtEur(sv.unit) + '</td><td class="n"><strong>' + fmtEur(sv.total) + '</strong></td></tr>').join('') +
+              '</tbody></table></div></div>'
+            : '';
+          rowHtml += '<tr><td colspan="8" style="background:var(--surface-2);padding:16px 20px">' + servTbl + '<div class="bp-grid">' +
             '<div class="bonus-box"><strong style="color:var(--ok)">Bonificações (+ ' + fmtEur(x.aj.totalBonif) + ')</strong>' +
             (x.aj.bonificacoes.length ? x.aj.bonificacoes.map(b => '<div class="bp-row"><span>' + esc(b.desc) + '</span><strong style="color:var(--ok)">+' + fmtEur(b.valor) + '</strong></div>').join('') : '<span class="small muted">Nenhuma.</span>') + '</div>' +
             '<div class="penal-box"><strong style="color:var(--bad)">Penalizações (- ' + fmtEur(x.aj.totalPenal) + ')</strong>' +
@@ -3019,57 +3226,123 @@
     return h;
   }
 
+  /* Helper: agrega a produção mensal da equipa em Instalações, Suportes, Adicionais, Bonificações e Penalizações */
+  function resumirProducaoMensalTecnico(nif, ym) {
+    const cfg = getTeamCfg(nif);
+    const mt = getMetaEquipa(nif);
+    const minhasMes = S.wos.filter(w => (w.equipa === nif || w.registadoPor === nif) && (w.data || '').startsWith(ym));
+    const concl = minhasMes.filter(w => w.estado === 'concluida');
+    const insuc = minhasMes.filter(w => w.estado === 'insucesso');
+    const aj = getAutoAjusteEquipa(ym, nif);
+
+    let instQtd = 0, instVal = 0, supQtd = 0, supVal = 0, addQtd = 0, addVal = 0;
+
+    if (aj.servicosDet && aj.servicosDet.length) {
+      // Usar o detalhe exato vindo do Auto da Empreiteira quando disponível
+      aj.servicosDet.forEach(sv => {
+        const d = stripAccents((sv.cod || '') + ' ' + (sv.desc || ''));
+        if (d.includes('pcfa') || d.includes('adicion') || d.includes('compens')) {
+          addQtd += sv.qtd; addVal = round2(addVal + sv.total);
+        } else if (d.includes('pf2') || d.includes('pfn2') || d.includes('manut') || d.includes('suport') || d.includes('po2')) {
+          supQtd += sv.qtd; supVal = round2(supVal + sv.total);
+        } else {
+          instQtd += sv.qtd; instVal = round2(instVal + sv.total);
+        }
+      });
+    } else {
+      // Fallback pelas WOs registadas pela equipa no mês
+      concl.forEach(w => {
+        const u = calcWoUnidadeEquipa(w, nif).efetivo;
+        if (w.tipo === 'sup_add') { supQtd++; supVal = round2(supVal + u); }
+        else { instQtd++; instVal = round2(instVal + u); }
+      });
+    }
+
+    // Separar Compensações Adicionais (PCFA) das restantes Bonificações caso tenham entrado em bonificacoes
+    let bonifPure = 0, bonifQtd = 0;
+    (aj.bonificacoes || []).forEach(b => {
+      const d = stripAccents(b.desc || '');
+      if (d.includes('pcfa') || d.includes('compensacao adicional')) {
+        addVal = round2(addVal + Math.abs(b.valor || 0));
+        addQtd += 1;
+      } else {
+        bonifPure = round2(bonifPure + Math.abs(b.valor || 0));
+        bonifQtd += 1;
+      }
+    });
+
+    const penalVal = round2(aj.totalPenal || 0);
+    const penalQtd = (aj.penalizacoes || []).length;
+    const modoBase = (aj.servicosDet && aj.servicosDet.length) ? 'valor' : mt.modo;
+    const totalBruto = round2(instVal + supVal + addVal + bonifPure);
+    const totalLiquido = round2(totalBruto - penalVal);
+
+    return {
+      ym, modoBase, cfg, mt, aj,
+      totalWos: minhasMes.length, conclQtd: concl.length, insucQtd: insuc.length,
+      taxa: ratio(concl.length, concl.length + insuc.length),
+      instQtd, instVal, supQtd, supVal, addQtd, addVal,
+      bonifQtd, bonifVal: bonifPure,
+      penalQtd, penalVal,
+      totalBruto, totalLiquido
+    };
+  }
+
   function renderIncentivoTecnico() {
     const box = $('#nova-incentivo');
     if (!box || !S.user || S.user.papel !== 'tecnico') return;
     const nif = S.user.nif, mt = getMetaEquipa(nif);
-    const hojeIso = agoraTs().slice(0, 10), mesAtual = hojeIso.slice(0, 7), segIso = getMondayIso(hojeIso);
+    const hojeIso = agoraTs().slice(0, 10), mesAtual = hojeIso.slice(0, 7);
+    const res = resumirProducaoMensalTecnico(nif, mesAtual);
     const minhas = S.wos.filter(w => w.equipa === nif || w.registadoPor === nif);
-    const somar = lista => round2(lista.reduce((a, w) => a + calcWoUnidadeEquipa(w, nif).efetivo, 0));
-
-    const prodHoje = somar(minhas.filter(w => w.data === hojeIso));
-    const prodSem = somar(minhas.filter(w => w.data >= segIso && w.data <= shiftDateIso(segIso, 6)));
-    const prodMes = somar(minhas.filter(w => w.data.startsWith(mesAtual)));
-    const pctHoje = mt.dia > 0 ? (prodHoje / mt.dia) * 100 : 0;
-    const pctMes = mt.mes > 0 ? (prodMes / mt.mes) * 100 : 0;
-    const faltaHoje = Math.max(0, round2(mt.dia - prodHoje));
-
-    const frase = pctHoje >= 100
-      ? 'Meta Saudável de hoje superada! Excelente ritmo.'
-      : prodHoje > 0
-        ? 'Bom ritmo! Faltam apenas ' + fmtUnid(faltaHoje, mt.modo) + ' hoje para atingir a Meta Saudável.'
-        : 'Bom trabalho hoje! A sua Meta Saudável diária é de ' + fmtUnid(mt.dia, mt.modo) + '.';
+    const prodHoje = round2(minhas.filter(w => w.data === hojeIso).reduce((a, w) => a + calcWoUnidadeEquipa(w, nif).efetivo, 0));
+    const pctMes = mt.mes > 0 ? (res.totalLiquido / mt.mes) * 100 : 0;
 
     if (S.incFechado) {
       box.innerHTML = '<div class="incentive-card" style="padding:10px 14px"><div class="row" style="justify-content:space-between">' +
-        '<div class="small"><strong>Hoje:</strong> ' + fmtUnid(prodHoje, mt.modo) + ' / ' + fmtUnid(mt.dia, mt.modo) + ' (' + Math.round(pctHoje) + '%)</div>' +
-        '<div class="row"><button type="button" class="btn sm" data-act="toggle-incentivo">Ver gráfico</button><a href="#relatorio" class="btn sm pri">Relatório</a></div></div></div>';
+        '<div class="small"><strong>Resumo ' + esc(mesLabel(mesAtual)) + ':</strong> ' + fmtUnid(res.totalLiquido, res.modoBase) + ' · Hoje: ' + fmtUnid(prodHoje, mt.modo) + '</div>' +
+        '<div class="row"><button type="button" class="btn sm" data-act="toggle-incentivo">Expandir resumo</button><a href="#relatorio" class="btn sm pri">Relatório</a></div></div></div>';
       return;
     }
 
-    const ult7 = [];
-    for (let i = 6; i >= 0; i--) {
-      const dIso = shiftDateIso(hojeIso, -i);
-      const [y, m, d] = dIso.split('-').map(Number);
-      const wd = DIAS_CURTOS[new Date(y, m - 1, d).getDay()];
-      const v = somar(minhas.filter(w => w.data === dIso));
-      ult7.push({ key: dIso, label: i === 0 ? 'Hoje' : wd, val: v, today: i === 0, tooltip: fmtData(dIso) + ': ' + fmtUnid(v, mt.modo) });
-    }
+    // Gráfico proporcional das 5 componentes do mês
+    const maxComp = Math.max(res.instVal, res.supVal, res.addVal, res.bonifVal, res.penalVal, 1);
+    const comps = [
+      { lbl: 'Instalações (' + res.instQtd + ')', val: res.instVal, txt: fmtUnid(res.instVal, res.modoBase), cls: 'info' },
+      { lbl: 'Suportes / Manut. (' + res.supQtd + ')', val: res.supVal, txt: fmtUnid(res.supVal, res.modoBase), cls: '' },
+      { lbl: 'Adicionais / Comp.', val: res.addVal, txt: '+' + fmtEur(res.addVal), cls: 'warn' },
+      { lbl: 'Bonificações', val: res.bonifVal, txt: '+' + fmtEur(res.bonifVal), cls: 'ok' },
+      { lbl: 'Penalizações', val: res.penalVal, txt: '-' + fmtEur(res.penalVal), cls: 'bad' }
+    ];
 
     box.innerHTML = '<div class="incentive-card">' +
       '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
-      '<div class="ring-wrap">' + svgRing(pctHoje, true) +
+      '<div class="ring-wrap">' + svgRing(pctMes, true) +
       '<div style="flex:1;min-width:190px">' +
-      '<div class="row" style="gap:6px;margin-bottom:3px"><strong>O seu Ritmo Diário</strong> ' + statusSaudePill(pctHoje) + '</div>' +
-      '<div style="font:700 20px/1.2 var(--font-head)">' + fmtUnid(prodHoje, mt.modo) + ' <span class="small muted" style="font-weight:500">de ' + fmtUnid(mt.dia, mt.modo) + ' hoje</span></div>' +
-      '<div class="small muted" style="margin-top:3px">' + esc(frase) + '</div></div></div>' +
+      '<div class="row" style="gap:6px;margin-bottom:3px"><strong>Resumo Mensal · ' + esc(mesLabel(mesAtual)) + '</strong> ' + statusSaudePill(pctMes) + '</div>' +
+      '<div style="font:700 21px/1.2 var(--font-head)">' + fmtUnid(res.totalLiquido, res.modoBase) + ' <span class="small muted" style="font-weight:500">líquido no mês</span></div>' +
+      '<div class="small muted" style="margin-top:3px">Hoje: <strong>' + fmtUnid(prodHoje, mt.modo) + '</strong> · Taxa sucesso: <strong>' + fmtPct(res.taxa) + '</strong></div></div></div>' +
       '<button type="button" class="btn sm" data-act="toggle-incentivo">Minimizar</button></div>' +
-      '<div class="mini-stats">' +
-      '<div class="mini-stat"><div class="k">Hoje</div><div class="v">' + fmtUnid(prodHoje, mt.modo) + '</div><div class="s">meta ' + fmtUnidCurto(mt.dia, mt.modo) + '</div></div>' +
-      '<div class="mini-stat"><div class="k">Esta Semana</div><div class="v">' + fmtUnid(prodSem, mt.modo) + '</div><div class="s">meta ' + fmtUnidCurto(mt.sem, mt.modo) + '</div></div>' +
-      '<div class="mini-stat"><div class="k">Mês (' + Math.round(pctMes) + '%)</div><div class="v">' + fmtUnid(prodMes, mt.modo) + '</div><div class="s">meta ' + fmtUnidCurto(mt.mes, mt.modo) + '</div></div></div>' +
-      '<div><div class="row" style="justify-content:space-between;margin-bottom:2px"><span class="small muted" style="font-weight:600">Últimos 7 dias</span><a href="#relatorio" class="linkish small">Ver relatório →</a></div>' +
-      renderVerticalBarChart(ult7, mt.dia, mt.modo, true, 'ir-dia-rel') + '</div></div>';
+
+      '<div class="cat-grid">' +
+      '<div class="cat-tile info"><span class="k">Instalações</span><span class="v">' + res.instQtd + '</span><span class="s">' + fmtUnid(res.instVal, res.modoBase) + '</span></div>' +
+      '<div class="cat-tile acc"><span class="k">Suportes</span><span class="v">' + res.supQtd + '</span><span class="s">' + fmtUnid(res.supVal, res.modoBase) + '</span></div>' +
+      '<div class="cat-tile"><span class="k">Adicionais</span><span class="v">' + fmtEur(res.addVal) + '</span><span class="s">' + (res.addQtd || 0) + ' item(ns)</span></div>' +
+      '<div class="cat-tile ok"><span class="k">Bonificações</span><span class="v" style="color:var(--ok)">+' + fmtEur(res.bonifVal) + '</span><span class="s">' + res.bonifQtd + ' reg.</span></div>' +
+      '<div class="cat-tile bad"><span class="k">Penalizações</span><span class="v" style="color:var(--bad)">-' + fmtEur(res.penalVal) + '</span><span class="s">' + res.penalQtd + ' reg.</span></div>' +
+      '</div>' +
+
+      '<div class="hbar-list">' +
+      comps.map(c => '<div class="hbar-row">' +
+        '<div class="hbar-meta"><span>' + esc(c.lbl) + '</span><strong class="num">' + esc(c.txt) + '</strong></div>' +
+        '<div class="hbar-track"><div class="hbar-fill ' + c.cls + '" style="width:' + (c.val > 0 ? Math.max(4, Math.round((c.val / maxComp) * 100)) : 0) + '%"></div></div>' +
+        '</div>').join('') +
+      '</div>' +
+
+      '<div class="row" style="justify-content:space-between">' +
+      '<a href="#minhas" class="linkish small">Ver gráfico por serviço &amp; taxa de sucesso →</a>' +
+      '<a href="#relatorio" class="linkish small">Ver detalhe completo do mês →</a>' +
+      '</div></div>';
   }
 
   /* ---------- Técnico: assistente Nova WO ---------- */
@@ -3254,16 +3527,71 @@
     n.pend = null; n.msg = null; renderNova();
   }
 
-  /* ---------- Técnico: As minhas WOs ---------- */
+  /* ---------- Técnico: As minhas WOs (com Gráfico por Tipo de Serviço e Taxa de Sucesso) ---------- */
   function renderMinhas() {
     const q = ($('#min-q') ? $('#min-q').value : '').trim().toUpperCase();
+    const mesAtual = agoraTs().slice(0, 7);
     const todasMinhas = S.wos.filter(w => w.equipa === S.user.nif || w.registadoPor === S.user.nif)
       .sort((a, b) => ((b.enviadoEm || b.data || '') > (a.enviadoEm || a.data || '') ? 1 : -1));
+
+    const per = S.minPeriodo || 'mes';
+    const baseGraf = per === 'mes' ? todasMinhas.filter(w => (w.data || '').startsWith(mesAtual)) : todasMinhas;
+
+    const concl = baseGraf.filter(w => w.estado === 'concluida');
+    const insuc = baseGraf.filter(w => w.estado === 'insucesso');
+    const taxa = ratio(concl.length, concl.length + insuc.length);
+    const metaTaxa = S.globalCfg.metas.taxaSucesso || 90;
+    const pctTaxaNum = taxa == null ? 0 : Math.round(taxa * 100);
+    const valQtd = concl.filter(w => w.validada && !w.pendencia).length;
+    const pvdQtd = baseGraf.filter(porValidar).length;
+    const pendQtd = baseGraf.filter(w => w.pendencia).length;
+    const extraHoraQtd = concl.filter(w => analisarRegrasHorario(w.enviadoEm || (w.data + 'T10:00')).bonusPct > 0).length;
+
+    const porTipo = Object.keys(TIPOS).map(k => {
+      const ws = baseGraf.filter(w => w.tipo === k);
+      const ok = ws.filter(w => w.estado === 'concluida').length;
+      const nok = ws.filter(w => w.estado === 'insucesso').length;
+      return { k, nome: TIPOS[k].nome, total: ws.length, ok, nok };
+    });
+    const maxTipo = Math.max(1, ...porTipo.map(x => x.total));
+
+    const resEl = $('#min-resumo');
+    if (resEl) {
+      resEl.innerHTML = '<div class="panel" style="display:grid;gap:16px">' +
+        '<div class="row" style="justify-content:space-between;align-items:center">' +
+        '<div><h2>Painel das Minhas WOs</h2><span class="small muted">' + (per === 'mes' ? mesLabel(mesAtual) : 'Todo o histórico') + '</span></div>' +
+        '<div class="seg-tabs">' +
+        '<button type="button" class="seg-btn' + (per === 'mes' ? ' on' : '') + '" data-act="min-per" data-per="mes">Este Mês</button>' +
+        '<button type="button" class="seg-btn' + (per === 'todos' ? ' on' : '') + '" data-act="min-per" data-per="todos">Todos</button>' +
+        '</div></div>' +
+
+        '<div class="ring-wrap">' + svgRing(pctTaxaNum, true) +
+        '<div style="flex:1;min-width:190px">' +
+        '<div class="row" style="gap:8px;margin-bottom:4px"><strong>Taxa de Sucesso</strong> ' +
+        pill(taxa == null ? 'mut' : (taxa * 100 >= metaTaxa ? 'ok' : 'bad'), taxa == null ? 'Sem dados' : (taxa * 100 >= metaTaxa ? 'Acima da meta (' + metaTaxa + '%)' : 'Abaixo da meta (' + metaTaxa + '%)')) + '</div>' +
+        '<div style="font:700 20px/1.2 var(--font-head)">' + fmtPct(taxa) + ' <span class="small muted" style="font-weight:500">(' + concl.length + ' sucesso · ' + insuc.length + ' insucesso)</span></div>' +
+        '<div class="small muted" style="margin-top:4px">Validadas: <strong>' + valQtd + '</strong> · Por validar: <strong>' + pvdQtd + '</strong> · Pendências: <strong>' + pendQtd + '</strong> · Pós-18h/Sáb: <strong>' + extraHoraQtd + '</strong></div>' +
+        '</div></div>' +
+
+        '<div><h3 style="margin-bottom:10px">Quantidade por Tipo de Serviço (' + baseGraf.length + ' WOs)</h3>' +
+        '<div class="hbar-list">' +
+        porTipo.map(tp => {
+          const pctPart = baseGraf.length ? Math.round((tp.total / baseGraf.length) * 100) : 0;
+          const barW = tp.total > 0 ? Math.max(5, Math.round((tp.total / maxTipo) * 100)) : 0;
+          const cls = tp.k === 'inst_padrao' ? 'info' : tp.k === 'sup_add' ? 'warn' : tp.k === 'troca_drop' ? 'ok' : '';
+          return '<div class="hbar-row">' +
+            '<div class="hbar-meta"><span><strong>' + esc(tp.nome) + '</strong> <span class="muted">(' + tp.ok + ' ok' + (tp.nok ? ', ' + tp.nok + ' insuc.' : '') + ')</span></span>' +
+            '<strong class="num">' + tp.total + ' <span class="muted small">(' + pctPart + '%)</span></strong></div>' +
+            '<div class="hbar-track"><div class="hbar-fill ' + cls + '" style="width:' + barW + '%"></div></div></div>';
+        }).join('') +
+        '</div></div></div>';
+    }
+
     const filtradas = q ? todasMinhas.filter(w => {
       const tpNome = ((TIPOS[w.tipo] || {}).nome || '').toUpperCase();
       const temSerial = (w.equip || []).some(e => e.serial.toUpperCase().includes(q));
       return w.id.toUpperCase().includes(q) || tpNome.includes(q) || temSerial;
-    }) : todasMinhas;
+    }) : baseGraf;
 
     const totEl = $('#min-total-txt');
     if (totEl) totEl.textContent = filtradas.length + ' de ' + todasMinhas.length + ' WO(s)';
@@ -3276,7 +3604,7 @@
       const eqInfo = (w.equip && w.equip.length) ? '<div class="small muted">Equip.: ' + w.equip.map(e => esc(e.serial) + ' (' + (e.mov === 'instalado' ? 'Inst.' : 'Rec.') + ')').join(', ') + '</div>' : '';
       return '<div class="eqitem"><div class="info"><div class="mono">' + esc(w.id) + ' · <strong>' + fmtUnid(valMostrar, met.modo) + '</strong></div>' +
         '<div class="small muted">' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + ' · ' + esc(tsRef.replace('T', ' ')) + ' · ' + esc(regra.etiqueta) + '</div>' + eqInfo + '</div>' + estadoPill(w) + '</div>';
-    }).join('') : '<p class="empty">' + (q ? 'Nenhuma WO ou equipamento encontrado.' : 'Ainda não enviou nenhuma WO.') + '</p>';
+    }).join('') : '<p class="empty">' + (q ? 'Nenhuma WO ou equipamento encontrado.' : 'Ainda não enviou nenhuma WO neste período.') + '</p>';
   }
 
   /* ---------- Técnico: Pendências / Correções ---------- */
@@ -3354,16 +3682,30 @@
       }
       chartHtml = renderVerticalBarChart(bars6m, mt.mes, mt.modo, false, '');
 
-      const ajMes = getAutoAjusteEquipa(S.relMes, nif);
-      if (ajMes.bonificacoes.length || ajMes.penalizacoes.length) {
-        extraDetalheHtml += '<div class="panel"><h3 style="margin-bottom:10px">Bonificações &amp; Penalizações no Auto (' + esc(mesLabel(S.relMes)) + ')</h3>' +
-          '<div class="bp-grid">' +
-          '<div class="bonus-box"><strong style="color:var(--ok)">Bonificações (+ ' + fmtEur(ajMes.totalBonif) + ')</strong>' +
-          (ajMes.bonificacoes.length ? ajMes.bonificacoes.map(b => '<div class="bp-row"><span>' + esc(b.desc) + '</span><strong style="color:var(--ok)">+' + fmtEur(b.valor) + '</strong></div>').join('') : '<span class="small muted">Nenhuma.</span>') + '</div>' +
-          '<div class="penal-box"><strong style="color:var(--bad)">Penalizações (- ' + fmtEur(ajMes.totalPenal) + ')</strong>' +
-          (ajMes.penalizacoes.length ? ajMes.penalizacoes.map(p => '<div class="bp-row"><span>' + esc(p.desc) + '</span><strong style="color:var(--bad)">-' + fmtEur(p.valor) + '</strong></div>').join('') : '<span class="small muted">Nenhuma.</span>') + '</div>' +
-          '</div></div>';
-      }
+      const resMes = resumirProducaoMensalTecnico(nif, S.relMes);
+      const ajMes = resMes.aj;
+      extraDetalheHtml += '<div class="panel" style="display:grid;gap:14px"><h3 style="margin:0">Resumo Dinâmico do Mês (' + esc(mesLabel(S.relMes)) + ')</h3>' +
+        '<div class="cat-grid">' +
+        '<div class="cat-tile info"><span class="k">Instalações</span><span class="v">' + resMes.instQtd + '</span><span class="s">' + fmtUnid(resMes.instVal, resMes.modoBase) + '</span></div>' +
+        '<div class="cat-tile acc"><span class="k">Suportes</span><span class="v">' + resMes.supQtd + '</span><span class="s">' + fmtUnid(resMes.supVal, resMes.modoBase) + '</span></div>' +
+        '<div class="cat-tile"><span class="k">Adicionais</span><span class="v">' + fmtEur(resMes.addVal) + '</span><span class="s">' + resMes.addQtd + ' item(ns)</span></div>' +
+        '<div class="cat-tile ok"><span class="k">Bonificações</span><span class="v" style="color:var(--ok)">+' + fmtEur(resMes.bonifVal) + '</span></div>' +
+        '<div class="cat-tile bad"><span class="k">Penalizações</span><span class="v" style="color:var(--bad)">-' + fmtEur(resMes.penalVal) + '</span></div>' +
+        '</div>' +
+        (ajMes.servicosDet.length
+          ? '<div class="tw"><table><thead><tr><th>Cód.</th><th>Descrição Detalhada</th><th class="n">Qtd</th><th class="n">Unit. (€)</th><th class="n">Total (€)</th></tr></thead><tbody>' +
+            ajMes.servicosDet.map(sv => '<tr><td class="mono"><strong>' + esc(sv.cod) + '</strong></td><td>' + esc(sv.desc) + '</td><td class="n">' + sv.qtd + '</td><td class="n">' + fmtEur(sv.unit) + '</td><td class="n"><strong>' + fmtEur(sv.total) + '</strong></td></tr>').join('') +
+            '</tbody></table></div>'
+          : '') +
+        ((ajMes.bonificacoes.length || ajMes.penalizacoes.length)
+          ? '<div class="bp-grid">' +
+            '<div class="bonus-box"><strong style="color:var(--ok)">Bonificações &amp; Adicionais (+ ' + fmtEur(ajMes.totalBonif) + ')</strong>' +
+            (ajMes.bonificacoes.length ? ajMes.bonificacoes.map(b => '<div class="bp-row"><span>' + esc(b.desc) + '</span><strong style="color:var(--ok)">+' + fmtEur(b.valor) + '</strong></div>').join('') : '<span class="small muted">Nenhuma.</span>') + '</div>' +
+            '<div class="penal-box"><strong style="color:var(--bad)">Penalizações (- ' + fmtEur(ajMes.totalPenal) + ')</strong>' +
+            (ajMes.penalizacoes.length ? ajMes.penalizacoes.map(p => '<div class="bp-row"><span>' + esc(p.desc) + '</span><strong style="color:var(--bad)">-' + fmtEur(p.valor) + '</strong></div>').join('') : '<span class="small muted">Nenhuma.</span>') + '</div>' +
+            '</div>'
+          : '') +
+        '</div>';
     }
 
     const concluidas = wosPeriodo.filter(w => w.estado === 'concluida');
@@ -3516,6 +3858,15 @@
     if (act === 'sync-notion') return sincronizarNotion(false);
     if (act === 'toggle-nova-emp') { const f = $('#emp-form'); f.hidden = !f.hidden; $('#emp-msg').textContent = ''; if (!f.hidden) $('#em-nome').focus(); return; }
     if (act === 'toggle-incentivo') { S.incFechado = !S.incFechado; return renderIncentivoTecnico(); }
+    if (act === 'min-per') { S.minPeriodo = el.dataset.per || 'mes'; return renderMinhas(); }
+    if (act === 'decidir-dup') {
+      const dupId = el.dataset.dup, dec = el.dataset.dec;
+      if (dupId && (dec === 'remover' || dec === 'manter')) {
+        S.confDupDecision[dupId] = dec;
+        return renderAutoEmpreiteiraUI();
+      }
+      return;
+    }
     if (act === 'rel-per') { S.relPeriodo = el.dataset.per || 'diario'; return renderRelatorioTecnico(); }
     if (act === 'sel-dia-rel') { S.relDiaSel = el.dataset.dia || agoraTs().slice(0, 10); S.relPeriodo = 'diario'; return renderRelatorioTecnico(); }
     if (act === 'ir-dia-rel') { S.relDiaSel = el.dataset.dia || agoraTs().slice(0, 10); S.relPeriodo = 'diario'; location.hash = 'relatorio'; renderRelatorioTecnico(); vista(); window.scrollTo({ top: 0 }); return; }
@@ -3532,6 +3883,62 @@
     if (act === 'salvar-wizard') return salvarWizardEquipa(el);
     if (act === 'ignorar-equipa-auto') { S.confIgnoredTeams[el.dataset.key] = true; return renderAutoEmpreiteiraUI(); }
     if (act === 'toggle-team-auto') { S.confOpenTeam = S.confOpenTeam === el.dataset.key ? null : el.dataset.key; return renderAutoEmpreiteiraUI(); }
+    if (act === 'definir-regra-rubrica') {
+      const key = el.dataset.key, rub = el.dataset.rub, rId = key + '||' + rub;
+      const modeEl = document.querySelector('[data-r-mode="' + CSS.escape(rId) + '"]');
+      const valEl = document.querySelector('[data-r-val="' + CSS.escape(rId) + '"]');
+      const mode = modeEl ? modeEl.value : 'F';
+      const val = mode === 'I' ? 0 : (parseFloat(valEl ? valEl.value : '0') || 0);
+      if (!S.confTempRegras[key]) S.confTempRegras[key] = {};
+      S.confTempRegras[key][rub] = [mode, round2(val)];
+      return renderAutoEmpreiteiraUI();
+    }
+    if (act === 'editar-regra-inline') {
+      const key = el.dataset.key, rub = el.dataset.rub;
+      const escolha = prompt('Defina a regra para ' + rub + ':\n• Digite um valor em € (ex: 26 ou 3) para Preço Fixo\n• Digite "E" para usar 100% do valor exato do Excel\n• Digite "0" ou "N" para Não entrar (Ignorar)', '26');
+      if (escolha === null) return;
+      const st = escolha.trim().toUpperCase();
+      if (!S.confTempRegras[key]) S.confTempRegras[key] = {};
+      if (st === 'N' || st === 'I' || st === '0') S.confTempRegras[key][rub] = ['I', 0];
+      else if (st === 'E' || st === 'EXCEL') S.confTempRegras[key][rub] = ['E', 100];
+      else {
+        const n = parseNumeroFlex(st);
+        if (isNaN(n)) return;
+        S.confTempRegras[key][rub] = ['F', round2(n)];
+      }
+      return renderAutoEmpreiteiraUI();
+    }
+    if (act === 'aplicar-padrao-maycon') {
+      const key = el.dataset.key;
+      if (!S.confTempRegras[key]) S.confTempRegras[key] = {};
+      Object.assign(S.confTempRegras[key], cloneObj(REGRAS_PADRAO_MAYCON));
+      return renderAutoEmpreiteiraUI();
+    }
+    if (act === 'memorizar-regras-equipa') {
+      const key = el.dataset.key;
+      const { equipas } = extrairAutoEmpreiteiraPorEquipa();
+      const t = equipas.find(x => x.key === key);
+      if (!t || !t.user) return;
+      const curCfg = getTeamCfg(t.user.nif);
+      const mergedRegras = Object.assign({}, curCfg.codigosRegras || {}, S.confTempRegras[key] || {});
+      const newCfg = normalizeTeamCfgClient(Object.assign({}, curCfg, {
+        codigosRegras: mergedRegras,
+        autoParams: Object.assign({}, curCfg.autoParams, { configurado: true })
+      }));
+      el.disabled = true;
+      try {
+        const res = await apiCall('saveTeamConfig', { nif: t.user.nif, teamCfg: newCfg });
+        t.user.teamCfg = res.teamCfg || newCfg;
+        delete S.confTempRegras[key];
+        renderAll();
+        renderAutoEmpreiteiraUI();
+        setSyncMsg('Regras de preços de ' + t.user.nome + ' memorizadas no Notion para os próximos meses!', 'ok');
+      } catch (err) {
+        el.disabled = false;
+        setSyncMsg('Erro ao memorizar regras: ' + err.message, 'bad');
+      }
+      return;
+    }
     if (act === 'add-manual-bp') {
       const key = el.dataset.key, tipo = el.dataset.tipo;
       const desc = prompt(tipo === 'bonif' ? 'Descrição da bonificação (ex.: Prémio SLA):' : 'Descrição da penalização (ex.: Retorno técnico):');
