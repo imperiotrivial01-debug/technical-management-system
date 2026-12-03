@@ -66,10 +66,16 @@ function normalizeTeamCfg(raw, globalCfg) {
   const g = globalCfg || DEFAULT_GLOBAL_CFG;
   const r = raw && typeof raw === 'object' ? raw : {};
   const v = r.valores && typeof r.valores === 'object' ? r.valores : {};
+  const ap = r.autoParams && typeof r.autoParams === 'object' ? r.autoParams : {};
   const numOr = (val, def) => {
     const n = Number(val);
     return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : def;
   };
+  const aliasesRaw = Array.isArray(r.aliases) ? r.aliases : [];
+  const aliases = Array.from(new Set(
+    aliasesRaw.map(x => String(x || '').trim()).filter(Boolean)
+  )).slice(0, 20);
+
   return {
     contrato: r.contrato === 'valor' ? 'valor' : 'pontos',
     tipoEquipa: r.tipoEquipa === 'individual' ? 'individual' : 'dupla',
@@ -82,7 +88,15 @@ function normalizeTeamCfg(raw, globalCfg) {
     bonusValor: r.bonusValor !== undefined ? Boolean(r.bonusValor) : Boolean(g.bonusHorarioEmValor),
     metaCustom: Boolean(r.metaCustom),
     metaDia: numOr(r.metaDia, 0),
-    metaMes: numOr(r.metaMes, 0)
+    metaMes: numOr(r.metaMes, 0),
+    aliases,
+    autoParams: {
+      incluirBonificacoes: ap.incluirBonificacoes !== undefined ? Boolean(ap.incluirBonificacoes) : true,
+      incluirPenalizacoes: ap.incluirPenalizacoes !== undefined ? Boolean(ap.incluirPenalizacoes) : true,
+      pctBonificacao: Math.min(200, numOr(ap.pctBonificacao, 100)),
+      pctPenalizacao: Math.min(200, numOr(ap.pctPenalizacao, 100)),
+      configurado: Boolean(ap.configurado)
+    }
   };
 }
 
@@ -108,6 +122,7 @@ const ALLOWED_ORIGINS = [
   'http://localhost:3000'
 ];
 
+/* ---------- Criptografia & Tokens HMAC ---------- */
 function hashPassword(password, saltHex) {
   const derived = crypto.scryptSync(String(password).trim(), saltHex, 64);
   return 'scrypt:' + derived.toString('hex');
@@ -143,6 +158,7 @@ function verifyToken(token, secret) {
   }
 }
 
+/* ---------- Hora Oficial Europe/Lisbon & Cálculo de Pontos ---------- */
 function getLisbonTimestamp() {
   const now = new Date();
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -182,6 +198,7 @@ function calcularPontosServidor(tipoKey, tsIso) {
   return Math.round(base * mult * 100) / 100;
 }
 
+/* ---------- Rate Limiting em Memória por IP/NIF ---------- */
 const loginAttempts = new Map();
 function checkRateLimit(key) {
   const now = Date.now();
@@ -306,6 +323,7 @@ module.exports = async function handler(req, res) {
     };
   }
 
+  /* ---------- Gestão de Autos Fechados (DB_FECHOS_ID ou fallback DB_USERS) ---------- */
   async function getClosedAutosMap() {
     if (DB_FECHOS) {
       const pages = await queryAll(DB_FECHOS, { property: 'Fechado', checkbox: { equals: true } });
@@ -324,7 +342,7 @@ module.exports = async function handler(req, res) {
     const map = {};
     pages.forEach(p => {
       const key = getTxt(p.properties.NIF);
-      if (key && getChk(p.properties.Ativo)) map[key] = true;
+      if (key && !key.startsWith('AJUSTE|') && getChk(p.properties.Ativo)) map[key] = true;
     });
     return map;
   }
@@ -380,6 +398,7 @@ module.exports = async function handler(req, res) {
 
     if (action === 'ping') return res.status(200).json({ ok: true });
 
+    /* ---------- 1. AÇÕES PÚBLICAS DE AUTENTICAÇÃO ---------- */
     if (action === 'login') {
       const nif = String(body.nif || '').replace(/\D/g, '');
       const senha = String(body.senha || '').trim();
@@ -470,6 +489,7 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ ok: true, token, user: sanitizeUser(u, DEFAULT_GLOBAL_CFG) });
     }
 
+    /* ---------- 2. VERIFICAÇÃO OBRIGATÓRIA DE SESSÃO (BEARER TOKEN) ---------- */
     const authHeader = req.headers.authorization || '';
     const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const session = verifyToken(bearer, AUTH_SECRET);
@@ -484,6 +504,7 @@ module.exports = async function handler(req, res) {
 
     const isAdmin = currentUser.papel === 'escritorio';
 
+    /* ---------- 3. AÇÕES AUTENTICADAS ---------- */
     if (action === 'bootstrap') {
       const [uPages, wPages, ePages, fechados] = await Promise.all([
         queryAll(DB_USERS),
@@ -494,6 +515,8 @@ module.exports = async function handler(req, res) {
 
       let globalCfg = normalizeGlobalCfg(null);
       const realUserPages = [];
+      const autoAjustes = {};
+
       uPages.forEach(p => {
         const pr = p.properties;
         const nifVal = getTxt(pr.NIF);
@@ -503,7 +526,20 @@ module.exports = async function handler(req, res) {
           if (parsedG.cfg) globalCfg = normalizeGlobalCfg(parsedG.cfg);
           return;
         }
-        if (perfilVal === 'config_auto') return;
+        if (perfilVal === 'config_auto') {
+          if (nifVal.startsWith('AJUSTE|')) {
+            const parts = nifVal.split('|');
+            if (parts.length >= 3) {
+              const ym = parts[1];
+              const teamNif = parts[2];
+              if (isAdmin || teamNif === currentUser.nif) {
+                const parsedA = parseSaltAndCfg(getTxt(pr.Salt));
+                if (parsedA.cfg) autoAjustes[`${ym}|${teamNif}`] = parsedA.cfg;
+              }
+            }
+          }
+          return;
+        }
         if (!/^\d{9}$/.test(nifVal)) return;
         realUserPages.push(p);
       });
@@ -577,8 +613,95 @@ module.exports = async function handler(req, res) {
         users,
         wos,
         fechados,
-        globalCfg
+        globalCfg,
+        autoAjustes
       });
+    }
+
+    if (action === 'saveAutoAjustes') {
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem guardar bonificações e penalizações.' });
+      const ym = String(body.ym || '').trim();
+      const items = Array.isArray(body.items) ? body.items : [];
+      if (!/^\d{4}-\d{2}$/.test(ym) || !items.length) {
+        return res.status(400).json({ error: 'Mês ou lista de ajustes inválidos.' });
+      }
+
+      const existingPages = await queryAll(DB_USERS, { property: 'Perfil', select: { equals: 'config_auto' } });
+      const keyToPageId = new Map();
+      existingPages.forEach(p => {
+        const k = getTxt(p.properties.NIF);
+        if (k && k.startsWith('AJUSTE|')) keyToPageId.set(k, p.id);
+      });
+
+      const cleanList = (arr) => (Array.isArray(arr) ? arr : []).slice(0, 25).map(x => ({
+        desc: String(x.desc || 'Ajuste').slice(0, 60),
+        valorOrig: Math.round(Number(x.valorOrig || x.valor || 0) * 100) / 100,
+        valor: Math.round(Number(x.valor || 0) * 100) / 100
+      })).filter(x => x.valor !== 0 || x.valorOrig !== 0);
+
+      let savedCount = 0;
+      const savedMap = {};
+
+      for (const it of items) {
+        const nif = String(it.nif || '').replace(/\D/g, '');
+        if (!/^\d{9}$/.test(nif)) continue;
+        const key = `AJUSTE|${ym}|${nif}`;
+        const bonificacoes = cleanList(it.bonificacoes);
+        const penalizacoes = cleanList(it.penalizacoes);
+        const totalBonif = Math.round(bonificacoes.reduce((s, x) => s + Math.abs(x.valor), 0) * 100) / 100;
+        const totalPenal = Math.round(penalizacoes.reduce((s, x) => s + Math.abs(x.valor), 0) * 100) / 100;
+
+        let payload = {
+          empreiteira: String(it.empreiteira || '').slice(0, 40),
+          bonificacoes,
+          penalizacoes,
+          totalBonif,
+          totalPenal,
+          updatedAt: new Date().toISOString().slice(0, 16)
+        };
+
+        // Garantir que cabe no limite de 1900 caracteres do Notion rich_text
+        if (JSON.stringify(payload).length > 1800) {
+          payload.bonificacoes = bonificacoes.slice(0, 8);
+          payload.penalizacoes = penalizacoes.slice(0, 8);
+        }
+
+        const packed = packSaltAndCfg('', payload);
+        const pageId = keyToPageId.get(key);
+
+        if (pageId) {
+          const r = await notionFetch(`https://api.notion.com/v1/pages/${pageId}`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
+          });
+          const j = await r.json();
+          if (!r.ok) throw new Error(j.message);
+        } else {
+          const r = await notionFetch('https://api.notion.com/v1/pages', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              parent: { database_id: DB_USERS },
+              properties: {
+                Nome: title(`Ajustes Auto ${ym} ${nif}`),
+                NIF: txt(key),
+                Perfil: sel('config_auto'),
+                Ativo: chk(false),
+                Salt: txt(packed),
+                Hash: txt('')
+              }
+            })
+          });
+          const j = await r.json();
+          if (!r.ok) throw new Error(j.message);
+          keyToPageId.set(key, j.id);
+        }
+        savedMap[`${ym}|${nif}`] = payload;
+        savedCount++;
+      }
+
+      return res.status(200).json({ ok: true, savedCount, savedMap });
     }
 
     if (action === 'saveGlobalConfig') {
