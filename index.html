@@ -922,6 +922,7 @@
               </div>
             </div>
             <div class="row" style="gap:8px">
+              <button type="button" class="btn sm pri" data-act="abrir-desp-equipas" id="btn-desp-equipas">Despesas das Equipas</button>
               <button type="button" class="btn sm" data-act="toggle-custos-op" id="btn-toggle-custos">Custos Operacionais</button>
               <button type="button" class="btn sm" data-act="exportar-fin-xlsx">Exportar Financeiro (.xlsx)</button>
               <button type="button" class="btn sm" data-act="imprimir-fin">Imprimir / PDF</button>
@@ -1190,8 +1191,10 @@
               <select id="tc-contrato">
                 <option value="pontos">Por Pontuação (Padrão)</option>
                 <option value="valor">Por Valor de Serviço (€)</option>
+                <option value="fixo">Salário Fixo Mensal (€)</option>
               </select>
             </div>
+            <div class="field" id="tc-sal-wrap" hidden><label for="tc-salario">Salário Fixo Mensal (€)</label><input id="tc-salario" type="number" step="50" min="0" placeholder="Ex.: 1200"></div>
             <div class="row"><button type="submit" class="btn pri" id="btn-auth-nif">Autorizar NIF</button></div>
           </form>
           <div id="tec-msg" role="status" style="margin-top:12px"></div>
@@ -1345,6 +1348,11 @@
 <!-- MODAL ASSISTENTE: CADASTRAR / ASSOCIAR EQUIPA & MEMORIZAR PARÂMETROS DO AUTO -->
 <div id="team-wizard-modal" class="modal-bg" hidden role="dialog" aria-modal="true" aria-labelledby="wiz-title">
   <div class="modal-card" id="wiz-content"></div>
+</div>
+
+<!-- MODAL: DESPESAS DAS EQUIPAS (COMBUSTÍVEL, SEGURANÇA SOCIAL, VALES EXTRAS + ADICIONAR NOVO) -->
+<div id="desp-equipa-modal" class="modal-bg" hidden role="dialog" aria-modal="true" aria-labelledby="desp-title">
+  <div class="modal-card" id="desp-content"></div>
 </div>
 
 <script>
@@ -1525,7 +1533,8 @@
       indPontosDia: 15, indPontosMes: 330, indValorDia: 135, indValorMes: 2970,
       dupPontosDia: 25, dupPontosMes: 550, dupValorDia: 225, dupValorMes: 4950
     },
-    custosMensais: {}
+    custosMensais: {},
+    despesasEquipas: {}
   };
 
   function cloneObj(o) { return JSON.parse(JSON.stringify(o)); }
@@ -1594,7 +1603,10 @@
       });
     }
     return {
-      contrato: r.contrato === 'valor' ? 'valor' : 'pontos',
+      contrato: r.contrato === 'valor' ? 'valor' : r.contrato === 'fixo' ? 'fixo' : 'pontos',
+      salarioFixo: numOr(r.salarioFixo, 0),
+      encargosFixos: numOr(r.encargosFixos, 0),
+      mostrarSalarioTec: r.mostrarSalarioTec !== undefined ? Boolean(r.mostrarSalarioTec) : true,
       tipoEquipa: r.tipoEquipa === 'individual' ? 'individual' : 'dupla',
       valores: {
         inst_padrao: numOr(v.inst_padrao, g.valoresPadrao.inst_padrao),
@@ -1632,7 +1644,7 @@
 
   function getAutoAjusteEquipa(ym, nif) {
     const a = S.autoAjustes && S.autoAjustes[ym + '|' + nif];
-    if (!a) return { wosUnicas: 0, totalEmp: 0, servicosDet: [], bonificacoes: [], penalizacoes: [], totalServicos: 0, totalBonif: 0, totalPenal: 0 };
+    if (!a) return { wosUnicas: 0, totalEmp: 0, salarioBaseMes: null, servicosDet: [], bonificacoes: [], penalizacoes: [], totalServicos: 0, totalBonif: 0, totalPenal: 0 };
     const servicosDet = Array.isArray(a.servicosDet) ? a.servicosDet : [];
     const bonif = Array.isArray(a.bonificacoes) ? a.bonificacoes : [];
     const penal = Array.isArray(a.penalizacoes) ? a.penalizacoes : [];
@@ -1641,7 +1653,33 @@
     const totalPenal = a.totalPenal != null ? Number(a.totalPenal) : round2(penal.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0));
     const totalEmp = a.totalEmp != null ? Number(a.totalEmp) : round2(servicosDet.reduce((s, x) => s + Number(x.empTotal || 0), 0));
     const wosUnicas = Number(a.wosUnicas || 0);
-    return { wosUnicas, totalEmp: round2(totalEmp), servicosDet, bonificacoes: bonif, penalizacoes: penal, totalServicos: round2(totalServicos), totalBonif: round2(totalBonif), totalPenal: round2(totalPenal) };
+    const salarioBaseMes = a.salarioBaseMes != null && Number.isFinite(Number(a.salarioBaseMes)) ? round2(Number(a.salarioBaseMes)) : null;
+    return { wosUnicas, totalEmp: round2(totalEmp), salarioBaseMes, servicosDet, bonificacoes: bonif, penalizacoes: penal, totalServicos: round2(totalServicos), totalBonif: round2(totalBonif), totalPenal: round2(totalPenal) };
+  }
+
+  function getDespesasEquipaMes(ym, nif) {
+    const deAll = (S.globalCfg && S.globalCfg.despesasEquipas) ? S.globalCfg.despesasEquipas : {};
+    const d = (deAll[ym] && deAll[ym][nif]) ? deAll[ym][nif] : {};
+    const combustivel = round2(Number(d.combustivel || 0));
+    const segSocial = round2(Number(d.segSocial || 0));
+    const vales = round2(Number(d.vales || 0));
+    const extras = Array.isArray(d.extras) ? d.extras.map(x => ({
+      desc: String(x.desc || 'Despesa'),
+      valor: round2(Number(x.valor || 0)),
+      descontaEquipa: Boolean(x.descontaEquipa)
+    })).filter(x => x.valor > 0) : [];
+    const extrasEmpresa = round2(extras.filter(x => !x.descontaEquipa).reduce((s, x) => s + x.valor, 0));
+    const extrasDesconto = round2(extras.filter(x => x.descontaEquipa).reduce((s, x) => s + x.valor, 0));
+    const custoEmpresa = round2(combustivel + segSocial + extrasEmpresa);
+    const descontoEquipa = round2(vales + extrasDesconto);
+    const totalDespesas = round2(custoEmpresa + descontoEquipa);
+    return { combustivel, segSocial, vales, extras, nota: d.nota || '', custoEmpresa, descontoEquipa, totalDespesas };
+  }
+
+  function contratoBadge(contrato) {
+    if (contrato === 'valor') return pill('ok', 'Valor Fixo (€)');
+    if (contrato === 'fixo') return pill('info', 'Salário Fixo');
+    return pill('warn', 'Pontos');
   }
 
   function getMetaEquipa(nif) {
@@ -1746,7 +1784,9 @@
     tecOpenServ: null,
     minTipoFiltro: '',
     confTransfers: {},
+    confFixedOverride: {},
     confOpenRub: null,
+    despModal: null,
     confOpenTeam: null,
     conferencia: null,
     wizard: null
@@ -1913,26 +1953,37 @@
       const m = getMetaEquipa(e.nif);
       const cfg = getTeamCfg(e.nif);
       const aj = getAutoAjusteEquipa(ym, e.nif);
-      const usaAuto = aj.servicosDet.length > 0 || aj.totalEmp > 0 || aj.totalBonif > 0 || aj.totalPenal > 0;
-      const servicosEq = aj.servicosDet.length > 0
-        ? aj.totalServicos
-        : (cfg.contrato === 'valor' ? s.vv : calcPremioPontos(s.pv).valor);
+      const desp = getDespesasEquipaMes(ym, e.nif);
+      const usaAuto = aj.servicosDet.length > 0 || aj.totalEmp > 0 || aj.totalBonif > 0 || aj.totalPenal > 0 || aj.salarioBaseMes != null;
+      const isFixo = cfg.contrato === 'fixo';
+      const servicosEq = isFixo
+        ? (aj.salarioBaseMes != null ? aj.salarioBaseMes : cfg.salarioFixo)
+        : (aj.servicosDet.length > 0
+          ? aj.totalServicos
+          : (cfg.contrato === 'valor' ? s.vv : calcPremioPontos(s.pv).valor));
       const bonif = aj.totalBonif;
       const penal = aj.totalPenal;
-      const aPagar = round2(servicosEq + bonif - penal);
+      const valesDesconto = desp.descontoEquipa;
+      const aPagar = round2(servicosEq + bonif - penal - valesDesconto);
+      const encargosEq = isFixo ? cfg.encargosFixos : 0;
+      const despesasEmpresaEq = round2(desp.custoEmpresa + encargosEq);
+      const custoTotalEquipa = round2(aPagar + valesDesconto + despesasEmpresaEq);
       const pagoEmp = aj.totalEmp > 0 ? aj.totalEmp : 0;
-      const lucroBruto = pagoEmp > 0 ? round2(pagoEmp - aPagar) : 0;
+      const lucroBruto = pagoEmp > 0 ? round2(pagoEmp - custoTotalEquipa) : (custoTotalEquipa > 0 && isFixo ? -custoTotalEquipa : 0);
       const margemPct = pagoEmp > 0 ? (lucroBruto / pagoEmp) * 100 : null;
       const wosQtd = (usaAuto && aj.wosUnicas > 0) ? aj.wosUnicas : s.total;
-      return { e, s, m, cfg, aj, usaAuto, wosQtd, pagoEmp, servicosEq, bonif, penal, aPagar, lucroBruto, margemPct };
+      return { e, s, m, cfg, aj, desp, usaAuto, isFixo, wosQtd, pagoEmp, servicosEq, bonif, penal, valesDesconto, aPagar, encargosEq, despesasEmpresaEq, custoTotalEquipa, lucroBruto, margemPct };
     });
 
     const totalEmp = round2(equipas.reduce((acc, x) => acc + x.pagoEmp, 0));
     const totalServEq = round2(equipas.reduce((acc, x) => acc + x.servicosEq, 0));
     const totalBonif = round2(equipas.reduce((acc, x) => acc + x.bonif, 0));
     const totalPenal = round2(equipas.reduce((acc, x) => acc + x.penal, 0));
+    const totalVales = round2(equipas.reduce((acc, x) => acc + x.valesDesconto, 0));
     const totalPagar = round2(equipas.reduce((acc, x) => acc + x.aPagar, 0));
-    const lucroBruto = totalEmp > 0 ? round2(totalEmp - totalPagar) : 0;
+    const totalDespEquipasEmp = round2(equipas.reduce((acc, x) => acc + x.despesasEmpresaEq, 0));
+    const totalCustoEquipas = round2(equipas.reduce((acc, x) => acc + x.custoTotalEquipa, 0));
+    const lucroBruto = totalEmp > 0 ? round2(totalEmp - totalCustoEquipas) : 0;
     const margemBrutaPct = totalEmp > 0 ? (lucroBruto / totalEmp) * 100 : null;
     const custos = (!filTec && !filEmp) ? getCustosMes(ym) : { combustivel: 0, frota: 0, renda: 0, outros: 0, total: 0, nota: '' };
     const lucroLiquido = totalEmp > 0 ? round2(lucroBruto - custos.total) : 0;
@@ -1943,8 +1994,8 @@
     const totalWos = equipas.reduce((acc, x) => acc + x.wosQtd, 0) || statsWos.total;
 
     return {
-      ym, equipas, totalWos, totalEmp, totalServEq, totalBonif, totalPenal,
-      totalPagar, lucroBruto, margemBrutaPct, custos, lucroLiquido, margemLiqPct,
+      ym, equipas, totalWos, totalEmp, totalServEq, totalBonif, totalPenal, totalVales,
+      totalPagar, totalDespEquipasEmp, totalCustoEquipas, lucroBruto, margemBrutaPct, custos, lucroLiquido, margemLiqPct,
       statsWos, listaFiltrada
     };
   }
@@ -1953,6 +2004,7 @@
     const slices = [
       { lbl: 'Serviços Equipas', val: Math.max(0, fin.totalServEq), color: '#E8772E' },
       { lbl: 'Bonificações Equipas', val: Math.max(0, fin.totalBonif), color: '#E0A82E' },
+      { lbl: 'Despesas Equipas (Comb./SS)', val: Math.max(0, fin.totalDespEquipasEmp), color: '#D96690' },
       { lbl: 'Custos Operacionais', val: Math.max(0, fin.custos.total), color: '#9E7BFF' },
       { lbl: fin.custos.total > 0 ? 'Lucro Líquido Empresa' : 'Lucro Bruto Empresa', val: Math.max(0, fin.custos.total > 0 ? fin.lucroLiquido : fin.lucroBruto), color: '#22A06B' }
     ].filter(s => s.val > 0 || s.lbl.includes('Serviços') || s.lbl.includes('Lucro'));
@@ -2135,7 +2187,7 @@
         '<div class="kpi-g-top"><span class="kpi-g-lbl">Pagamentos às Equipas</span>' +
         '<span class="kpi-g-ico orange"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg></span></div>' +
         '<div class="kpi-g-val">' + fmtEur(fin.totalPagar) + '</div>' +
-        '<div class="kpi-g-foot">' + pill('info', pctEquipas) + '<span>' + fin.equipas.filter(x => x.aPagar > 0).length + ' equipa(s)</span></div>' +
+        '<div class="kpi-g-foot">' + pill('info', pctEquipas) + (fin.totalDespEquipasEmp > 0 ? ('<span>+ ' + fmtEur(fin.totalDespEquipasEmp) + ' desp. equipas</span>') : ('<span>' + fin.equipas.filter(x => x.aPagar > 0).length + ' equipa(s)</span>')) + '</div>' +
       '</div>' +
 
       '<div class="kpi-glass green">' +
@@ -2175,22 +2227,26 @@
 
     // 3. Tabela Financeira Detalhada por Equipa (com Detalhe expandível código a código!)
     const linhas = fin.equipas.slice().sort((a, b) => (b.pagoEmp || b.aPagar) - (a.pagoEmp || a.aPagar));
-    $('#painel-equipas').innerHTML = '<table><thead><tr><th>Equipa</th><th class="n">WOs</th><th class="n">Empreiteira</th><th class="n">A Pagar Equipa</th><th class="n">Bonif. / Penal.</th><th class="n">Lucro Bruto</th><th>Margem</th><th></th></tr></thead><tbody>' +
+    $('#painel-equipas').innerHTML = '<table><thead><tr><th>Equipa</th><th class="n">WOs</th><th class="n">Empreiteira</th><th class="n">A Pagar Equipa</th><th class="n">Desp. Equipa</th><th class="n">Lucro Bruto</th><th>Margem</th><th></th></tr></thead><tbody>' +
       (linhas.length ? linhas.map(x => {
         const isDet = S.finDetalheNif === x.e.nif;
         const temDet = x.aj.servicosDet.length > 0 || x.bonif > 0 || x.penal > 0;
         const mPct = x.margemPct != null ? Math.round(x.margemPct) : 0;
         const fillCls = mPct >= 25 ? '' : mPct >= 10 ? ' acc' : ' bad';
+        const contratoLbl = x.cfg.contrato === 'valor' ? 'Valor Fixo (€)' : x.cfg.contrato === 'fixo' ? 'Salário Fixo' : 'Pontos';
         let row = '<tr>' +
-          '<td><strong>' + esc(x.e.nome) + '</strong><div class="small muted">' + esc(x.e.empreiteira || '–') + ' · ' + (x.cfg.contrato === 'valor' ? 'Valor Fixo (€)' : 'Pontos') + '</div></td>' +
+          '<td><strong>' + esc(x.e.nome) + '</strong><div class="small muted">' + esc(x.e.empreiteira || '–') + ' · ' + contratoLbl + '</div></td>' +
           '<td class="n">' + x.wosQtd + '</td>' +
           '<td class="n">' + (x.pagoEmp > 0 ? ('<strong>' + fmtEur(x.pagoEmp) + '</strong>') : '<span class="muted">–</span>') + '</td>' +
-          '<td class="n"><strong>' + fmtEur(x.aPagar) + '</strong></td>' +
-          '<td class="n"><span style="color:var(--ok)">+' + fmtEur(x.bonif) + '</span><div class="small" style="color:var(--bad)">-' + fmtEur(x.penal) + '</div></td>' +
+          '<td class="n"><strong>' + fmtEur(x.aPagar) + '</strong>' + (x.valesDesconto > 0 ? '<div class="small" style="color:var(--warn)">-' + fmtEur(x.valesDesconto) + ' vales</div>' : (x.isFixo ? '<div class="small muted">Salário fixo</div>' : '')) + '</td>' +
+          '<td class="n">' + (x.despesasEmpresaEq > 0 ? ('<strong>' + fmtEur(x.despesasEmpresaEq) + '</strong>') : '<span class="muted">–</span>') +
+          (x.bonif > 0 || x.penal > 0 ? '<div class="small"><span style="color:var(--ok)">+' + fmtEur(x.bonif) + '</span> / <span style="color:var(--bad)">-' + fmtEur(x.penal) + '</span></div>' : '') + '</td>' +
           '<td class="n" style="color:' + (x.pagoEmp > 0 ? (x.lucroBruto >= 0 ? 'var(--ok)' : 'var(--bad)') : 'var(--muted)') + '"><strong>' + (x.pagoEmp > 0 ? fmtEur(x.lucroBruto) : '–') + '</strong></td>' +
           '<td>' + (x.margemPct != null ? ('<div class="bar"><div class="track"><div class="fill' + fillCls + '" style="width:' + Math.min(100, Math.max(0, mPct)) + '%"></div></div><span class="t">' + x.margemPct.toFixed(1).replace('.', ',') + '%</span></div>') : '<span class="small muted">–</span>') + '</td>' +
-          '<td class="n">' + (temDet ? '<button type="button" class="btn sm" data-act="toggle-fin-det" data-nif="' + esc(x.e.nif) + '">' + (isDet ? 'Ocultar' : 'Detalhe') + '</button>' : '') + '</td>' +
-          '</tr>';
+          '<td class="n"><div class="row" style="justify-content:flex-end;gap:6px">' +
+          '<button type="button" class="btn sm" data-act="abrir-desp-equipas" data-nif="' + esc(x.e.nif) + '" title="Lançar Combustível, Seg. Social, Vales Extras">Despesas</button>' +
+          (temDet ? '<button type="button" class="btn sm" data-act="toggle-fin-det" data-nif="' + esc(x.e.nif) + '">' + (isDet ? 'Ocultar' : 'Detalhe') + '</button>' : '') +
+          '</div></td></tr>';
         if (isDet && temDet) {
           const servTbl = x.aj.servicosDet.length
             ? '<div class="tw" style="margin-bottom:12px"><table><thead><tr><th>Cód.</th><th>Descrição do Serviço</th><th class="n">Qtd</th><th class="n">Empreiteira</th><th class="n">Equipa</th><th class="n">Lucro</th></tr></thead><tbody>' +
@@ -2229,7 +2285,7 @@
       '</tbody><tfoot><tr><td>Totais</td><td class="n">' + fin.totalWos + '</td>' +
       '<td class="n">' + (fin.totalEmp > 0 ? fmtEur(fin.totalEmp) : '–') + '</td>' +
       '<td class="n">' + fmtEur(fin.totalPagar) + '</td>' +
-      '<td class="n"><span style="color:var(--ok)">+' + fmtEur(fin.totalBonif) + '</span> / <span style="color:var(--bad)">-' + fmtEur(fin.totalPenal) + '</span></td>' +
+      '<td class="n">' + (fin.totalDespEquipasEmp > 0 ? fmtEur(fin.totalDespEquipasEmp) : '–') + '</td>' +
       '<td class="n" style="color:' + (fin.lucroBruto >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + (fin.totalEmp > 0 ? fmtEur(fin.lucroBruto) : '–') + '</td>' +
       '<td class="n">' + (fin.margemBrutaPct != null ? (fin.margemBrutaPct.toFixed(1).replace('.', ',') + '%') : '–') + '</td><td></td></tr></tfoot></table>';
 
@@ -2283,7 +2339,9 @@
       ['Serviços Base das Equipas', fin.totalServEq, ''],
       ['Bonificações & Adicionais Equipas', fin.totalBonif, ''],
       ['Penalizações Retidas', -fin.totalPenal, ''],
+      ['Vales / Descontos Equipas', -fin.totalVales, ''],
       ['Total a Pagar às Equipas (Líquido)', fin.totalPagar, fin.totalEmp > 0 ? ((fin.totalPagar / fin.totalEmp) * 100).toFixed(1) + '% da receita' : ''],
+      ['Despesas das Equipas (Combustível, Seg. Social, Encargos)', fin.totalDespEquipasEmp, ''],
       ['Lucro Bruto Empresa', fin.lucroBruto, fin.margemBrutaPct != null ? (fin.margemBrutaPct.toFixed(1) + '% margem bruta') : ''],
       ['Custos Operacionais (Combustível + Frota + Renda + Outros)', fin.custos.total, fin.custos.nota || ''],
       ['Lucro Líquido Estimado', fin.lucroLiquido, fin.margemLiqPct != null ? (fin.margemLiqPct.toFixed(1) + '% margem líquida') : '']
@@ -2322,6 +2380,152 @@
     XLSX.utils.book_append_sheet(wb, ws3, 'Detalhe_Por_Codigo');
     XLSX.writeFile(wb, 'Relatorio_Financeiro_' + S.mes + (filEmp ? '_' + filEmp : '') + '.xlsx');
   }
+
+  /* ---------- Modal: Despesas das Equipas (Combustível, Segurança Social, Vales Extras + Adicionar Novo) ---------- */
+  function abrirModalDespesasEquipa(nifOpt) {
+    const eqs = equipasAtivas();
+    if (!eqs.length) { alert('Registe primeiro pelo menos uma equipa.'); return; }
+    const nif = (nifOpt && eqs.some(u => u.nif === nifOpt)) ? nifOpt : eqs[0].nif;
+    const cur = getDespesasEquipaMes(S.mes, nif);
+    S.despModal = {
+      ym: S.mes,
+      nif,
+      combustivel: cur.combustivel,
+      segSocial: cur.segSocial,
+      vales: cur.vales,
+      nota: cur.nota,
+      extras: cloneObj(cur.extras || [])
+    };
+    renderModalDespesasEquipa();
+    $('#desp-equipa-modal').hidden = false;
+  }
+
+  function fecharModalDespesasEquipa() {
+    S.despModal = null;
+    $('#desp-equipa-modal').hidden = true;
+    $('#desp-content').innerHTML = '';
+  }
+
+  function renderModalDespesasEquipa() {
+    const dm = S.despModal;
+    if (!dm) return;
+    const eqs = equipasAtivas();
+    const selUser = eqs.find(u => u.nif === dm.nif) || eqs[0];
+    const cfg = selUser ? getTeamCfg(selUser.nif) : normalizeTeamCfgClient(null);
+
+    const extrasEmp = round2((dm.extras || []).filter(x => !x.descontaEquipa).reduce((s, x) => s + Number(x.valor || 0), 0));
+    const extrasDesc = round2((dm.extras || []).filter(x => x.descontaEquipa).reduce((s, x) => s + Number(x.valor || 0), 0));
+    const totEmp = round2(Number(dm.combustivel || 0) + Number(dm.segSocial || 0) + extrasEmp);
+    const totDesc = round2(Number(dm.vales || 0) + extrasDesc);
+
+    let h = '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
+      '<div><h2 id="desp-title">Despesas das Equipas · ' + esc(mesLabel(dm.ym)) + '</h2>' +
+      '<div class="small muted" style="margin-top:3px">Registe combustível, segurança social, vales extras ou adicione novas despesas por equipa.</div></div>' +
+      '<button type="button" class="btn sm" data-act="fechar-desp">Fechar</button></div>' +
+
+      '<div class="field"><label for="dm-nif">Selecionar Equipa / Brigada</label>' +
+      '<select id="dm-nif">' + eqs.map(u => {
+        const dU = getDespesasEquipaMes(dm.ym, u.nif);
+        return '<option value="' + esc(u.nif) + '"' + (u.nif === dm.nif ? ' selected' : '') + '>' +
+          esc(u.nome) + ' (' + esc(u.empreiteira || 'Wondercom') + ')' + (dU.totalDespesas > 0 ? (' · ' + fmtEur(dU.totalDespesas)) : '') + '</option>';
+      }).join('') + '</select></div>' +
+
+      '<div class="cfg-box">' +
+      '<div class="row" style="justify-content:space-between"><strong>Despesas Fixas &amp; Vales da Equipa</strong>' + contratoBadge(cfg.contrato) + '</div>' +
+      '<div class="grid-form">' +
+      '<div class="field"><label for="dm-comb">Combustível (€) <span class="muted">· Custo Empresa</span></label><input id="dm-comb" type="number" step="5" min="0" value="' + (dm.combustivel || '') + '" placeholder="0,00"></div>' +
+      '<div class="field"><label for="dm-ss">Segurança Social (€) <span class="muted">· Custo Empresa</span></label><input id="dm-ss" type="number" step="5" min="0" value="' + (dm.segSocial || '') + '" placeholder="0,00"></div>' +
+      '<div class="field"><label for="dm-vales">Vales Extras / Adiant. (€) <span class="muted">· Desconta Equipa</span></label><input id="dm-vales" type="number" step="5" min="0" value="' + (dm.vales || '') + '" placeholder="0,00"></div>' +
+      '</div>' +
+      '<div class="field"><label for="dm-nota">Observação / Nota (opcional)</label><input id="dm-nota" type="text" value="' + esc(dm.nota || '') + '" placeholder="Ex.: Cartão frota, portagens, vale dia 15…"></div>' +
+      '</div>' +
+
+      '<div class="cfg-box">' +
+      '<div class="row" style="justify-content:space-between"><strong>Outras Despesas Personalizadas (' + dm.extras.length + ')</strong>' +
+      '<button type="button" class="btn sm pri" data-act="add-desp-extra">+ Adicionar Novo</button></div>' +
+      (dm.extras.length
+        ? '<div style="display:grid;gap:8px">' + dm.extras.map((ex, idx) =>
+            '<div class="wo-transfer-row">' +
+            '<div style="flex:1 1 180px"><strong>' + esc(ex.desc) + '</strong> · ' +
+            pill(ex.descontaEquipa ? 'warn' : 'info', ex.descontaEquipa ? 'Desconta da Equipa' : 'Custo Empresa') + '</div>' +
+            '<div class="row" style="gap:8px"><strong class="num">' + fmtEur(ex.valor) + '</strong>' +
+            '<button type="button" class="btn sm danger" data-act="rem-desp-extra" data-i="' + idx + '" title="Remover">×</button></div>' +
+            '</div>'
+          ).join('') + '</div>'
+        : '<div class="small muted">Clique em <strong>+ Adicionar Novo</strong> para lançar portagens, ferramentas, seguros, descontos ou qualquer outro custo desta equipa.</div>') +
+      '</div>' +
+
+      '<div class="row" style="justify-content:space-between;padding:10px 14px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line)">' +
+      '<div class="small">Custo Empresa (abate no lucro): <strong>' + fmtEur(totEmp) + '</strong></div>' +
+      '<div class="small">Vales / Descontos (abate no pagamento à equipa): <strong style="color:var(--warn)">-' + fmtEur(totDesc) + '</strong></div>' +
+      '</div>' +
+
+      '<div id="dm-msg"></div>' +
+      '<div class="row" style="justify-content:flex-end">' +
+      '<button type="button" class="btn" data-act="fechar-desp">Cancelar</button>' +
+      '<button type="button" class="btn pri" data-act="salvar-desp-equipa" id="btn-save-desp">Guardar Despesas no Notion</button>' +
+      '</div>';
+
+    $('#desp-content').innerHTML = h;
+
+    const syncDmInputs = () => {
+      dm.combustivel = round2(parseFloat($('#dm-comb').value) || 0);
+      dm.segSocial = round2(parseFloat($('#dm-ss').value) || 0);
+      dm.vales = round2(parseFloat($('#dm-vales').value) || 0);
+      dm.nota = ($('#dm-nota').value || '').trim().slice(0, 120);
+    };
+    ['#dm-comb', '#dm-ss', '#dm-vales', '#dm-nota'].forEach(sel => {
+      const el = $(sel);
+      if (el) el.addEventListener('input', syncDmInputs);
+    });
+    const nifSel = $('#dm-nif');
+    if (nifSel) nifSel.addEventListener('change', e => {
+      const nextNif = e.target.value;
+      const cur = getDespesasEquipaMes(dm.ym, nextNif);
+      dm.nif = nextNif;
+      dm.combustivel = cur.combustivel;
+      dm.segSocial = cur.segSocial;
+      dm.vales = cur.vales;
+      dm.nota = cur.nota;
+      dm.extras = cloneObj(cur.extras || []);
+      renderModalDespesasEquipa();
+    });
+  }
+
+  async function salvarDespesasEquipaModal() {
+    const dm = S.despModal;
+    if (!dm) return;
+    const out = $('#dm-msg'), btn = $('#btn-save-desp');
+    dm.combustivel = round2(parseFloat($('#dm-comb').value) || 0);
+    dm.segSocial = round2(parseFloat($('#dm-ss').value) || 0);
+    dm.vales = round2(parseFloat($('#dm-vales').value) || 0);
+    dm.nota = ($('#dm-nota').value || '').trim().slice(0, 120);
+
+    const deAll = cloneObj((S.globalCfg && S.globalCfg.despesasEquipas) ? S.globalCfg.despesasEquipas : {});
+    if (!deAll[dm.ym]) deAll[dm.ym] = {};
+    deAll[dm.ym][dm.nif] = {
+      combustivel: dm.combustivel,
+      segSocial: dm.segSocial,
+      vales: dm.vales,
+      extras: dm.extras,
+      nota: dm.nota
+    };
+    const nextGlobal = Object.assign({}, S.globalCfg, { despesasEquipas: deAll });
+    if (btn) btn.disabled = true;
+    msgTxt(out, 'info', 'A guardar despesas da equipa no Notion…');
+    try {
+      const res = await apiCall('saveGlobalConfig', { globalCfg: nextGlobal });
+      S.globalCfg = res.globalCfg || nextGlobal;
+      renderAll();
+      msgTxt(out, 'ok', 'Despesas guardadas no Notion! Pode selecionar outra equipa ou fechar.');
+      setSyncMsg('Despesas da equipa guardadas no Notion.', 'ok');
+    } catch (err) {
+      msgTxt(out, 'bad', err.message);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
 
   /* ---------- WOs (administrador) ---------- */
   function filtrar() {
@@ -3021,6 +3225,10 @@
       }
 
       const cfg = g.user ? getTeamCfg(g.user.nif) : normalizeTeamCfgClient(null);
+      const isFixo = cfg.contrato === 'fixo';
+      const salarioBaseMes = isFixo
+        ? (S.confFixedOverride[g.key] != null ? round2(Number(S.confFixedOverride[g.key])) : cfg.salarioFixo)
+        : null;
       const regrasGuardadas = cfg.codigosRegras || {};
       const regrasTemp = S.confTempRegras[g.key] || {};
       const regrasEfetivas = Object.assign({}, regrasGuardadas, regrasTemp);
@@ -3033,8 +3241,11 @@
       const ignorados = [];
 
       g.rubricasMap.forEach(rb => {
-        const regra = regrasEfetivas[rb.rubKey] || null;
-        const calc = aplicarRegraRubrica(regra, rb.somaEmp, rb.qtd);
+        // Equipas em Salário Fixo: serviços entram automaticamente no detalhe (para receita da empreiteira e WOs) com custo unitário 0 € pois o pagamento é o salário fixo mensal
+        const regra = regrasEfetivas[rb.rubKey] || (isFixo ? ['I', 0] : null);
+        const calc = isFixo && !regrasEfetivas[rb.rubKey]
+          ? { definida: true, unit: 0, total: 0, label: 'Incluído no Salário Fixo' }
+          : aplicarRegraRubrica(regra, rb.somaEmp, rb.qtd);
         const totalEquipaDisplay = (rb.cat === 'penal' && calc.definida && calc.total > 0) ? -Math.abs(calc.total) : calc.total;
         const itemObj = Object.assign({}, rb, {
           regra,
@@ -3047,6 +3258,8 @@
 
         if (!calc.definida) {
           semPreco.push(itemObj);
+        } else if (isFixo && !regrasEfetivas[rb.rubKey]) {
+          servicosDet.push({ cod: rb.cod, desc: rb.desc, qtd: rb.qtd, unit: 0, total: 0, empTotal: rb.somaEmp, wos: Array.from(rb.wos) });
         } else if (regra[0] === 'I') {
           ignorados.push(itemObj);
         } else if (rb.cat === 'penal' || totalEquipaDisplay < 0) {
@@ -3063,7 +3276,7 @@
       (man.bonif || []).forEach(b => bonificacoes.push({ cod: 'MANUAL', desc: b.desc, valorOrig: b.valorOrig, valor: b.valorOrig }));
       (man.penal || []).forEach(p => penalizacoes.push({ cod: 'MANUAL', desc: p.desc, valorOrig: p.valorOrig, valor: p.valorOrig }));
 
-      const totalServicos = round2(servicosDet.reduce((s, x) => s + x.total, 0));
+      const totalServicos = isFixo ? salarioBaseMes : round2(servicosDet.reduce((s, x) => s + x.total, 0));
       const totalBonif = round2(bonificacoes.reduce((s, x) => s + x.valor, 0));
       const totalPenal = round2(penalizacoes.reduce((s, x) => s + x.valor, 0));
       const totalLiquido = round2(totalServicos + totalBonif - totalPenal);
@@ -3082,6 +3295,8 @@
         excelNames: Array.from(g.excelNames),
         user: g.user,
         cfg,
+        isFixo,
+        salarioBaseMes,
         ignorada,
         rubricas,
         duplicadas: g.duplicadas,
@@ -3356,7 +3571,13 @@
           '<button type="button" class="btn sm" data-act="add-manual-bp" data-tipo="penal" data-key="' + esc(t.key) + '">+ Adicionar Desconto / Vale / Dívida</button>' +
           '</div></div>';
 
-        body = '<div class="team-auto-body">' + dupHtml + missingHtml + rubTable + bpBox + '</div>';
+        const fixoBanner = t.isFixo
+          ? '<div class="rule-callout" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">' +
+            '<div><strong>Equipa em Salário Fixo Mensal:</strong> A produção abaixo contabiliza o valor recebido da empreiteira (' + fmtEur(t.totalEmp) + '). O pagamento base à equipa é o salário fixo.</div>' +
+            '<div class="row" style="gap:8px"><label class="small">Salário este mês (€):</label>' +
+            '<input type="number" step="50" min="0" data-fixo-override="' + esc(t.key) + '" value="' + t.salarioBaseMes + '" style="width:110px;min-height:32px;padding:4px 8px"></div></div>'
+          : '';
+        body = '<div class="team-auto-body">' + fixoBanner + dupHtml + missingHtml + rubTable + bpBox + '</div>';
       }
 
       return '<div class="team-auto-card' + (!t.user ? ' unreg' : '') + '">' +
@@ -3447,8 +3668,15 @@
         '<div class="field"><label for="wiz-contrato">Modelo de Contrato</label><select id="wiz-contrato">' +
         '<option value="pontos"' + (cfg.contrato === 'pontos' ? ' selected' : '') + '>Por Pontuação (Padrão)</option>' +
         '<option value="valor"' + (cfg.contrato === 'valor' ? ' selected' : '') + '>Por Valor de Serviço (€)</option>' +
+        '<option value="fixo"' + (cfg.contrato === 'fixo' ? ' selected' : '') + '>Salário Fixo Mensal (€)</option>' +
         '</select></div>' +
         '</div>' +
+        '<div id="wiz-fixobox" class="cfg-box"' + (cfg.contrato === 'fixo' ? '' : ' hidden') + '>' +
+        '<strong>Salário Fixo Mensal desta Equipa</strong>' +
+        '<div class="grid-form">' +
+        '<div class="field"><label>Salário Base Mensal (€)</label><input id="wiz-salfixo" type="number" step="50" min="0" value="' + (cfg.salarioFixo || 0) + '"></div>' +
+        '<div class="field"><label>Encargos / Subsídios Fixos (€)</label><input id="wiz-encfixo" type="number" step="25" min="0" value="' + (cfg.encargosFixos || 0) + '"></div>' +
+        '</div></div>' +
         '<div id="wiz-valbox" class="cfg-box"' + (cfg.contrato === 'valor' ? '' : ' hidden') + '>' +
         '<strong>Valores por Serviço (€) desta Equipa</strong>' +
         '<div class="grid-form">' +
@@ -3479,6 +3707,7 @@
     const cSel = $('#wiz-contrato');
     if (cSel) cSel.addEventListener('change', e => {
       if ($('#wiz-valbox')) $('#wiz-valbox').hidden = e.target.value !== 'valor';
+      if ($('#wiz-fixobox')) $('#wiz-fixobox').hidden = e.target.value !== 'fixo';
     });
   }
 
@@ -3519,6 +3748,8 @@
         const teamCfg = normalizeTeamCfgClient({
           tipoEquipa: $('#wiz-tipo').value,
           contrato: $('#wiz-contrato').value,
+          salarioFixo: parseFloat($('#wiz-salfixo') ? $('#wiz-salfixo').value : '0') || 0,
+          encargosFixos: parseFloat($('#wiz-encfixo') ? $('#wiz-encfixo').value : '0') || 0,
           valores: {
             inst_padrao: parseFloat($('#wiz-vi').value) || S.globalCfg.valoresPadrao.inst_padrao,
             troca_drop: parseFloat($('#wiz-vd').value) || S.globalCfg.valoresPadrao.troca_drop,
@@ -3539,6 +3770,8 @@
         const newCfg = normalizeTeamCfgClient(Object.assign({}, curCfg, {
           tipoEquipa: $('#wiz-tipo').value,
           contrato: $('#wiz-contrato').value,
+          salarioFixo: parseFloat($('#wiz-salfixo') ? $('#wiz-salfixo').value : '0') || 0,
+          encargosFixos: parseFloat($('#wiz-encfixo') ? $('#wiz-encfixo').value : '0') || 0,
           valores: {
             inst_padrao: parseFloat($('#wiz-vi').value) || curCfg.valores.inst_padrao,
             troca_drop: parseFloat($('#wiz-vd').value) || curCfg.valores.troca_drop,
@@ -3620,6 +3853,7 @@
           empreiteira: t.user.empreiteira || $('#a-emp').value || '',
           wosUnicas: t.wosUnicasCount,
           totalEmp: t.totalEmp,
+          salarioBaseMes: t.isFixo ? t.salarioBaseMes : null,
           servicosDet: t.servicosDet,
           bonificacoes: t.bonificacoes,
           penalizacoes: t.penalizacoes
@@ -3920,13 +4154,18 @@
       const eur = round2(ws.reduce((a, w) => a + calcWoValorEuro(w, cfg).validado, 0));
       const premio = cfg.contrato === 'pontos' ? calcPremioPontos(p) : null;
       const aj = getAutoAjusteEquipa(S.mes, e.nif);
-      const usaAuto = aj.servicosDet.length > 0;
-      const baseEur = usaAuto ? aj.totalServicos : (cfg.contrato === 'valor' ? eur : (premio ? premio.valor : 0));
-      const liquidoEur = round2(baseEur + aj.totalBonif - aj.totalPenal);
+      const desp = getDespesasEquipaMes(S.mes, e.nif);
+      const isFixo = cfg.contrato === 'fixo';
+      const usaAuto = aj.servicosDet.length > 0 || aj.salarioBaseMes != null;
+      const baseEur = isFixo
+        ? (aj.salarioBaseMes != null ? aj.salarioBaseMes : cfg.salarioFixo)
+        : (aj.servicosDet.length > 0 ? aj.totalServicos : (cfg.contrato === 'valor' ? eur : (premio ? premio.valor : 0)));
+      const liquidoEur = round2(baseEur + aj.totalBonif - aj.totalPenal - desp.descontoEquipa);
+      const despEmpresaEq = round2(desp.custoEmpresa + (isFixo ? cfg.encargosFixos : 0));
       const pagoEmpEur = aj.totalEmp || 0;
-      const saldoEmpresa = pagoEmpEur > 0 ? round2(pagoEmpEur - liquidoEur) : null;
+      const saldoEmpresa = pagoEmpEur > 0 ? round2(pagoEmpEur - (liquidoEur + desp.descontoEquipa + despEmpresaEq)) : null;
       const wosDisplay = usaAuto && aj.wosUnicas > 0 ? aj.wosUnicas : ws.length;
-      return { e, cfg, wos: wosDisplay, p, eur, baseEur, premio, aj, usaAuto, pagoEmpEur, liquidoEur, saldoEmpresa };
+      return { e, cfg, desp, isFixo, wos: wosDisplay, p, eur, baseEur, premio, aj, usaAuto, pagoEmpEur, liquidoEur, despEmpresaEq, saldoEmpresa };
     });
 
     const totalPts = round2(linhas.reduce((a, l) => a + l.pts, 0));
@@ -3969,16 +4208,18 @@
       '<div class="tw"><table><thead><tr><th>Equipa / Brigada</th><th>Contrato</th><th class="n">WOs</th><th class="n">Pago Empreiteira</th><th class="n">Serviços Equipa</th><th class="n">Bonificações</th><th class="n">Penalizações</th><th class="n">A Pagar Equipa</th><th class="n">Saldo Empresa</th><th></th></tr></thead><tbody>' +
       (a.porEq.length ? a.porEq.map(x => {
         const isVal = x.cfg.contrato === 'valor';
-        const colBase = x.usaAuto
+        const colBase = x.isFixo
+          ? '<strong>' + fmtEur(x.baseEur) + '</strong><div class="small muted">Salário fixo mensal</div>'
+          : (x.usaAuto
           ? '<strong>' + fmtEur(x.aj.totalServicos) + '</strong><div class="small muted">' + x.aj.servicosDet.reduce((s, z) => s + z.qtd, 0) + ' serv. (Auto)</div>'
           : (isVal
             ? '<strong>' + fmtEur(x.eur) + '</strong>'
-            : '<strong>' + fmtPts(x.p) + ' pts</strong>' + (x.premio && x.premio.valor > 0 ? '<div class="small muted">Prémio: ' + fmtEur(x.premio.valor) + '</div>' : ''));
+            : '<strong>' + fmtPts(x.p) + ' pts</strong>' + (x.premio && x.premio.valor > 0 ? '<div class="small muted">Prémio: ' + fmtEur(x.premio.valor) + '</div>' : '')));
         const temAj = x.aj.servicosDet.length > 0 || x.aj.bonificacoes.length > 0 || x.aj.penalizacoes.length > 0;
         const isDet = S.autoDetalheNif === x.e.nif;
 
         let rowHtml = '<tr><td><strong>' + esc(x.e.nome) + '</strong><div class="small muted">' + esc(x.e.empreiteira || '–') + (x.e.zona ? ' · ' + esc(x.e.zona) : '') + '</div></td>' +
-          '<td>' + pill(isVal ? 'ok' : 'warn', isVal ? 'Valor (€)' : 'Pontos') + '</td>' +
+          '<td>' + contratoBadge(x.cfg.contrato) + '</td>' +
           '<td class="n">' + x.wos + '</td>' +
           '<td class="n muted">' + (x.pagoEmpEur > 0 ? fmtEur(x.pagoEmpEur) : '–') + '</td>' +
           '<td class="n">' + colBase + '</td>' +
@@ -4175,9 +4416,11 @@
       const ap = cfg.autoParams;
       const mt = getMetaEquipa(u.nif);
       const isOpen = S.cfgOpenNif === u.nif;
-      const resumoServicos = cfg.contrato === 'valor'
-        ? Object.keys(TIPOS).map(k => TIPOS[k].nome + ': ' + fmtEur(cfg.valores[k])).join(' · ')
-        : Object.keys(TIPOS).map(k => TIPOS[k].nome + ': ' + fmtPts(TIPOS[k].pts) + ' pts').join(' · ');
+      const resumoServicos = cfg.contrato === 'fixo'
+        ? ('Salário Fixo Mensal: ' + fmtEur(cfg.salarioFixo) + (cfg.encargosFixos > 0 ? (' · Encargos Fixos: ' + fmtEur(cfg.encargosFixos)) : ''))
+        : (cfg.contrato === 'valor'
+          ? Object.keys(TIPOS).map(k => TIPOS[k].nome + ': ' + fmtEur(cfg.valores[k])).join(' · ')
+          : Object.keys(TIPOS).map(k => TIPOS[k].nome + ': ' + fmtPts(TIPOS[k].pts) + ' pts').join(' · '));
 
       let bodyHtml = '';
       if (isOpen) {
@@ -4192,6 +4435,7 @@
           '<select id="te-mod-' + esc(u.nif) + '" data-cfg-preview="' + esc(u.nif) + '">' +
           '<option value="pontos"' + (cfg.contrato === 'pontos' ? ' selected' : '') + '>Por Pontuação</option>' +
           '<option value="valor"' + (cfg.contrato === 'valor' ? ' selected' : '') + '>Por Valor de Serviço (€)</option>' +
+          '<option value="fixo"' + (cfg.contrato === 'fixo' ? ' selected' : '') + '>Salário Fixo Mensal (€)</option>' +
           '</select></div>' +
           '<div class="field"><label>Meta Saudável</label>' +
           '<select id="te-mcustom-' + esc(u.nif) + '" data-cfg-preview="' + esc(u.nif) + '">' +
@@ -4200,6 +4444,14 @@
           '</select></div>' +
           '</div>' +
 
+          '<div id="te-fixobox-' + esc(u.nif) + '" class="cfg-box"' + (cfg.contrato === 'fixo' ? '' : ' hidden') + '>' +
+          '<strong>Salário Fixo Mensal (€)</strong>' +
+          '<div class="grid-form">' +
+          '<div class="field"><label>Salário Base Mensal (€)</label><input id="te-salfixo-' + esc(u.nif) + '" type="number" step="50" min="0" value="' + (cfg.salarioFixo || 0) + '"></div>' +
+          '<div class="field"><label>Encargos / Subsídios Fixos (€)</label><input id="te-encfixo-' + esc(u.nif) + '" type="number" step="25" min="0" value="' + (cfg.encargosFixos || 0) + '"></div>' +
+          '</div>' +
+          '<label class="row small" style="cursor:pointer;color:var(--fg)"><input id="te-mostrasal-' + esc(u.nif) + '" type="checkbox" style="min-height:18px;width:18px"' + (cfg.mostrarSalarioTec ? ' checked' : '') + '> Mostrar valor do salário fixo no relatório do técnico</label>' +
+          '</div>' +
           '<div id="te-valbox-' + esc(u.nif) + '" class="cfg-box"' + (cfg.contrato === 'valor' ? '' : ' hidden') + '>' +
           '<div class="row" style="justify-content:space-between"><strong>Valores por Serviço (€)</strong>' +
           '<button type="button" class="btn sm" data-act="repor-val-padrao" data-nif="' + esc(u.nif) + '">Carregar Padrão Global</button></div>' +
@@ -4241,7 +4493,7 @@
         '<div class="row" style="justify-content:space-between;align-items:center">' +
         '<div><div class="row" style="gap:8px"><strong>' + esc(u.nome) + '</strong> <span class="mono small muted">NIF ' + esc(u.nif) + '</span> ' +
         pill('info', u.empreiteira || 'Wondercom') + ' ' +
-        pill(cfg.contrato === 'valor' ? 'ok' : 'warn', cfg.contrato === 'valor' ? 'Valor (€)' : 'Pontos') + ' ' +
+        contratoBadge(cfg.contrato) + ' ' +
         (ap.configurado ? pill('ok', 'Auto Memorizado') : '') + '</div>' +
         '<div class="small muted" style="margin-top:4px">' + esc(resumoServicos) + '</div>' +
         '<div class="small muted" style="margin-top:3px">Meta: <strong>' + fmtUnid(mt.mes, mt.modo) + '/mês</strong> · Auto: Bonif. ' + (ap.incluirBonificacoes ? ap.pctBonificacao + '%' : 'Off') + ' · Penal. ' + (ap.incluirPenalizacoes ? ap.pctPenalizacao + '%' : 'Off') + (cfg.aliases && cfg.aliases.length ? ' · Excel: <em>' + esc(cfg.aliases.join(', ')) + '</em>' : '') + '</div>' +
@@ -4414,10 +4666,13 @@
       }
     });
 
-    const penalVal = round2(aj.totalPenal || 0);
-    const penalQtd = (aj.penalizacoes || []).length;
-    const modoBase = (aj.servicosDet && aj.servicosDet.length) ? 'valor' : mt.modo;
-    const totalBruto = round2(instVal + supVal + addVal + bonifPure);
+    const despTec = getDespesasEquipaMes(ym, nif);
+    const penalVal = round2((aj.totalPenal || 0) + despTec.descontoEquipa);
+    const penalQtd = (aj.penalizacoes || []).length + (despTec.descontoEquipa > 0 ? 1 : 0);
+    const isFixo = cfg.contrato === 'fixo';
+    const salBase = isFixo ? (aj.salarioBaseMes != null ? aj.salarioBaseMes : cfg.salarioFixo) : 0;
+    const modoBase = (isFixo || (aj.servicosDet && aj.servicosDet.length)) ? 'valor' : mt.modo;
+    const totalBruto = isFixo ? round2((cfg.mostrarSalarioTec ? salBase : 0) + addVal + bonifPure) : round2(instVal + supVal + addVal + bonifPure);
     const totalLiquido = round2(totalBruto - penalVal);
 
     // Rankings: serviço que mais rendeu & serviço mais feito
@@ -4675,13 +4930,13 @@
       const empTec = S.user.empreiteira || 'Wondercom';
       h = '<div class="panel" style="display:grid;gap:18px">' + passos(1) + '<h2>Dados da WO</h2>' +
         '<div class="rules-box"><div><strong>Equipa:</strong> ' + esc(S.user.nome) + ' · <strong>Empreiteira:</strong> ' + esc(empTec) + '</div>' +
-        '<div><strong>Contrato:</strong> ' + (cfgTecNova.contrato === 'valor' ? 'Valor Fixo por Serviço (sem acréscimo de horário)' : ('Por Pontuação · ' + esc(prevRegra.etiqueta))) + '</div></div>' +
+        '<div><strong>Contrato:</strong> ' + (cfgTecNova.contrato === 'fixo' ? 'Salário Fixo Mensal (sem acréscimo de horário)' : cfgTecNova.contrato === 'valor' ? 'Valor Fixo por Serviço (sem acréscimo de horário)' : ('Por Pontuação · ' + esc(prevRegra.etiqueta))) + '</div></div>' +
         '<div class="field"><label class="qlabel" for="n-wo">Número da WO <em>*</em></label><input id="n-wo" type="text" data-bind="wo" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Ex.: WO-12345678" value="' + esc(n.wo) + '"></div>' +
         '<div><span class="qlabel">A WO foi concluída? <em>*</em></span>' + radios('resultado', [['sucesso', 'Com sucesso', '', 'good'], ['insucesso', 'Sem sucesso', '', 'badc']], n.resultado) + '</div>' +
         (n.resultado === 'insucesso' ? '<div class="field"><label class="qlabel" for="n-motivo">Motivo do insucesso <em>*</em></label><select id="n-motivo" data-bind="motivo"><option value="">Selecione…</option>' + MOTIVOS.map(m => '<option' + (n.motivo === m ? ' selected' : '') + '>' + esc(m) + '</option>').join('') + '</select></div>' : '') +
         '<div><span class="qlabel">Tipo de Serviço <em>*</em></span>' + radios('tipo', Object.keys(TIPOS).map(k => {
         const tc = getTeamCfg(S.user.nif);
-        const lblVal = tc.contrato === 'valor' ? fmtEur(tc.valores[k]) : (fmtPts(TIPOS[k].pts) + ' pts');
+        const lblVal = tc.contrato === 'fixo' ? 'Salário fixo' : tc.contrato === 'valor' ? fmtEur(tc.valores[k]) : (fmtPts(TIPOS[k].pts) + ' pts');
         return [k, TIPOS[k].nome, lblVal + ' · ' + TIPOS[k].desc];
       }), n.tipo) + '</div>' +
         '<div><span class="qlabel">Usou equipamento? <em>*</em></span>' + radios('usou', [['sim', 'Sim'], ['nao', 'Não']], n.usou) + '</div>' +
@@ -5189,6 +5444,24 @@
     if (act === 'min-tipo-filtro') { S.minTipoFiltro = (S.minTipoFiltro === el.dataset.tipo || !el.dataset.tipo) ? '' : el.dataset.tipo; return renderMinhas(); }
     if (act === 'toggle-conf-rub') { S.confOpenRub = S.confOpenRub === el.dataset.rid ? null : el.dataset.rid; return renderAutoEmpreiteiraUI(); }
     if (act === 'desfazer-transfer') { delete S.confTransfers[el.dataset.lid]; return renderAutoEmpreiteiraUI(); }
+    if (act === 'abrir-desp-equipas') return abrirModalDespesasEquipa(el.dataset.nif || '');
+    if (act === 'fechar-desp') return fecharModalDespesasEquipa();
+    if (act === 'salvar-desp-equipa') return salvarDespesasEquipaModal();
+    if (act === 'add-desp-extra' && S.despModal) {
+      const desc = prompt('Descrição da nova despesa (ex.: Portagens, Seguro, Ferramentas, Vale):');
+      if (!desc || !desc.trim()) return;
+      const valStr = prompt('Valor em euros (€):', '50');
+      const val = Math.abs(parseNumeroFlex(valStr));
+      if (!val || isNaN(val)) return;
+      const desconta = confirm('Esta despesa é para DESCONTAR do pagamento da equipa (ex.: vale/adiantamento)?\n\n• OK = Desconta da Equipa\n• Cancelar = Custo da Empresa (ex.: combustível, seg. social, portagens)');
+      S.despModal.extras.push({ desc: desc.trim().slice(0, 60), valor: round2(val), descontaEquipa: Boolean(desconta) });
+      return renderModalDespesasEquipa();
+    }
+    if (act === 'rem-desp-extra' && S.despModal) {
+      const idx = parseInt(el.dataset.i, 10);
+      if (!isNaN(idx)) S.despModal.extras.splice(idx, 1);
+      return renderModalDespesasEquipa();
+    }
     if (act === 'toggle-custos-op') { const b = $('#custos-op-box'); if (b) b.hidden = !b.hidden; return; }
     if (act === 'exportar-fin-xlsx') return exportarRelatorioFinanceiroExcel();
     if (act === 'imprimir-fin') { window.print(); return; }
@@ -5357,6 +5630,9 @@
       const teamCfg = normalizeTeamCfgClient({
         codigosRegras: existingTeamCfg.codigosRegras || {},
         contrato: $('#te-mod-' + nif).value,
+        salarioFixo: parseFloat($('#te-salfixo-' + nif) ? $('#te-salfixo-' + nif).value : '0') || 0,
+        encargosFixos: parseFloat($('#te-encfixo-' + nif) ? $('#te-encfixo-' + nif).value : '0') || 0,
+        mostrarSalarioTec: $('#te-mostrasal-' + nif) ? Boolean($('#te-mostrasal-' + nif).checked) : true,
         tipoEquipa: $('#te-tipo-' + nif).value,
         valores: {
           inst_padrao: parseFloat($('#te-vi-' + nif).value) || 0,
@@ -5557,6 +5833,7 @@
     const el = ev.target.closest('[data-act]');
     if (el) agir(el.dataset.act, el);
     else if (ev.target && ev.target.id === 'team-wizard-modal') fecharWizardModal();
+    else if (ev.target && ev.target.id === 'desp-equipa-modal') fecharModalDespesasEquipa();
   });
   document.addEventListener('input', ev => {
     const t = ev.target;
@@ -5577,7 +5854,13 @@
       const mod = $('#te-mod-' + nif) ? $('#te-mod-' + nif).value : 'pontos';
       const mc = $('#te-mcustom-' + nif) ? $('#te-mcustom-' + nif).value === 'custom' : false;
       if ($('#te-valbox-' + nif)) $('#te-valbox-' + nif).hidden = mod !== 'valor';
+      if ($('#te-fixobox-' + nif)) $('#te-fixobox-' + nif).hidden = mod !== 'fixo';
       if ($('#te-metabox-' + nif)) $('#te-metabox-' + nif).hidden = !mc;
+    }
+    if (t && t.dataset && t.dataset.fixoOverride) {
+      const val = parseFloat(t.value);
+      if (Number.isFinite(val) && val >= 0) S.confFixedOverride[t.dataset.fixoOverride] = round2(val);
+      return renderAutoEmpreiteiraUI();
     }
     if (t && t.dataset && t.dataset.transferLine) {
       const targetNif = t.value;
@@ -5595,6 +5878,10 @@
     const isTec = e.target.value === 'tecnico';
     $('#tc-emp-wrap').hidden = !isTec; $('#tc-zona-wrap').hidden = !isTec;
     $('#tc-tipo-wrap').hidden = !isTec; $('#tc-mod-wrap').hidden = !isTec;
+    if ($('#tc-sal-wrap')) $('#tc-sal-wrap').hidden = !isTec || $('#tc-contrato').value !== 'fixo';
+  });
+  if ($('#tc-contrato')) $('#tc-contrato').addEventListener('change', e => {
+    if ($('#tc-sal-wrap')) $('#tc-sal-wrap').hidden = e.target.value !== 'fixo';
   });
   if ($('#cfg-q')) $('#cfg-q').addEventListener('input', renderConfigEquipas);
   if ($('#cfg-emp')) $('#cfg-emp').addEventListener('change', renderConfigEquipas);
@@ -5609,6 +5896,7 @@
       },
       bonusHorarioEmValor: false,
       custosMensais: (S.globalCfg && S.globalCfg.custosMensais) ? S.globalCfg.custosMensais : {},
+      despesasEquipas: (S.globalCfg && S.globalCfg.despesasEquipas) ? S.globalCfg.despesasEquipas : {},
       metas: {
         adminPontosMes: parseFloat($('#gc-adm-pts').value) || 0, adminValorMes: parseFloat($('#gc-adm-val').value) || 0,
         taxaSucesso: Math.min(100, Math.max(0, parseFloat($('#gc-adm-taxa').value) || 90)),
@@ -5703,7 +5991,7 @@
     if (papel === 'tecnico' && !empreiteira) return msgTxt(out, 'bad', 'Selecione a empreiteira.');
 
     btn.disabled = true; msgTxt(out, 'info', 'A gravar no Notion…');
-    const initTeamCfg = papel === 'tecnico' ? normalizeTeamCfgClient({ tipoEquipa: $('#tc-tipo-eq').value, contrato: $('#tc-contrato').value }) : null;
+    const initTeamCfg = papel === 'tecnico' ? normalizeTeamCfgClient({ tipoEquipa: $('#tc-tipo-eq').value, contrato: $('#tc-contrato').value, salarioFixo: parseFloat($('#tc-salario') ? $('#tc-salario').value : '0') || 0 }) : null;
     const novoUser = { nif, nome, zona, empreiteira, papel, ativo: true, salt: '', hash: '', teamCfg: initTeamCfg };
     try {
       const res = await apiCall('saveUser', { user: novoUser });
