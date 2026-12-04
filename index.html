@@ -357,6 +357,17 @@
     border-radius: 999px; padding: 4px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer;
   }
   .hint-chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+
+  /* Edição de Equipamentos no Admin & Guias de Intervenção / Email Individual por WO (v11) */
+  .eq-edit-box {
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px; display: grid; gap: 10px; margin-top: 8px;
+  }
+  .guia-card {
+    border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+    background: var(--surface); display: grid; gap: 8px;
+  }
+  .guia-card.sent { border-color: var(--ok); background: var(--ok-soft); }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -766,8 +777,14 @@
 
       <!-- TÉCNICO: NOVA WO -->
       <section id="v-nova" aria-label="Nova WO" hidden>
-        <div class="tech"><div id="nova-body"></div><div id="nova-incentivo"></div></div>
+        <div class="tech">
+          <div id="nova-body"></div>
+          <div id="nova-guias-dia"></div>
+          <div id="nova-incentivo"></div>
+        </div>
         <input type="file" id="foto-in" accept="image/*" capture="environment" hidden>
+        <input type="file" id="foto-upload-in" accept="image/*" hidden>
+        <input type="file" id="guia-wo-in" accept=".pdf,image/*,.doc,.docx" hidden>
       </section>
 
       <!-- TÉCNICO: AS MINHAS WOs (TODAS VISÍVEIS + BUSCADOR) -->
@@ -1372,7 +1389,31 @@
     }
 
     if (lock) h += '<div class="msg warn" style="margin-bottom:12px">O auto de ' + esc(mesLabel(w.data.slice(0, 7))) + ' (' + esc(woEmpreiteira(w)) + ') está fechado. Esta WO já não pode ser alterada.</div>';
-    h += '<h3 style="margin-bottom:6px">Equipamentos (' + w.equip.length + ')</h3>' + eqTabela(w);
+    h += '<div class="row" style="justify-content:space-between;margin-bottom:6px">' +
+      '<h3 style="margin:0">Equipamentos (' + w.equip.length + ')</h3>' +
+      (!lock ? '<button type="button" class="btn sm" data-act="toggle-edit-eq" data-id="' + esc(w.id) + '">' + (S.editEqWoId === w.id ? 'Fechar Edição de Equip.' : 'Alterar Equipamentos') + '</button>' : '') +
+      '</div>' + eqTabela(w);
+
+    if (S.editEqWoId === w.id && !lock) {
+      const draftEq = S.draftEqList || w.equip.slice();
+      h += '<div class="eq-edit-box">' +
+        '<strong>Alterar Equipamentos da WO ' + esc(w.id) + ' (Exclusivo Administrador)</strong>' +
+        (draftEq.length ? draftEq.map((eq, idx) =>
+          '<div class="eqitem"><div class="info"><div class="mono"><strong>' + esc(eq.serial) + '</strong> · ' +
+          pill(eq.mov === 'instalado' ? 'ok' : 'info', eq.mov === 'instalado' ? 'Instalado' : 'Recolhido') +
+          ' · ' + esc(eq.tipo || 'ONT') + '</div></div>' +
+          '<button type="button" class="btn sm danger" data-act="adm-rem-eq" data-idx="' + idx + '">Remover</button></div>'
+        ).join('') : '<div class="small muted">Sem equipamentos nesta lista.</div>') +
+        '<div class="grid-form">' +
+        '<div class="field"><label for="adm-eq-serial">Novo Nº de Série / Código</label><input id="adm-eq-serial" type="text" class="mono" autocapitalize="characters" placeholder="Ex.: SN4857A0912C"></div>' +
+        '<div class="field"><label for="adm-eq-tipo">Tipo</label><select id="adm-eq-tipo">' + TIPOS_EQ.map(t => '<option>' + t + '</option>').join('') + '</select></div>' +
+        '<div class="field"><label for="adm-eq-mov">Movimento</label><select id="adm-eq-mov"><option value="instalado">Instalado</option><option value="recolhido">Recolhido</option></select></div>' +
+        '<div class="row"><button type="button" class="btn sm" data-act="adm-add-eq">+ Adicionar</button></div>' +
+        '</div>' +
+        '<div class="row" style="justify-content:flex-end">' +
+        '<button type="button" class="btn sm pri" data-act="adm-salvar-eq" data-id="' + esc(w.id) + '">Guardar Alterações de Equipamentos</button>' +
+        '</div></div>';
+    }
 
     if (!ab && !lock) {
       h += '<div class="hr"></div><h3 style="margin-bottom:8px">Ações Administrativas</h3><div class="grid-form">' +
@@ -3141,6 +3182,95 @@
     return h;
   }
 
+
+  /* ---------- Guias de Intervenção & Envio Individual por WO no Fim do Dia ---------- */
+  const GUIAS_STORE_KEY = 'wo-imperio-guias-dia';
+  function getGuiasStore() {
+    try { return JSON.parse(localStorage.getItem(GUIAS_STORE_KEY) || '{}'); } catch (e) { return {}; }
+  }
+  function setGuiasStore(mapObj) {
+    try { localStorage.setItem(GUIAS_STORE_KEY, JSON.stringify(mapObj)); } catch (e) {}
+  }
+  function getEmailEmpreiteiraPadrao(empNome) {
+    const e = String(empNome || '').toLowerCase();
+    if (e.includes('wondercom')) return 'autos.wondercom@imperiotrivial.com';
+    if (e.includes('cme')) return 'autos.cme@imperiotrivial.com';
+    return 'empreiteira@imperiotrivial.com';
+  }
+
+  function renderGuiasIntervencaoDia() {
+    const box = $('#nova-guias-dia');
+    if (!box || !S.user || S.user.papel !== 'tecnico') return;
+
+    const minhas = S.wos.filter(w => w.equipa === S.user.nif || w.registadoPor === S.user.nif)
+      .sort((a, b) => ((b.enviadoEm || b.data || '') > (a.enviadoEm || a.data || '') ? 1 : -1));
+    if (!minhas.length) { box.innerHTML = ''; return; }
+
+    const store = getGuiasStore();
+    const empTec = S.user.empreiteira || 'Wondercom';
+    const emailDefault = (S.guiaEmailDest && S.guiaEmailDest[empTec]) || getEmailEmpreiteiraPadrao(empTec);
+    const woAlvoId = (S.guiaAlvoWoId && byId(S.guiaAlvoWoId)) ? S.guiaAlvoWoId : minhas[0].id;
+    const guiaAtual = store[woAlvoId] || {};
+
+    const wosComGuia = minhas.filter(w => {
+      const g = store[w.id];
+      return Boolean((g && g.nomeFicheiro) || w.anexoNome);
+    });
+
+    box.innerHTML = '<div class="panel" style="display:grid;gap:12px">' +
+      '<div class="panel-head" style="margin-bottom:0"><div>' +
+      '<h2>Guias de Intervenção · Fim do Dia (1 E-mail por WO)</h2>' +
+      '<span class="small muted">Anexe a guia na WO e, no fim do dia, envie e-mail individual por cada WO com o nº da WO no assunto.</span>' +
+      '</div></div>' +
+
+      '<div class="grid-form">' +
+      '<div class="field"><label for="guia-wo-sel">WO para anexar guia</label>' +
+      '<select id="guia-wo-sel">' +
+      minhas.slice(0, 30).map(w => {
+        const g = store[w.id];
+        const temF = (g && g.nomeFicheiro) || w.anexoNome;
+        return '<option value="' + esc(w.id) + '"' + (w.id === woAlvoId ? ' selected' : '') + '>' +
+          esc(w.id) + ' · ' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + (temF ? ' ✓' : '') + '</option>';
+      }).join('') +
+      '</select></div>' +
+      '<div class="field"><label for="guia-email-emp">E-mail da Empreiteira</label>' +
+      '<input id="guia-email-emp" type="email" value="' + esc(emailDefault) + '" placeholder="empreiteira@exemplo.pt"></div>' +
+      '<div class="row"><button type="button" class="btn pri" data-act="escolher-guia-wo">Anexar Ficheiro de Guia</button></div>' +
+      '</div>' +
+
+      (guiaAtual.nomeFicheiro || (byId(woAlvoId) && byId(woAlvoId).anexoNome)
+        ? '<div class="msg ok">Guia anexada na WO <strong>' + esc(woAlvoId) + '</strong>: <span class="mono">' + esc((guiaAtual.nomeFicheiro) || byId(woAlvoId).anexoNome) + '</span></div>'
+        : '<div class="small muted">Nenhuma guia anexada ainda na WO <strong class="mono">' + esc(woAlvoId) + '</strong>.</div>') +
+
+      (wosComGuia.length
+        ? '<div class="stack" style="gap:8px">' +
+          '<div class="small" style="font-weight:700">Envio Individual no Fim do Dia (' + wosComGuia.length + ' WO(s) com guia):</div>' +
+          wosComGuia.map(w => {
+            const g = store[w.id] || { nomeFicheiro: w.anexoNome, enviadoFimDia: false };
+            const assuntoWo = 'Guia de Intervenção - WO ' + w.id;
+            const corpoWo = 'Olá,\n\nSegue a guia de intervenção referente à WO ' + w.id +
+              ' (Serviço: ' + (TIPOS[w.tipo] || TIPOS.inst_padrao).nome +
+              ' | Data: ' + w.data +
+              ' | Equipa: ' + S.user.nome + ').\n\nFicheiro: ' + (g.nomeFicheiro || w.anexoNome || 'Guia') + '\n\nCom os melhores cumprimentos,\n' + S.user.nome;
+            const mailtoHref = 'mailto:' + encodeURIComponent(emailDefault) +
+              '?subject=' + encodeURIComponent(assuntoWo) +
+              '&body=' + encodeURIComponent(corpoWo);
+            return '<div class="guia-card' + (g.enviadoFimDia ? ' sent' : '') + '">' +
+              '<div class="row" style="justify-content:space-between">' +
+              '<div><strong class="mono">' + esc(w.id) + '</strong> · <span class="small">' + esc(g.nomeFicheiro || w.anexoNome) + '</span>' +
+              '<div class="small muted">Assunto: <span class="mono">' + esc(assuntoWo) + '</span></div></div>' +
+              (g.enviadoFimDia ? pill('ok', 'Enviado') : pill('warn', 'Por enviar')) +
+              '</div>' +
+              '<div class="row">' +
+              '<a class="btn sm pri" href="' + mailtoHref + '" data-act="marcar-guia-enviada" data-id="' + esc(w.id) + '">Enviar E-mail da WO ' + esc(w.id) + '</a>' +
+              '<button type="button" class="btn sm" data-act="copiar-assunto-wo" data-assunto="' + esc(assuntoWo) + '">Copiar Assunto</button>' +
+              '</div></div>';
+          }).join('') +
+          '</div>'
+        : '') +
+      '</div>';
+  }
+
   function renderIncentivoTecnico() {
     const box = $('#nova-incentivo');
     if (!box || !S.user || S.user.papel !== 'tecnico') return;
@@ -3259,6 +3389,7 @@
         (p.msg ? '<div class="msg bad" role="alert">' + esc(p.msg) + '</div>' : '') +
         '<div class="row">' +
         '<button type="button" class="btn pri lg" style="flex:1" data-act="capturar-da-cam">Fotografar &amp; Cortar</button>' +
+        '<button type="button" class="btn lg" data-act="subir-foto-eq">Subir Foto</button>' +
         (p.serial ? '<button type="button" class="btn pri lg" data-act="guardar-eq">Confirmar Código</button>' : '') +
         '<button type="button" class="btn" data-act="cancel-pend">Fechar</button>' +
         '</div></div>';
@@ -3293,6 +3424,7 @@
         (p.msg ? '<div class="msg bad" role="alert">' + esc(p.msg) + '</div>' : '') +
         '<div class="row">' +
         '<button type="button" class="btn pri lg" style="flex:1" data-act="aplicar-corte-ler">Cortar, Melhorar &amp; Ler</button>' +
+        '<button type="button" class="btn" data-act="subir-foto-eq">Subir Foto</button>' +
         '<button type="button" class="btn" data-act="abrir-cam-unica">Voltar à Câmera</button>' +
         '<button type="button" class="btn" data-act="cancel-pend">Cancelar</button>' +
         '</div></div>';
@@ -3309,6 +3441,7 @@
       (p.msg ? '<div class="msg bad" role="alert">' + esc(p.msg) + '</div>' : '') +
       '<div class="row">' +
       '<button type="button" class="btn pri lg" style="flex:1" data-act="guardar-eq">Adicionar Código ao Equipamento</button>' +
+      '<button type="button" class="btn" data-act="subir-foto-eq">Subir Foto</button>' +
       (p.rawDataUrl ? '<button type="button" class="btn" data-act="voltar-corte">Ajustar Corte</button>' : '') +
       '<button type="button" class="btn" data-act="abrir-cam-unica">Nova Leitura</button>' +
       '<button type="button" class="btn" data-act="cancel-pend">Cancelar</button>' +
@@ -3324,9 +3457,11 @@
     );
     if (emLancamento) {
       if (incEl) incEl.hidden = true;
+    if ($('#nova-guias-dia')) renderGuiasIntervencaoDia();
     } else {
       if (incEl) incEl.hidden = false;
       renderIncentivoTecnico();
+      renderGuiasIntervencaoDia();
     }
     const n = S.nova, el = $('#nova-body'); let h = '';
     if (n.enviada) {
@@ -3971,6 +4106,82 @@
     }
 
     /* administrador */
+    if (act === 'toggle-edit-eq' && w) {
+      if (S.editEqWoId === w.id) {
+        S.editEqWoId = null; S.draftEqList = null;
+      } else {
+        S.editEqWoId = w.id; S.draftEqList = (w.equip || []).map(x => Object.assign({}, x));
+      }
+      return renderDetalhe();
+    }
+    if (act === 'adm-add-eq') {
+      const ser = (($('#adm-eq-serial') ? $('#adm-eq-serial').value : '') || '').trim().toUpperCase();
+      const tp = ($('#adm-eq-tipo') ? $('#adm-eq-tipo').value : 'ONT') || 'ONT';
+      const mv = ($('#adm-eq-mov') ? $('#adm-eq-mov').value : 'instalado') || 'instalado';
+      if (!SERIAL_RE.test(ser)) {
+        S.detMsg = { t: 'bad', m: 'Código / Nº de série inválido (use 6 a 24 caracteres).' };
+        return renderDetalhe();
+      }
+      S.draftEqList = (S.draftEqList || []).concat([{ serial: ser, tipo: tp, mov: mv, leitura: 'manual', ts: agoraTs(), fotoOk: false }]);
+      S.detMsg = null;
+      return renderDetalhe();
+    }
+    if (act === 'adm-rem-eq') {
+      const idx = parseInt(el.dataset.idx, 10);
+      if (Array.isArray(S.draftEqList) && idx >= 0 && idx < S.draftEqList.length) {
+        S.draftEqList.splice(idx, 1);
+      }
+      return renderDetalhe();
+    }
+    if (act === 'adm-salvar-eq' && w && !bloqueada(w)) {
+      const novaLista = Array.isArray(S.draftEqList) ? S.draftEqList.slice() : w.equip.slice();
+      S.detMsg = { t: 'info', m: 'A guardar equipamentos no Notion…' }; renderDetalhe();
+      try {
+        const draft = Object.assign({}, w, { equip: novaLista, usouEquip: novaLista.length > 0 });
+        await apiCall('saveWo', { wo: draft });
+        w.equip = novaLista;
+        w.usouEquip = novaLista.length > 0;
+        S.editEqWoId = null; S.draftEqList = null;
+        S.detMsg = { t: 'ok', m: 'Equipamentos da WO atualizados no Notion.' };
+        renderAll();
+      } catch (err) {
+        S.detMsg = { t: 'bad', m: 'Erro ao atualizar equipamentos: ' + err.message };
+        renderDetalhe();
+      }
+      return;
+    }
+    if (act === 'subir-foto-eq') {
+      fecharCamaraUnica();
+      $('#foto-upload-in').value = '';
+      return $('#foto-upload-in').click();
+    }
+    if (act === 'escolher-guia-wo') {
+      const selEl = $('#guia-wo-sel');
+      const emEl = $('#guia-email-emp');
+      S.guiaAlvoWoId = selEl ? selEl.value : (S.guiaAlvoWoId || '');
+      if (emEl && S.user) {
+        S.guiaEmailDest = S.guiaEmailDest || {};
+        S.guiaEmailDest[S.user.empreiteira || 'Wondercom'] = emEl.value.trim();
+      }
+      $('#guia-wo-in').value = '';
+      return $('#guia-wo-in').click();
+    }
+    if (act === 'marcar-guia-enviada') {
+      const wid = el.dataset.id;
+      if (wid) {
+        const st = getGuiasStore();
+        st[wid] = Object.assign({}, st[wid] || {}, { enviadoFimDia: true });
+        setGuiasStore(st);
+        setTimeout(() => renderGuiasIntervencaoDia(), 250);
+      }
+      return;
+    }
+    if (act === 'copiar-assunto-wo') {
+      const txtAss = el.dataset.assunto || '';
+      try { navigator.clipboard.writeText(txtAss); } catch (e) {}
+      el.textContent = 'Copiado!';
+      return;
+    }
     if (act === 'nova') { const f = $('#nova-form'); f.hidden = !f.hidden; $('#nova-msg').innerHTML = ''; if (!f.hidden) $('#nw-local').focus(); return; }
     if (act === 'mais') { S.limite += 40; return renderLista(); }
     if (act === 'abrir-wo') { S.sel = id; S.detMsg = null; location.hash = 'wos'; renderAll(); const p = $('#det-panel'); if (p) p.scrollIntoView({ block: 'start' }); return; }
@@ -4424,6 +4635,31 @@
   });
 
   $('#foto-in').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) processarFoto(f); });
+  $('#foto-upload-in').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) processarFoto(f); });
+  $('#guia-wo-in').addEventListener('change', async e => {
+    const f = e.target.files && e.target.files[0];
+    if (!f || !S.user) return;
+    const minhas = S.wos.filter(w => w.equipa === S.user.nif || w.registadoPor === S.user.nif);
+    const wid = ($('#guia-wo-sel') && $('#guia-wo-sel').value) || S.guiaAlvoWoId || (minhas[0] && minhas[0].id);
+    if (!wid) return;
+    const st = getGuiasStore();
+    st[wid] = { nomeFicheiro: f.name, tamanhoKb: Math.max(1, Math.round(f.size / 1024)), enviadoFimDia: false };
+    setGuiasStore(st);
+    const woObj = byId(wid);
+    if (woObj) {
+      woObj.anexoNome = f.name;
+      try { await apiCall('saveWo', { wo: woObj }); } catch (err) {}
+    }
+    renderGuiasIntervencaoDia();
+  });
+  document.addEventListener('change', ev => {
+    const t = ev.target;
+    if (t && t.id === 'guia-wo-sel') { S.guiaAlvoWoId = t.value; renderGuiasIntervencaoDia(); }
+    if (t && t.id === 'guia-email-emp' && S.user) {
+      S.guiaEmailDest = S.guiaEmailDest || {};
+      S.guiaEmailDest[S.user.empreiteira || 'Wondercom'] = t.value.trim();
+    }
+  });
   $('#login-form').addEventListener('submit', fazerLogin);
   $('#pa-form').addEventListener('submit', primeiroAcesso);
   $('#mes').addEventListener('change', e => { S.mes = e.target.value; S.sel = null; S.detMsg = null; S.limite = 40; S.copiaTxt = null; S.conferencia = null; renderAll(); });
