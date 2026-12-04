@@ -153,6 +153,15 @@ function normalizeTeamCfg(raw, globalCfg) {
         out[key] = [mode, Number.isFinite(amount) ? Math.round(amount * 100) / 100 : 0];
       });
       return out;
+    })(),
+    despesasPct: (function() {
+      const arr = Array.isArray(r.despesasPct) ? r.despesasPct : [];
+      return arr.slice(0, 15).map(x => ({
+        desc: String(x && x.desc || 'Encargo %').trim().slice(0, 50),
+        pct: Math.min(100, numOr(x && x.pct, 0)),
+        base: (x && x.base === 'empreiteira') ? 'empreiteira' : 'equipa',
+        impact: (x && x.impact === 'equipa') ? 'equipa' : 'empresa'
+      })).filter(x => x.pct > 0);
     })()
   };
 }
@@ -580,6 +589,7 @@ module.exports = async function handler(req, res) {
       let globalCfg = normalizeGlobalCfg(null);
       const realUserPages = [];
       const autoAjustes = {};
+      const finEmpresa = {};
 
       uPages.forEach(p => {
         const pr = p.properties;
@@ -588,6 +598,18 @@ module.exports = async function handler(req, res) {
         if (nifVal === 'CFG-GLOBAL') {
           const parsedG = parseSaltAndCfg(getTxt(pr.Salt));
           if (parsedG.cfg) globalCfg = normalizeGlobalCfg(parsedG.cfg);
+          return;
+        }
+        if (nifVal.startsWith('FINANCEIRO|')) {
+          if (isAdmin) {
+            const ymFin = nifVal.split('|')[1] || '';
+            if (/^\d{4}-\d{2}$/.test(ymFin)) {
+              const parsedF = parseSaltAndCfg(getTxt(pr.Salt));
+              if (parsedF.cfg && Array.isArray(parsedF.cfg.items)) {
+                finEmpresa[ymFin] = parsedF.cfg.items;
+              }
+            }
+          }
           return;
         }
         if (nifVal.startsWith('AJUSTE|')) {
@@ -676,7 +698,8 @@ module.exports = async function handler(req, res) {
         wos,
         fechados,
         globalCfg,
-        autoAjustes
+        autoAjustes,
+        finEmpresa
       });
     }
 
@@ -1358,6 +1381,162 @@ module.exports = async function handler(req, res) {
       }
 
       return res.status(200).json({ ok: true, updatedCount });
+    }
+
+
+    if (action === 'saveFinEmpresa') {
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem gerir encargos da empresa.' });
+      const ym = String(body.ym || '').trim();
+      if (!/^\d{4}-\d{2}$/.test(ym)) return res.status(400).json({ error: 'Mês inválido.' });
+      const rawItems = Array.isArray(body.items) ? body.items : [];
+      const cleanItems = rawItems.slice(0, 80).map(x => ({
+        id: String(x.id || ('F' + Date.now() + Math.random().toString(36).slice(2, 6))).slice(0, 28),
+        data: /^\d{4}-\d{2}-\d{2}$/.test(String(x.data || '')) ? String(x.data) : `${ym}-01`,
+        categoria: String(x.categoria || 'Despesas Aleatórias').trim().slice(0, 40),
+        desc: String(x.desc || 'Despesa Empresa').trim().slice(0, 80),
+        valor: Math.round(Math.max(0, Number(x.valor || 0)) * 100) / 100,
+        recorrente: Boolean(x.recorrente)
+      })).filter(x => x.valor > 0);
+
+      const key = `FINANCEIRO|${ym}`;
+      const packed = packSaltAndCfg('', { items: cleanItems, updatedAt: new Date().toISOString().slice(0, 16) });
+      const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: key } });
+      if (existing.length) {
+        const r = await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message);
+      } else {
+        const r = await notionFetch('https://api.notion.com/v1/pages', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            parent: { database_id: DB_USERS },
+            properties: {
+              Nome: title(`Financeiro Empresa ${ym}`),
+              NIF: txt(key),
+              Perfil: sel('escritorio'),
+              Ativo: chk(false),
+              Salt: txt(packed),
+              Hash: txt('')
+            }
+          })
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message);
+      }
+      return res.status(200).json({ ok: true, ym, items: cleanItems });
+    }
+
+    if (action === 'dedupeWos') {
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem limpar duplicidades de WOs.' });
+      const ymFilter = /^\d{4}-\d{2}$/.test(String(body.ym || '')) ? String(body.ym) : '';
+      const allWos = await queryAll(DB_WOS);
+      const coreKey = s => String(s || '').trim().toUpperCase().replace(/^(WO|OT|OS|ID)[-_]?/, '');
+      const groups = new Map();
+
+      allWos.forEach(p => {
+        const pr = p.properties;
+        const wid = getTitle(pr.ID).trim().toUpperCase();
+        const dataStr = getTxt(pr.Data);
+        if (ymFilter && !dataStr.startsWith(ymFilter)) return;
+        const ck = coreKey(wid);
+        if (!ck) return;
+        if (!groups.has(ck)) groups.set(ck, []);
+        groups.get(ck).push({
+          pageId: p.id,
+          id: wid,
+          validada: getChk(pr.Validada),
+          estado: getSel(pr.Estado),
+          usouEquip: getChk(pr.UsouEquip),
+          createdTime: p.created_time || ''
+        });
+      });
+
+      const toArchive = [];
+      groups.forEach(arr => {
+        if (arr.length <= 1) return;
+        arr.sort((a, b) => {
+          const score = x => (x.validada ? 100 : 0) + (x.estado === 'concluida' ? 20 : 0) + (x.usouEquip ? 10 : 0) + (x.id.startsWith('WO-') ? 2 : 0);
+          const diff = score(b) - score(a);
+          if (diff !== 0) return diff;
+          return (b.createdTime || '').localeCompare(a.createdTime || '');
+        });
+        // Manter arr[0] e arquivar os restantes duplicados
+        arr.slice(1).forEach(dup => toArchive.push(dup));
+      });
+
+      const batch = toArchive.slice(0, 35);
+      let archivedCount = 0;
+      const archivedPageIds = [];
+      const CONC = 3;
+      for (let i = 0; i < batch.length; i += CONC) {
+        if (i > 0) await sleep(220);
+        const slice = batch.slice(i, i + CONC);
+        await Promise.all(slice.map(async dup => {
+          const r = await notionFetch(`https://api.notion.com/v1/pages/${dup.pageId}`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({ archived: true })
+          });
+          if (r.ok) {
+            archivedCount++;
+            archivedPageIds.push(dup.pageId);
+          }
+        }));
+      }
+
+      return res.status(200).json({
+        ok: true,
+        archivedCount,
+        archivedPageIds,
+        remainingDuplicates: Math.max(0, toArchive.length - batch.length)
+      });
+    }
+
+    if (action === 'purgeOldWos') {
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem arquivar WOs antigas.' });
+      const monthsKeep = Math.max(1, Math.min(24, Number(body.months || 5)));
+      const now = new Date();
+      const cutoffDate = new Date(now.getFullYear(), now.getMonth() - monthsKeep, 1);
+      const cutoffYm = `${cutoffDate.getFullYear()}-${String(cutoffDate.getMonth() + 1).padStart(2, '0')}`;
+
+      const allWos = await queryAll(DB_WOS);
+      const oldWos = allWos.filter(p => {
+        const d = getTxt(p.properties.Data);
+        return /^\d{4}-\d{2}/.test(d) && d.slice(0, 7) < cutoffYm;
+      });
+
+      const batch = oldWos.slice(0, 35);
+      let archivedCount = 0;
+      const archivedPageIds = [];
+      const CONC = 3;
+      for (let i = 0; i < batch.length; i += CONC) {
+        if (i > 0) await sleep(220);
+        const slice = batch.slice(i, i + CONC);
+        await Promise.all(slice.map(async p => {
+          const r = await notionFetch(`https://api.notion.com/v1/pages/${p.id}`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({ archived: true })
+          });
+          if (r.ok) {
+            archivedCount++;
+            archivedPageIds.push(p.id);
+          }
+        }));
+      }
+
+      return res.status(200).json({
+        ok: true,
+        cutoffYm,
+        archivedCount,
+        archivedPageIds,
+        remainingOldCount: Math.max(0, oldWos.length - batch.length)
+      });
     }
 
     return res.status(400).json({ error: 'Ação inválida.' });
