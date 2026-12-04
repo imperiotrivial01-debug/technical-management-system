@@ -682,7 +682,8 @@ module.exports = async function handler(req, res) {
         qtd: Number(x.qtd || 0),
         unit: Math.round(Number(x.unit || 0) * 100) / 100,
         total: Math.round(Number(x.total || 0) * 100) / 100,
-        empTotal: Math.round(Number(x.empTotal || 0) * 100) / 100
+        empTotal: Math.round(Number(x.empTotal || 0) * 100) / 100,
+        wos: Array.isArray(x.wos) ? x.wos.slice(0, 250).map(w => String(w || '').slice(0, 24)).filter(Boolean) : []
       })).filter(x => x.qtd > 0);
 
       for (const it of items) {
