@@ -739,6 +739,22 @@
     padding: 7px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); font-size: 12.5px;
   }
 
+
+  /* KPIs Clicáveis, Gestão Financeira & Penalizações (v19) */
+  .kpi-glass.clickable { cursor: pointer; transition: transform 0.14s ease, border-color 0.15s ease, box-shadow 0.15s ease; }
+  .kpi-glass.clickable:hover { transform: translateY(-2px); border-color: var(--accent); }
+  .kpi-glass.clickable.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow-sm); }
+  .drill-panel {
+    background: var(--surface); border: 1px solid var(--accent); border-radius: 16px;
+    padding: 18px 22px; box-shadow: var(--shadow-sm); display: grid; gap: 14px;
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  }
+  .pl-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 8px 12px; border-radius: 9px; background: var(--surface-2); font-size: 13.5px;
+  }
+  .pl-row.total { background: var(--accent-soft); font-weight: 700; font-size: 14.5px; border: 1px solid var(--accent); }
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -816,6 +832,14 @@
           <a id="t-autos" data-papel="escritorio" href="#autos">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
             <span>Autos &amp; Conferência</span>
+          </a>
+          <a id="t-financeiro" data-papel="escritorio" href="#financeiro">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            <span>Gestão Financeira</span>
+          </a>
+          <a id="t-penalizacoes" data-papel="escritorio" href="#penalizacoes">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span>Penalizações</span>
           </a>
           <a id="t-wos" data-papel="escritorio" href="#wos">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
@@ -951,12 +975,14 @@
         </div>
 
         <div id="painel-kpis" class="kpi-glass-grid"></div>
+        <div id="painel-kpi-drill"></div>
         <div id="painel-saude"></div>
 
         <div class="fin-charts-grid">
           <div class="panel" id="painel-chart-main"></div>
           <div class="panel" id="painel-chart-donut"></div>
         </div>
+        <div id="painel-chart-drill"></div>
 
         <div class="cols">
           <div class="panel">
@@ -984,6 +1010,16 @@
         </div>
       </section>
 
+      <!-- GESTÃO FINANCEIRA DA EMPRESA & HISTÓRICO DE GASTOS (ADMIN) -->
+      <section id="v-financeiro" class="stack" aria-label="Gestão Financeira da Empresa" hidden>
+        <div id="fin-emp-body" class="stack"></div>
+      </section>
+
+      <!-- PENALIZAÇÕES POR EQUIPA & MOTIVOS (ADMIN) -->
+      <section id="v-penalizacoes" class="stack" aria-label="Penalizações" hidden>
+        <div id="pen-body" class="stack"></div>
+      </section>
+
       <!-- WOs (ADMIN) -->
       <section id="v-wos" class="stack" aria-label="Ordens de trabalho" hidden>
         <div class="panel">
@@ -1002,6 +1038,8 @@
                 <option value="insucesso">Insucesso</option>
               </select>
             </div>
+            <button type="button" class="btn" data-act="dedupe-wos" title="Remove registos duplicados da mesma WO no Notion">Limpar Duplicadas</button>
+            <button type="button" class="btn" data-act="purge-old-wos" title="Arquiva WOs com mais de 5 meses mantendo os resumos mensais dos autos">Arquivar &gt; 5 Meses</button>
             <button type="button" class="btn pri" data-act="nova">+ Nova WO</button>
           </div>
           <form id="nova-form" hidden style="margin-top:18px">
@@ -1626,7 +1664,16 @@
         pctPenalizacao: Math.min(200, numOr(ap.pctPenalizacao, 100)),
         configurado: Boolean(ap.configurado)
       },
-      codigosRegras
+      codigosRegras,
+      despesasPct: (function() {
+        const arr = Array.isArray(r.despesasPct) ? r.despesasPct : [];
+        return arr.slice(0, 15).map(x => ({
+          desc: String(x && x.desc || 'Encargo %').trim().slice(0, 50),
+          pct: Math.min(100, numOr(x && x.pct, 0)),
+          base: (x && x.base === 'empreiteira') ? 'empreiteira' : 'equipa',
+          impact: (x && x.impact === 'equipa') ? 'equipa' : 'empresa'
+        })).filter(x => x.pct > 0);
+      })()
     };
   }
 
@@ -1760,7 +1807,7 @@
   const S = {
     empreiteiras: EMPREITEIRAS_BASE.slice(),
     globalCfg: cloneObj(DEFAULT_GLOBAL_CFG),
-    wos: [], users: [], fechados: {}, autoAjustes: {},
+    wos: [], users: [], fechados: {}, autoAjustes: {}, finEmpresa: {},
     mes: agoraTs().slice(0, 7), relMes: agoraTs().slice(0, 7),
     relPeriodo: 'diario', relDiaSel: agoraTs().slice(0, 10),
     incFechado: false, cfgOpenNif: null,
@@ -1787,6 +1834,13 @@
     confFixedOverride: {},
     confOpenRub: null,
     despModal: null,
+    kpiDrill: null,
+    chartDrill: null,
+    penPeriodo: 'mes',
+    penEmp: '',
+    finHistMes: 'todos',
+    finHistTipo: 'todos',
+    cfgTempPct: {},
     confOpenTeam: null,
     conferencia: null,
     wizard: null
@@ -1852,6 +1906,9 @@
       }
       if (res.autoAjustes && typeof res.autoAjustes === 'object') {
         S.autoAjustes = res.autoAjustes;
+      }
+      if (res.finEmpresa && typeof res.finEmpresa === 'object') {
+        S.finEmpresa = res.finEmpresa;
       }
       if (res.globalCfg && typeof res.globalCfg === 'object') {
         S.globalCfg = Object.assign(cloneObj(DEFAULT_GLOBAL_CFG), res.globalCfg);
@@ -1932,6 +1989,10 @@
       pvd: lista.filter(porValidar).length
     };
   }
+  function getFinEmpresaMes(ym) {
+    return (S.finEmpresa && Array.isArray(S.finEmpresa[ym])) ? S.finEmpresa[ym] : [];
+  }
+
   function getCustosMes(ym) {
     const cm = (S.globalCfg && S.globalCfg.custosMensais) ? S.globalCfg.custosMensais : {};
     const c = cm[ym] || {};
@@ -1939,8 +2000,24 @@
     const frota = round2(Number(c.frota || 0));
     const renda = round2(Number(c.renda || 0));
     const outros = round2(Number(c.outros || 0));
-    const total = round2(combustivel + frota + renda + outros);
-    return { combustivel, frota, renda, outros, total, nota: c.nota || '' };
+    const opLegacy = round2(combustivel + frota + renda + outros);
+    const encargosLista = getFinEmpresaMes(ym);
+    const encargosTotal = round2(encargosLista.reduce((s, x) => s + Number(x.valor || 0), 0));
+    const total = round2(opLegacy + encargosTotal);
+    return { combustivel, frota, renda, outros, opLegacy, encargosLista, encargosTotal, total, nota: c.nota || '' };
+  }
+
+  function calcDespesasPctEquipa(cfg, baseEquipa, baseEmpreiteira) {
+    const lista = (cfg && Array.isArray(cfg.despesasPct)) ? cfg.despesasPct : [];
+    let custoEmpresa = 0, descontoEquipa = 0;
+    const itens = lista.map(d => {
+      const baseVal = d.base === 'empreiteira' ? Number(baseEmpreiteira || 0) : Number(baseEquipa || 0);
+      const val = round2(Math.max(0, baseVal) * (Number(d.pct || 0) / 100));
+      if (d.impact === 'equipa') descontoEquipa = round2(descontoEquipa + val);
+      else custoEmpresa = round2(custoEmpresa + val);
+      return Object.assign({}, d, { valor: val });
+    });
+    return { itens, custoEmpresa, descontoEquipa };
   }
 
   function calcularResumoFinanceiroMes(ym, filEmp, filTec) {
@@ -1963,16 +2040,19 @@
           : (cfg.contrato === 'valor' ? s.vv : calcPremioPontos(s.pv).valor));
       const bonif = aj.totalBonif;
       const penal = aj.totalPenal;
-      const valesDesconto = desp.descontoEquipa;
+      const pagoEmp = aj.totalEmp > 0 ? aj.totalEmp : 0;
+      const pctCalc = calcDespesasPctEquipa(cfg, round2(servicosEq + bonif - penal), pagoEmp);
+      const valesDesconto = round2(desp.descontoEquipa + pctCalc.descontoEquipa);
       const aPagar = round2(servicosEq + bonif - penal - valesDesconto);
       const encargosEq = isFixo ? cfg.encargosFixos : 0;
-      const despesasEmpresaEq = round2(desp.custoEmpresa + encargosEq);
+      const despesasEmpresaEq = round2(desp.custoEmpresa + encargosEq + pctCalc.custoEmpresa);
       const custoTotalEquipa = round2(aPagar + valesDesconto + despesasEmpresaEq);
-      const pagoEmp = aj.totalEmp > 0 ? aj.totalEmp : 0;
       const lucroBruto = pagoEmp > 0 ? round2(pagoEmp - custoTotalEquipa) : (custoTotalEquipa > 0 && isFixo ? -custoTotalEquipa : 0);
       const margemPct = pagoEmp > 0 ? (lucroBruto / pagoEmp) * 100 : null;
       const wosQtd = (usaAuto && aj.wosUnicas > 0) ? aj.wosUnicas : s.total;
-      return { e, s, m, cfg, aj, desp, usaAuto, isFixo, wosQtd, pagoEmp, servicosEq, bonif, penal, valesDesconto, aPagar, encargosEq, despesasEmpresaEq, custoTotalEquipa, lucroBruto, margemPct };
+      const ratioCustoFat = pagoEmp > 0 ? (despesasEmpresaEq / pagoEmp) * 100 : null;
+      const ratioCombFat = pagoEmp > 0 && desp.combustivel > 0 ? (desp.combustivel / pagoEmp) * 100 : null;
+      return { e, s, m, cfg, aj, desp, pctCalc, usaAuto, isFixo, wosQtd, pagoEmp, servicosEq, bonif, penal, valesDesconto, aPagar, encargosEq, despesasEmpresaEq, custoTotalEquipa, lucroBruto, margemPct, ratioCustoFat, ratioCombFat };
     });
 
     const totalEmp = round2(equipas.reduce((acc, x) => acc + x.pagoEmp, 0));
@@ -2174,37 +2254,98 @@
     const margemTxt = fin.margemBrutaPct != null ? (fin.margemBrutaPct.toFixed(1).replace('.', ',') + '% margem bruta') : 'Aguarda auto';
     const saldoExtras = round2(fin.totalBonif - fin.totalPenal);
 
-    // 1. 4 Glass KPI Cards
+    // 1. 4 Glass KPI Cards (100% Clicáveis para abrir detalhe!)
+    const kd = S.kpiDrill;
     $('#painel-kpis').innerHTML =
-      '<div class="kpi-glass blue">' +
+      '<div class="kpi-glass blue clickable' + (kd === 'receita' ? ' active' : '') + '" data-act="toggle-kpi-drill" data-k="receita" title="Clique para ver detalhe da receita">' +
         '<div class="kpi-g-top"><span class="kpi-g-lbl">Total a Receber (Empreiteira)</span>' +
         '<span class="kpi-g-ico blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span></div>' +
         '<div class="kpi-g-val">' + fmtEur(fin.totalEmp) + '</div>' +
-        '<div class="kpi-g-foot">' + diffPill(fin.totalEmp, finPrev.totalEmp, fin.totalWos + ' WOs no auto') + '<span>' + esc(mesLabel(S.mes)) + '</span></div>' +
+        '<div class="kpi-g-foot">' + diffPill(fin.totalEmp, finPrev.totalEmp, fin.totalWos + ' WOs no auto') + '<span>Ver detalhe ▼</span></div>' +
       '</div>' +
 
-      '<div class="kpi-glass orange">' +
+      '<div class="kpi-glass orange clickable' + (kd === 'equipas' ? ' active' : '') + '" data-act="toggle-kpi-drill" data-k="equipas" title="Clique para ver detalhe dos pagamentos e despesas das equipas">' +
         '<div class="kpi-g-top"><span class="kpi-g-lbl">Pagamentos às Equipas</span>' +
         '<span class="kpi-g-ico orange"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg></span></div>' +
         '<div class="kpi-g-val">' + fmtEur(fin.totalPagar) + '</div>' +
-        '<div class="kpi-g-foot">' + pill('info', pctEquipas) + (fin.totalDespEquipasEmp > 0 ? ('<span>+ ' + fmtEur(fin.totalDespEquipasEmp) + ' desp. equipas</span>') : ('<span>' + fin.equipas.filter(x => x.aPagar > 0).length + ' equipa(s)</span>')) + '</div>' +
+        '<div class="kpi-g-foot">' + pill('info', pctEquipas) + (fin.totalDespEquipasEmp > 0 ? ('<span>+ ' + fmtEur(fin.totalDespEquipasEmp) + ' desp.</span>') : ('<span>Ver detalhe ▼</span>')) + '</div>' +
       '</div>' +
 
-      '<div class="kpi-glass green">' +
+      '<div class="kpi-glass green clickable' + (kd === 'lucro' ? ' active' : '') + '" data-act="toggle-kpi-drill" data-k="lucro" title="Clique para abrir a demonstração de resultados (Lucro Bruto e Líquido)">' +
         '<div class="kpi-g-top"><span class="kpi-g-lbl">Lucro Bruto Empresa</span>' +
         '<span class="kpi-g-ico green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg></span></div>' +
         '<div class="kpi-g-val" style="color:' + (fin.lucroBruto >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + fmtEur(fin.lucroBruto) + '</div>' +
         '<div class="kpi-g-foot">' + pill(fin.lucroBruto >= 0 ? 'ok' : 'bad', margemTxt) +
-        (fin.custos.total > 0 ? '<span>Líq. est.: <strong>' + fmtEur(fin.lucroLiquido) + '</strong></span>' : '') + '</div>' +
+        (fin.custos.total > 0 ? '<span>Líq.: <strong>' + fmtEur(fin.lucroLiquido) + '</strong></span>' : '<span>Ver P&amp;L ▼</span>') + '</div>' +
       '</div>' +
 
-      '<div class="kpi-glass amber">' +
+      '<div class="kpi-glass amber clickable' + (kd === 'qualidade' ? ' active' : '') + '" data-act="toggle-kpi-drill" data-k="qualidade" title="Clique para ver bonificações e penalizações">' +
         '<div class="kpi-g-top"><span class="kpi-g-lbl">Qualidade &amp; Extras</span>' +
         '<span class="kpi-g-ico amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></span></div>' +
         '<div class="kpi-g-val">' + fmtPct(fin.statsWos.taxa) + '</div>' +
         '<div class="kpi-g-foot">' + pill(saldoExtras >= 0 ? 'ok' : 'bad', (saldoExtras >= 0 ? '+' : '') + fmtEur(saldoExtras) + ' extras') +
-        '<span>+' + fmtEur(fin.totalBonif) + ' / -' + fmtEur(fin.totalPenal) + '</span></div>' +
+        '<span>Ver detalhe ▼</span></div>' +
       '</div>';
+
+    // Painel Drill-Down dos KPIs
+    const kpiDrillEl = $('#painel-kpi-drill');
+    if (kpiDrillEl) {
+      if (!kd) {
+        kpiDrillEl.innerHTML = '';
+      } else if (kd === 'receita') {
+        const porEmpMap = {};
+        fin.equipas.forEach(x => {
+          const em = x.e.empreiteira || 'Outra';
+          if (!porEmpMap[em]) porEmpMap[em] = { emp: em, wos: 0, total: 0, eqs: 0 };
+          porEmpMap[em].wos += x.wosQtd;
+          porEmpMap[em].total = round2(porEmpMap[em].total + x.pagoEmp);
+          if (x.pagoEmp > 0) porEmpMap[em].eqs++;
+        });
+        kpiDrillEl.innerHTML = '<div class="drill-panel">' +
+          '<div class="row" style="justify-content:space-between"><h3>Detalhe · Total a Receber da Empreiteira (' + fmtEur(fin.totalEmp) + ')</h3>' +
+          '<button type="button" class="btn sm" data-act="toggle-kpi-drill" data-k="">Fechar</button></div>' +
+          '<div class="tw"><table><thead><tr><th>Empreiteira</th><th class="n">Equipas</th><th class="n">WOs</th><th class="n">Total a Receber (€)</th><th class="n">% do Total</th></tr></thead><tbody>' +
+          Object.values(porEmpMap).map(r => '<tr><td><strong>' + esc(r.emp) + '</strong></td><td class="n">' + r.eqs + '</td><td class="n">' + r.wos + '</td><td class="n"><strong>' + fmtEur(r.total) + '</strong></td><td class="n">' + (fin.totalEmp > 0 ? Math.round((r.total / fin.totalEmp) * 100) + '%' : '–') + '</td></tr>').join('') +
+          '</tbody></table></div></div>';
+      } else if (kd === 'equipas') {
+        kpiDrillEl.innerHTML = '<div class="drill-panel">' +
+          '<div class="row" style="justify-content:space-between"><h3>Detalhe · Pagamentos &amp; Custos das Equipas (' + fmtEur(fin.totalCustoEquipas) + ')</h3>' +
+          '<div class="row"><button type="button" class="btn sm pri" data-act="abrir-desp-equipas">Gerir Despesas Equipas</button><button type="button" class="btn sm" data-act="toggle-kpi-drill" data-k="">Fechar</button></div></div>' +
+          '<div class="tw"><table><thead><tr><th>Equipa</th><th class="n">Base / Salário</th><th class="n">Bonif.</th><th class="n">Penal. / Vales</th><th class="n">A Pagar Líq.</th><th class="n">Comb. / SS / %</th></tr></thead><tbody>' +
+          fin.equipas.filter(x => x.aPagar > 0 || x.despesasEmpresaEq > 0).map(x =>
+            '<tr><td><strong>' + esc(x.e.nome) + '</strong></td><td class="n">' + fmtEur(x.servicosEq) + '</td>' +
+            '<td class="n" style="color:var(--ok)">+' + fmtEur(x.bonif) + '</td>' +
+            '<td class="n" style="color:var(--bad)">-' + fmtEur(round2(x.penal + x.valesDesconto)) + '</td>' +
+            '<td class="n"><strong>' + fmtEur(x.aPagar) + '</strong></td>' +
+            '<td class="n">' + fmtEur(x.despesasEmpresaEq) + '</td></tr>'
+          ).join('') + '</tbody></table></div></div>';
+      } else if (kd === 'lucro') {
+        kpiDrillEl.innerHTML = '<div class="drill-panel">' +
+          '<div class="row" style="justify-content:space-between"><h3>Demonstração de Resultados · ' + esc(mesLabel(S.mes)) + '</h3>' +
+          '<div class="row"><a href="#financeiro" class="btn sm pri">Gerir Encargos Empresa</a><button type="button" class="btn sm" data-act="toggle-kpi-drill" data-k="">Fechar</button></div></div>' +
+          '<div style="display:grid;gap:8px">' +
+          '<div class="pl-row"><span>(+) Total a Receber das Empreiteiras</span><strong style="color:var(--info)">' + fmtEur(fin.totalEmp) + '</strong></div>' +
+          '<div class="pl-row"><span>(−) Pagamento Líquido às Equipas (Serviços/Salários + Bonif. − Penal. − Vales)</span><strong>− ' + fmtEur(fin.totalPagar) + '</strong></div>' +
+          (fin.totalVales > 0 ? '<div class="pl-row"><span>(−) Vales / Adiantamentos já pagos às Equipas</span><strong>− ' + fmtEur(fin.totalVales) + '</strong></div>' : '') +
+          '<div class="pl-row"><span>(−) Despesas das Equipas (Combustível, Seg. Social, Encargos Fixos &amp; %)</span><strong>− ' + fmtEur(fin.totalDespEquipasEmp) + '</strong></div>' +
+          '<div class="pl-row" style="border-top:1px dashed var(--line)"><span><strong>(=) Lucro Bruto Operacional</strong></span><strong style="color:' + (fin.lucroBruto >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + fmtEur(fin.lucroBruto) + ' (' + (fin.margemBrutaPct != null ? fin.margemBrutaPct.toFixed(1) + '%' : '—') + ')</strong></div>' +
+          '<div class="pl-row"><span>(−) Encargos &amp; Custos Fixos da Empresa (Contabilista, Renda, SS Empresa, Aleatórias)</span><strong style="color:var(--bad)">− ' + fmtEur(fin.custos.total) + '</strong></div>' +
+          '<div class="pl-row total"><span>(=) Lucro Líquido Real da Empresa</span><span style="color:' + (fin.lucroLiquido >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + fmtEur(fin.lucroLiquido) + ' (' + (fin.margemLiqPct != null ? fin.margemLiqPct.toFixed(1) + '%' : '—') + ')</span></div>' +
+          '</div></div>';
+      } else if (kd === 'qualidade') {
+        kpiDrillEl.innerHTML = '<div class="drill-panel">' +
+          '<div class="row" style="justify-content:space-between"><h3>Detalhe · Qualidade, Bonificações &amp; Penalizações</h3>' +
+          '<div class="row"><a href="#penalizacoes" class="btn sm pri">Abrir Aba Penalizações →</a><button type="button" class="btn sm" data-act="toggle-kpi-drill" data-k="">Fechar</button></div></div>' +
+          '<div class="bp-grid">' +
+          '<div class="bonus-box"><strong style="color:var(--ok)">Total Bonificações (+ ' + fmtEur(fin.totalBonif) + ')</strong>' +
+          fin.equipas.filter(x => x.bonif > 0).map(x => '<div class="bp-row"><span>' + esc(x.e.nome) + '</span><strong style="color:var(--ok)">+' + fmtEur(x.bonif) + '</strong></div>').join('') +
+          (!fin.equipas.some(x => x.bonif > 0) ? '<span class="small muted">Sem bonificações neste mês.</span>' : '') + '</div>' +
+          '<div class="penal-box"><strong style="color:var(--bad)">Total Penalizações (− ' + fmtEur(fin.totalPenal) + ')</strong>' +
+          fin.equipas.filter(x => x.penal > 0).map(x => '<div class="bp-row"><span>' + esc(x.e.nome) + '</span><strong style="color:var(--bad)">-' + fmtEur(x.penal) + '</strong></div>').join('') +
+          (!fin.equipas.some(x => x.penal > 0) ? '<span class="small muted">Sem penalizações neste mês.</span>' : '') + '</div>' +
+          '</div></div>';
+      }
+    }
 
     // Banner opcional de Lucro Líquido Estimado quando há custos operacionais lançados
     const saudeEl = $('#painel-saude');
@@ -2221,9 +2362,29 @@
       }
     }
 
-    // 2. Gráficos Dinâmicos (Barras Agrupadas + Donut)
+    // 2. Gráficos Dinâmicos (Barras Agrupadas + Donut) + Extrato Clicável
     if ($('#painel-chart-main')) $('#painel-chart-main').innerHTML = renderGroupedFinancialChart(fin, filEmp, filTec);
     if ($('#painel-chart-donut')) $('#painel-chart-donut').innerHTML = renderDonutFinanceiroAdmin(fin);
+    const cdEl = $('#painel-chart-drill');
+    if (cdEl) {
+      if (S.chartDrill && S.chartDrill.type === 'equipa') {
+        const eqItem = fin.equipas.find(x => x.e.nif === S.chartDrill.key);
+        if (eqItem) {
+          cdEl.innerHTML = '<div class="drill-panel">' +
+            '<div class="row" style="justify-content:space-between"><h3>Extrato Rápido · ' + esc(eqItem.e.nome) + ' (' + esc(mesLabel(S.mes)) + ')</h3>' +
+            '<div class="row"><button type="button" class="btn sm" data-act="abrir-desp-equipas" data-nif="' + esc(eqItem.e.nif) + '">Despesas</button>' +
+            '<button type="button" class="btn sm" data-act="close-chart-drill">Fechar</button></div></div>' +
+            '<div class="kpis">' +
+            '<div class="kpi"><div class="l">Empreiteira Paga</div><div class="v" style="color:var(--info)">' + fmtEur(eqItem.pagoEmp) + '</div><div class="s">' + eqItem.wosQtd + ' WOs</div></div>' +
+            '<div class="kpi"><div class="l">A Pagar à Equipa</div><div class="v" style="color:var(--accent)">' + fmtEur(eqItem.aPagar) + '</div><div class="s">Base: ' + fmtEur(eqItem.servicosEq) + '</div></div>' +
+            '<div class="kpi"><div class="l">Despesas Equipa</div><div class="v">' + fmtEur(eqItem.despesasEmpresaEq) + '</div><div class="s">Comb.: ' + fmtEur(eqItem.desp.combustivel) + ' · SS: ' + fmtEur(eqItem.desp.segSocial) + '</div></div>' +
+            '<div class="kpi"><div class="l">Lucro Real</div><div class="v" style="color:' + (eqItem.lucroBruto >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + fmtEur(eqItem.lucroBruto) + '</div><div class="s">' + (eqItem.margemPct != null ? eqItem.margemPct.toFixed(1) + '% margem' : '—') + '</div></div>' +
+            '</div></div>';
+        } else cdEl.innerHTML = '';
+      } else {
+        cdEl.innerHTML = '';
+      }
+    }
 
     // 3. Tabela Financeira Detalhada por Equipa (com Detalhe expandível código a código!)
     const linhas = fin.equipas.slice().sort((a, b) => (b.pagoEmp || b.aPagar) - (a.pagoEmp || a.aPagar));
@@ -2306,6 +2467,40 @@
       }
       if (topPen) {
         feed.push({ cls: 'bad', title: 'Maior penalização: ' + topPen.e.nome, sub: '-' + fmtEur(topPen.penal) + ' em penalizações registadas neste mês.' });
+      }
+      // Alertas Inteligentes de Combustível acima da média & Peso Custo / Faturação
+      const eqsComComb = linhas.filter(x => x.desp.combustivel > 0);
+      if (eqsComComb.length >= 2) {
+        const mediaComb = round2(eqsComComb.reduce((s, x) => s + x.desp.combustivel, 0) / eqsComComb.length);
+        eqsComComb.forEach(x => {
+          const difPct = mediaComb > 0 ? ((x.desp.combustivel - mediaComb) / mediaComb) * 100 : 0;
+          if (difPct >= 15) {
+            feed.push({
+              cls: 'bad',
+              title: 'Alerta Combustível Alto: ' + x.e.nome,
+              sub: fmtEur(x.desp.combustivel) + ' (+' + Math.round(difPct) + '% acima da média de ' + fmtEur(mediaComb) + ')' +
+                (x.ratioCombFat != null ? (' · ' + x.ratioCombFat.toFixed(1) + '% da faturação') : '')
+            });
+          }
+        });
+      }
+      const maiorCustoFat = linhas.filter(x => x.ratioCustoFat != null && x.despesasEmpresaEq > 0).sort((a, b) => b.ratioCustoFat - a.ratioCustoFat)[0];
+      if (maiorCustoFat) {
+        feed.push({
+          cls: maiorCustoFat.ratioCustoFat >= 25 ? 'warn' : 'info',
+          title: 'Maior peso de custo / faturação: ' + maiorCustoFat.e.nome,
+          sub: fmtEur(maiorCustoFat.despesasEmpresaEq) + ' de despesas representam ' + maiorCustoFat.ratioCustoFat.toFixed(1) + '% da faturação (' + fmtEur(maiorCustoFat.pagoEmp) + ').'
+        });
+      }
+      // Alerta automático de WOs com mais de 5 meses para arquivar no Notion
+      const cutoff5m = shiftMonthIso(agoraTs().slice(0, 7), -5);
+      const oldWosCnt = S.wos.filter(w => w.data && w.data.slice(0, 7) < cutoff5m).length;
+      if (oldWosCnt > 0) {
+        feed.push({
+          cls: 'warn',
+          title: oldWosCnt + ' WO(s) com mais de 5 meses no Notion',
+          sub: 'Pode arquivar estas WOs antigas em WOs → "Arquivar > 5 Meses" mantendo os resumos dos autos intactos.'
+        });
       }
       if (fin.statsWos.pvd > 0) {
         feed.push({ cls: 'warn', title: fin.statsWos.pvd + ' WO(s) por validar', sub: 'Aguardam conferência no auto mensal.' });
@@ -2430,6 +2625,14 @@
           esc(u.nome) + ' (' + esc(u.empreiteira || 'Wondercom') + ')' + (dU.totalDespesas > 0 ? (' · ' + fmtEur(dU.totalDespesas)) : '') + '</option>';
       }).join('') + '</select></div>' +
 
+      (function() {
+        const avisos = [];
+        if (cfg.contrato === 'fixo' && cfg.encargosFixos > 0) avisos.push('Encargos Fixos no Perfil: <strong>' + fmtEur(cfg.encargosFixos) + '</strong>');
+        (cfg.despesasPct || []).forEach(d => avisos.push(esc(d.desc) + ': <strong>' + d.pct + '%</strong> (' + (d.base === 'empreiteira' ? 'sobre Empreiteira' : 'sobre Equipa') + ' · ' + (d.impact === 'equipa' ? 'Desconta Equipa' : 'Custo Empresa') + ')'));
+        return avisos.length
+          ? '<div class="msg warn"><strong>Aviso Anti-Duplicação:</strong> Esta equipa já tem encargos automáticos ativos no perfil (' + avisos.join(' · ') + '). Não volte a lançar o mesmo valor abaixo para evitar duplicidade.</div>'
+          : '';
+      })() +
       '<div class="cfg-box">' +
       '<div class="row" style="justify-content:space-between"><strong>Despesas Fixas &amp; Vales da Equipa</strong>' + contratoBadge(cfg.contrato) + '</div>' +
       '<div class="grid-form">' +
@@ -3913,6 +4116,18 @@
         if (rAj.savedMap) Object.assign(S.autoAjustes, rAj.savedMap);
       }
 
+      // Limpar automaticamente WOs duplicadas no mês conferido para ficar 1 único registo validado
+      let dedupRemoved = 0;
+      try {
+        elRes.innerHTML = '<div class="msg info">A verificar e limpar WOs duplicadas no Notion…</div>';
+        const rDup = await apiCall('dedupeWos', { ym: S.mes });
+        dedupRemoved = Number(rDup.archivedCount || 0);
+        if (Array.isArray(rDup.archivedPageIds) && rDup.archivedPageIds.length) {
+          const rmSet = new Set(rDup.archivedPageIds);
+          S.wos = S.wos.filter(w => !rmSet.has(w.pageId));
+        }
+      } catch (e) {}
+
       renderAll();
       renderAutoEmpreiteiraUI();
       const avisoApi = backendDesatualizado
@@ -3921,7 +4136,7 @@
       elRes.innerHTML = '<div class="msg ok"><strong>Auto da Empreiteira aplicado com sucesso!</strong> ' +
         valCount + ' WO(s) validadas' +
         (desvalCount ? ', ' + desvalCount + ' WO(s) desvalidadas' : '') +
-        (ajustesSync.length ? ' e bonificações/penalizações gravadas para ' + ajustesSync.length + ' equipa(s)' : '') +
+        (ajustesSync.length ? ' e bonificações/penalizações gravadas para ' + ajustesSync.length + ' equipa(s)' : '') + (dedupRemoved > 0 ? ' · ' + dedupRemoved + ' WO(s) duplicada(s) removida(s)' : '') +
         '. <button type="button" class="btn sm" style="margin-left:10px" data-act="auto-sub" data-sub="resumo">Ver Autos das Equipas →</button></div>' + avisoApi;
       setSyncMsg('Conferência, bonificações e penalizações gravadas no Notion.', 'ok');
     } catch (err) {
@@ -4462,6 +4677,22 @@
           '<div class="field"><label>Suporte / Adicional (€)</label><input id="te-vs-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + cfg.valores.sup_add + '"></div>' +
           '</div>' +
           '<div class="small muted">Contrato por Valor Fixo (€): sem acréscimo de Pós-Horário (+25%) nem de Sábado (+50%).</div>' +
+          '</div>' +
+
+          '<div class="cfg-box">' +
+          '<div class="row" style="justify-content:space-between"><strong>Despesas Fixas Percentuais (%)</strong>' +
+          '<button type="button" class="btn sm pri" data-act="add-cfg-pct" data-nif="' + esc(u.nif) + '">+ Adicionar Despesa %</button></div>' +
+          (function() {
+            const listaPct = S.cfgTempPct[u.nif] !== undefined ? S.cfgTempPct[u.nif] : (cfg.despesasPct || []);
+            if (!listaPct.length) return '<div class="small muted">Ex.: Segurança Social 23,75% (Custo Empresa) ou Retenção 10% (Desconta Equipa). Aplicado automaticamente todos os meses.</div>';
+            return '<div style="display:grid;gap:6px">' + listaPct.map((dp, idx) =>
+              '<div class="wo-transfer-row">' +
+              '<div><strong>' + esc(dp.desc) + '</strong> · <strong>' + dp.pct + '%</strong> sobre ' + (dp.base === 'empreiteira' ? 'Empreiteira' : 'Equipa') + ' · ' +
+              pill(dp.impact === 'equipa' ? 'warn' : 'info', dp.impact === 'equipa' ? 'Desconta Equipa' : 'Custo Empresa') + '</div>' +
+              '<button type="button" class="btn sm danger" data-act="rem-cfg-pct" data-nif="' + esc(u.nif) + '" data-i="' + idx + '">×</button>' +
+              '</div>'
+            ).join('') + '</div>';
+          })() +
           '</div>' +
 
           '<div class="cfg-box">' +
@@ -5274,18 +5505,240 @@
     if (sel) sel.addEventListener('change', e => { S.relMes = e.target.value; renderRelatorioTecnico(); });
   }
 
+
+  /* ---------- Nova Aba: Gestão Financeira da Empresa (Encargos & Histórico Completo) ---------- */
+  const CATS_FIN_EMP = [
+    'Segurança Social Empresa',
+    'Contabilista',
+    'Renda / Escritório',
+    'Frota / Seguros',
+    'Impostos / IVA',
+    'Ferramentas / Material',
+    'Despesas Aleatórias'
+  ];
+
+  function renderFinanceiroEmpresa() {
+    const el = $('#fin-emp-body');
+    if (!el || !S.user || S.user.papel !== 'escritorio') return;
+    const ym = S.mes;
+    const prevYm = shiftMonthIso(ym, -1);
+    const listaMes = getFinEmpresaMes(ym);
+    const prevRecorrentes = getFinEmpresaMes(prevYm).filter(x => x.recorrente);
+    const finMes = calcularResumoFinanceiroMes(ym, '', '');
+
+    // Construir histórico unificado (Empresa + Equipas) de todos os meses
+    const histRows = [];
+    const allYms = new Set([ym]);
+    Object.keys(S.finEmpresa || {}).forEach(k => allYms.add(k));
+    Object.keys((S.globalCfg && S.globalCfg.despesasEquipas) || {}).forEach(k => allYms.add(k));
+    Object.keys((S.globalCfg && S.globalCfg.custosMensais) || {}).forEach(k => allYms.add(k));
+
+    Array.from(allYms).sort().reverse().forEach(m => {
+      getFinEmpresaMes(m).forEach(it => {
+        histRows.push({ ym: m, data: it.data, tipo: 'Empresa', origem: 'Empresa', categoria: it.categoria, desc: it.desc, valor: it.valor, recorrente: it.recorrente });
+      });
+      const cm = (S.globalCfg && S.globalCfg.custosMensais && S.globalCfg.custosMensais[m]) || null;
+      if (cm) {
+        [['Combustível Geral', cm.combustivel], ['Carrinhas / Frota', cm.frota], ['Renda / Escritório', cm.renda], ['Outros Custos', cm.outros]].forEach(([lbl, v]) => {
+          if (Number(v) > 0) histRows.push({ ym: m, data: m + '-01', tipo: 'Empresa', origem: 'Custos Operacionais', categoria: lbl, desc: cm.nota || lbl, valor: round2(Number(v)), recorrente: false });
+        });
+      }
+      const deM = (S.globalCfg && S.globalCfg.despesasEquipas && S.globalCfg.despesasEquipas[m]) || {};
+      Object.keys(deM).forEach(nif => {
+        const d = deM[nif], eqN = eqCurto(nif);
+        if (Number(d.combustivel) > 0) histRows.push({ ym: m, data: m + '-01', tipo: 'Equipa', origem: eqN, categoria: 'Combustível Equipa', desc: d.nota || 'Combustível', valor: round2(Number(d.combustivel)), recorrente: false });
+        if (Number(d.segSocial) > 0) histRows.push({ ym: m, data: m + '-01', tipo: 'Equipa', origem: eqN, categoria: 'Segurança Social Equipa', desc: 'Segurança Social', valor: round2(Number(d.segSocial)), recorrente: false });
+        if (Number(d.vales) > 0) histRows.push({ ym: m, data: m + '-01', tipo: 'Equipa', origem: eqN, categoria: 'Vales Extras', desc: 'Vale / Adiantamento (Desconta Equipa)', valor: round2(Number(d.vales)), recorrente: false });
+        (d.extras || []).forEach(ex => {
+          if (Number(ex.valor) > 0) histRows.push({ ym: m, data: m + '-01', tipo: 'Equipa', origem: eqN, categoria: ex.descontaEquipa ? 'Desconto Equipa' : 'Despesa Extra Equipa', desc: ex.desc, valor: round2(Number(ex.valor)), recorrente: false });
+        });
+      });
+    });
+
+    const histFiltrado = histRows.filter(r =>
+      (S.finHistMes === 'todos' || r.ym === S.finHistMes) &&
+      (S.finHistTipo === 'todos' || r.tipo.toLowerCase() === S.finHistTipo)
+    );
+    const totalHist = round2(histFiltrado.reduce((s, x) => s + x.valor, 0));
+
+    el.innerHTML =
+      '<div class="kpi-glass-grid">' +
+        '<div class="kpi-glass blue"><div class="kpi-g-top"><span class="kpi-g-lbl">Receita Bruta (' + esc(mesLabel(ym)) + ')</span></div><div class="kpi-g-val">' + fmtEur(finMes.totalEmp) + '</div><div class="kpi-g-foot"><span>Total das empreiteiras</span></div></div>' +
+        '<div class="kpi-glass orange"><div class="kpi-g-top"><span class="kpi-g-lbl">Encargos Empresa (' + esc(mesLabel(ym)) + ')</span></div><div class="kpi-g-val">' + fmtEur(finMes.custos.total) + '</div><div class="kpi-g-foot"><span>' + listaMes.length + ' lançamento(s)</span></div></div>' +
+        '<div class="kpi-glass amber"><div class="kpi-g-top"><span class="kpi-g-lbl">Despesas das Equipas</span></div><div class="kpi-g-val">' + fmtEur(finMes.totalDespEquipasEmp) + '</div><div class="kpi-g-foot"><span>Comb., SS, Encargos &amp; %</span></div></div>' +
+        '<div class="kpi-glass green"><div class="kpi-g-top"><span class="kpi-g-lbl">Lucro Líquido Real</span></div><div class="kpi-g-val" style="color:' + (finMes.lucroLiquido >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + fmtEur(finMes.lucroLiquido) + '</div><div class="kpi-g-foot">' + pill(finMes.lucroLiquido >= 0 ? 'ok' : 'bad', finMes.margemLiqPct != null ? (finMes.margemLiqPct.toFixed(1) + '% margem líq.') : '—') + '</div></div>' +
+      '</div>' +
+
+      '<div class="panel">' +
+        '<div class="panel-head">' +
+          '<div><h2>Registar Encargo / Despesa da Empresa · ' + esc(mesLabel(ym)) + '</h2>' +
+          '<span class="small muted">Segurança Social da empresa, contabilista, renda, seguros, impostos ou despesas aleatórias.</span></div>' +
+          (prevRecorrentes.length ? '<button type="button" class="btn sm" data-act="copiar-fin-recorrentes">Copiar ' + prevRecorrentes.length + ' Recorrente(s) de ' + esc(mesLabel(prevYm)) + '</button>' : '') +
+        '</div>' +
+        '<div class="grid-form">' +
+          '<div class="field"><label for="fe-cat">Categoria</label><select id="fe-cat">' + CATS_FIN_EMP.map(c => '<option>' + esc(c) + '</option>').join('') + '</select></div>' +
+          '<div class="field"><label for="fe-desc">Descrição</label><input id="fe-desc" type="text" placeholder="Ex.: Honorários Contabilista / SS Mensal"></div>' +
+          '<div class="field"><label for="fe-val">Valor (€)</label><input id="fe-val" type="number" step="0.5" min="0" placeholder="0,00"></div>' +
+          '<div class="field"><label for="fe-data">Data</label><input id="fe-data" type="date" value="' + esc(ym + '-' + pad(new Date().getDate(), 2)) + '"></div>' +
+          '<div class="field"><label class="row small" style="cursor:pointer;color:var(--fg);padding-top:10px"><input id="fe-rec" type="checkbox" style="min-height:18px;width:18px"> Despesa Recorrente (mensal)</label></div>' +
+          '<div class="row"><button type="button" class="btn pri" data-act="add-fin-empresa" id="btn-add-fe">+ Adicionar Encargo</button></div>' +
+        '</div>' +
+        '<div id="fe-msg" style="margin-top:10px"></div>' +
+        '<div class="hr"></div>' +
+        '<h3 style="margin-bottom:10px">Encargos Lançados em ' + esc(mesLabel(ym)) + ' (' + fmtEur(finMes.custos.encargosTotal) + ')</h3>' +
+        (listaMes.length
+          ? '<div class="tw"><table><thead><tr><th>Data</th><th>Categoria</th><th>Descrição</th><th>Tipo</th><th class="n">Valor (€)</th><th></th></tr></thead><tbody>' +
+            listaMes.map((it, idx) =>
+              '<tr><td class="num">' + esc(fmtData(it.data)) + '</td><td>' + pill('info', it.categoria) + '</td><td><strong>' + esc(it.desc) + '</strong></td>' +
+              '<td>' + (it.recorrente ? pill('ok', 'Recorrente') : '<span class="small muted">Pontual</span>') + '</td>' +
+              '<td class="n"><strong>' + fmtEur(it.valor) + '</strong></td>' +
+              '<td class="n"><button type="button" class="btn sm danger" data-act="rem-fin-empresa" data-i="' + idx + '">Remover</button></td></tr>'
+            ).join('') + '</tbody></table></div>'
+          : '<p class="empty">Ainda sem encargos da empresa lançados para ' + esc(mesLabel(ym)) + '.</p>') +
+      '</div>' +
+
+      '<div class="panel">' +
+        '<div class="panel-head">' +
+          '<div><h2>Histórico Completo de Gastos (Empresa + Equipas)</h2><span class="small muted">Total filtrado: <strong>' + fmtEur(totalHist) + '</strong> (' + histFiltrado.length + ' registo(s))</span></div>' +
+          '<div class="row">' +
+            '<select id="fh-mes" style="min-height:34px;padding:4px 10px;font-size:12.5px">' +
+            '<option value="todos"' + (S.finHistMes === 'todos' ? ' selected' : '') + '>Todos os meses</option>' +
+            Array.from(allYms).sort().reverse().map(m => '<option value="' + m + '"' + (S.finHistMes === m ? ' selected' : '') + '>' + mesLabel(m) + '</option>').join('') +
+            '</select>' +
+            '<select id="fh-tipo" style="min-height:34px;padding:4px 10px;font-size:12.5px">' +
+            '<option value="todos"' + (S.finHistTipo === 'todos' ? ' selected' : '') + '>Empresa + Equipas</option>' +
+            '<option value="empresa"' + (S.finHistTipo === 'empresa' ? ' selected' : '') + '>Só Empresa</option>' +
+            '<option value="equipa"' + (S.finHistTipo === 'equipa' ? ' selected' : '') + '>Só Equipas</option>' +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        (histFiltrado.length
+          ? '<div class="tw"><table><thead><tr><th>Mês</th><th>Origem</th><th>Categoria</th><th>Descrição</th><th class="n">Valor (€)</th></tr></thead><tbody>' +
+            histFiltrado.slice(0, 120).map(r =>
+              '<tr><td class="num">' + esc(mesLabel(r.ym)) + '</td><td>' + pill(r.tipo === 'Empresa' ? 'info' : 'warn', r.origem) + '</td><td>' + esc(r.categoria) + '</td><td>' + esc(r.desc) + '</td><td class="n"><strong>' + fmtEur(r.valor) + '</strong></td></tr>'
+            ).join('') + '</tbody></table></div>'
+          : '<p class="empty">Sem gastos registados para este filtro.</p>') +
+      '</div>';
+
+    if ($('#fh-mes')) $('#fh-mes').addEventListener('change', e => { S.finHistMes = e.target.value; renderFinanceiroEmpresa(); });
+    if ($('#fh-tipo')) $('#fh-tipo').addEventListener('change', e => { S.finHistTipo = e.target.value; renderFinanceiroEmpresa(); });
+  }
+
+  /* ---------- Nova Aba: Penalizações (Ranking Equipas & Motivos) ---------- */
+  function renderPenalizacoes() {
+    const el = $('#pen-body');
+    if (!el || !S.user || S.user.papel !== 'escritorio') return;
+    const per = S.penPeriodo || 'mes';
+    const empFil = S.penEmp || '';
+
+    const keys = Object.keys(S.autoAjustes || {}).filter(k => {
+      const [ym] = k.split('|');
+      return per === 'todos' ? true : ym === S.mes;
+    });
+
+    const porEquipa = new Map();
+    const porMotivo = new Map();
+    let totalPenalGeral = 0, totalOcorrencias = 0;
+
+    keys.forEach(k => {
+      const [ym, nif] = k.split('|');
+      const a = S.autoAjustes[k];
+      if (!a || !Array.isArray(a.penalizacoes) || !a.penalizacoes.length) return;
+      const u = getEquipaByNif(nif);
+      const empNome = (u && u.empreiteira) || a.empreiteira || 'Outra';
+      if (empFil && empNome !== empFil) return;
+
+      if (!porEquipa.has(nif)) {
+        porEquipa.set(nif, { nif, nome: u ? u.nome : nif, emp: empNome, total: 0, qtd: 0, itens: [] });
+      }
+      const g = porEquipa.get(nif);
+      a.penalizacoes.forEach(p => {
+        const val = round2(Math.abs(Number(p.valor || 0)));
+        if (val <= 0) return;
+        const mQ = String(p.desc || '').match(/\((\d+)x\)/);
+        const q = mQ ? Number(mQ[1]) : 1;
+        g.total = round2(g.total + val);
+        g.qtd += q;
+        g.itens.push({ ym, desc: p.desc, valor: val });
+        totalPenalGeral = round2(totalPenalGeral + val);
+        totalOcorrencias += q;
+
+        const motKey = String(p.desc || 'Penalização').replace(/\s*\(\d+x\)\s*$/, '').trim();
+        if (!porMotivo.has(motKey)) porMotivo.set(motKey, { desc: motKey, total: 0, qtd: 0, equipas: new Set() });
+        const pm = porMotivo.get(motKey);
+        pm.total = round2(pm.total + val);
+        pm.qtd += q;
+        pm.equipas.add(g.nome);
+      });
+    });
+
+    const rankEq = Array.from(porEquipa.values()).sort((a, b) => b.total - a.total);
+    const rankMot = Array.from(porMotivo.values()).sort((a, b) => b.total - a.total);
+    const maxEq = rankEq.length ? rankEq[0].total : 1;
+    const topEq = rankEq[0] || null;
+
+    el.innerHTML =
+      '<div class="panel" style="padding:16px 20px">' +
+        '<div class="toolbar" style="justify-content:space-between;align-items:center">' +
+          '<div><h2>Painel de Penalizações</h2><span class="small muted">Identifique quais equipas estão a sofrer mais penalizações e os motivos recorrentes.</span></div>' +
+          '<div class="row">' +
+            '<div class="seg-tabs">' +
+              '<button type="button" class="seg-btn' + (per === 'mes' ? ' on' : '') + '" data-act="pen-per" data-per="mes">' + esc(mesLabel(S.mes)) + '</button>' +
+              '<button type="button" class="seg-btn' + (per === 'todos' ? ' on' : '') + '" data-act="pen-per" data-per="todos">Acumulado (Todos)</button>' +
+            '</div>' +
+            '<select id="pen-emp-sel" style="min-height:36px;padding:5px 10px">' +
+              '<option value="">Todas as empreiteiras</option>' +
+              S.empreiteiras.map(em => '<option value="' + esc(em) + '"' + (empFil === em ? ' selected' : '') + '>' + esc(em) + '</option>').join('') +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="kpi-glass-grid">' +
+        '<div class="kpi-glass orange"><div class="kpi-g-top"><span class="kpi-g-lbl">Total Penalizado</span></div><div class="kpi-g-val" style="color:var(--bad)">-' + fmtEur(totalPenalGeral) + '</div><div class="kpi-g-foot"><span>' + (per === 'mes' ? esc(mesLabel(S.mes)) : 'Todos os meses') + '</span></div></div>' +
+        '<div class="kpi-glass amber"><div class="kpi-g-top"><span class="kpi-g-lbl">Ocorrências</span></div><div class="kpi-g-val">' + totalOcorrencias + '</div><div class="kpi-g-foot"><span>' + rankEq.length + ' equipa(s) afetada(s)</span></div></div>' +
+        '<div class="kpi-glass blue"><div class="kpi-g-top"><span class="kpi-g-lbl">Equipa Mais Penalizada</span></div><div class="kpi-g-val" style="font-size:20px">' + esc(topEq ? topEq.nome : 'Nenhuma') + '</div><div class="kpi-g-foot"><span>' + (topEq ? ('-' + fmtEur(topEq.total) + ' (' + topEq.qtd + 'x)') : 'Sem penalizações') + '</span></div></div>' +
+        '<div class="kpi-glass green"><div class="kpi-g-top"><span class="kpi-g-lbl">Principal Motivo</span></div><div class="kpi-g-val" style="font-size:15px;line-height:1.25">' + esc(rankMot[0] ? rankMot[0].desc.slice(0, 48) : 'Nenhum') + '</div><div class="kpi-g-foot"><span>' + (rankMot[0] ? ('-' + fmtEur(rankMot[0].total)) : '—') + '</span></div></div>' +
+      '</div>' +
+
+      '<div class="cols">' +
+        '<div class="panel"><div class="panel-head"><h2>Ranking · Equipas Mais Penalizadas</h2></div>' +
+        (rankEq.length
+          ? '<div class="stack" style="gap:14px">' + rankEq.map(g =>
+              '<div class="cfg-box" style="padding:14px 16px">' +
+              '<div class="row" style="justify-content:space-between"><div><strong>' + esc(g.nome) + '</strong> ' + pill('info', g.emp) + ' <span class="small muted">· ' + g.qtd + ' ocorrência(s)</span></div><strong style="color:var(--bad);font-size:15px">-' + fmtEur(g.total) + '</strong></div>' +
+              '<div class="hbar-track"><div class="hbar-fill bad" style="width:' + Math.max(6, Math.round((g.total / maxEq) * 100)) + '%"></div></div>' +
+              '<div style="display:grid;gap:4px">' + g.itens.map(it => '<div class="bp-row"><span>' + (per === 'todos' ? '<span class="muted small">' + esc(mesLabel(it.ym)) + ' · </span>' : '') + esc(it.desc) + '</span><strong style="color:var(--bad)">-' + fmtEur(it.valor) + '</strong></div>').join('') + '</div>' +
+              '</div>'
+            ).join('') + '</div>'
+          : '<p class="empty">Nenhuma equipa com penalizações neste período.</p>') +
+        '</div>' +
+
+        '<div class="panel"><div class="panel-head"><h2>Motivos / Códigos Mais Frequentes</h2></div>' +
+        (rankMot.length
+          ? '<div class="tw"><table><thead><tr><th>Código / Motivo</th><th class="n">Qtd</th><th class="n">Total (€)</th></tr></thead><tbody>' +
+            rankMot.map(m => '<tr><td><strong>' + esc(m.desc) + '</strong><div class="small muted">Equipas: ' + esc(Array.from(m.equipas).join(', ')) + '</div></td><td class="n">' + m.qtd + '</td><td class="n" style="color:var(--bad)"><strong>-' + fmtEur(m.total) + '</strong></td></tr>').join('') +
+            '</tbody></table></div>'
+          : '<p class="empty">Sem códigos de penalização registados.</p>') +
+        '</div>' +
+      '</div>';
+
+    if ($('#pen-emp-sel')) $('#pen-emp-sel').addEventListener('change', e => { S.penEmp = e.target.value; renderPenalizacoes(); });
+  }
+
+
   /* ---------- Orquestração ---------- */
   function renderAll() {
     atualizarBadges();
     if (!S.user) return;
     if (S.user.papel === 'escritorio') {
-      renderPainel(); renderLista(); renderDetalhe(); renderEquip();
+      renderPainel(); renderFinanceiroEmpresa(); renderPenalizacoes(); renderLista(); renderDetalhe(); renderEquip();
       renderAutos(); renderAutoEmpreiteiraUI(); renderTecnicos(); renderConfigEquipas();
     } else {
       renderNova(); renderMinhas(); renderPendencias(); renderRelatorioTecnico();
     }
   }
-  const VISTAS = { escritorio: ['painel', 'wos', 'equipamentos', 'autos', 'tecnicos', 'config'], tecnico: ['nova', 'minhas', 'pendencias', 'relatorio'] };
+  const VISTAS = { escritorio: ['painel', 'financeiro', 'penalizacoes', 'wos', 'equipamentos', 'autos', 'tecnicos', 'config'], tecnico: ['nova', 'minhas', 'pendencias', 'relatorio'] };
   function vista() {
     if (!S.user) return;
     const ok = VISTAS[S.user.papel], h = (location.hash || '').slice(1), v = ok.includes(h) ? h : ok[0];
@@ -5437,7 +5890,140 @@
       if (/^\d{4}-\d{2}$/.test(ym)) { S.mes = ym; popularSelects(); renderAll(); }
       return;
     }
-    if (act === 'toggle-fin-det') { S.finDetalheNif = S.finDetalheNif === el.dataset.nif ? null : el.dataset.nif; return renderPainel(); }
+    if (act === 'toggle-fin-det') {
+      const nifClick = el.dataset.nif;
+      S.finDetalheNif = S.finDetalheNif === nifClick ? null : nifClick;
+      S.chartDrill = S.finDetalheNif ? { type: 'equipa', key: S.finDetalheNif } : null;
+      return renderPainel();
+    }
+    if (act === 'toggle-kpi-drill') {
+      const k = el.dataset.k || '';
+      S.kpiDrill = (!k || S.kpiDrill === k) ? null : k;
+      return renderPainel();
+    }
+    if (act === 'close-chart-drill') { S.chartDrill = null; return renderPainel(); }
+    if (act === 'pen-per') { S.penPeriodo = el.dataset.per || 'mes'; return renderPenalizacoes(); }
+    if (act === 'add-cfg-pct') {
+      const nif = el.dataset.nif;
+      const desc = prompt('Nome da despesa fixa percentual (ex.: Segurança Social, Retenção, Fundo Frota):');
+      if (!desc || !desc.trim()) return;
+      const pctStr = prompt('Percentagem (%) a aplicar todos os meses (ex.: 23,75 ou 10):', '10');
+      const pct = Math.abs(parseNumeroFlex(pctStr));
+      if (!pct || isNaN(pct) || pct > 100) return;
+      const sobreEmp = confirm('Base de cálculo:
+• OK = % sobre o valor pago pela EMPREITEIRA
+• Cancelar = % sobre o valor pago à EQUIPA / SALÁRIO');
+      const descEq = confirm('Impacto financeiro:
+• OK = DESCONTA do pagamento da Equipa
+• Cancelar = CUSTO da Empresa (abate no lucro)');
+      const cur = S.cfgTempPct[nif] !== undefined ? S.cfgTempPct[nif].slice() : (getTeamCfg(nif).despesasPct || []).slice();
+      cur.push({ desc: desc.trim().slice(0, 50), pct: round2(pct), base: sobreEmp ? 'empreiteira' : 'equipa', impact: descEq ? 'equipa' : 'empresa' });
+      S.cfgTempPct[nif] = cur;
+      return renderConfigEquipas();
+    }
+    if (act === 'rem-cfg-pct') {
+      const nif = el.dataset.nif, idx = parseInt(el.dataset.i, 10);
+      const cur = S.cfgTempPct[nif] !== undefined ? S.cfgTempPct[nif].slice() : (getTeamCfg(nif).despesasPct || []).slice();
+      if (!isNaN(idx)) cur.splice(idx, 1);
+      S.cfgTempPct[nif] = cur;
+      return renderConfigEquipas();
+    }
+    if (act === 'add-fin-empresa') {
+      const out = $('#fe-msg'), btn = $('#btn-add-fe');
+      const cat = $('#fe-cat').value, desc = ($('#fe-desc').value || '').trim() || cat;
+      const valor = round2(parseFloat($('#fe-val').value) || 0);
+      const data = $('#fe-data').value || (S.mes + '-01');
+      const recorrente = Boolean($('#fe-rec').checked);
+      if (valor <= 0) return msgTxt(out, 'bad', 'Indique um valor maior que 0 €.');
+      const lista = getFinEmpresaMes(S.mes).slice();
+      lista.push({ id: 'F' + Date.now(), data, categoria: cat, desc, valor, recorrente });
+      btn.disabled = true; msgTxt(out, 'info', 'A guardar encargo no Notion…');
+      try {
+        const res = await apiCall('saveFinEmpresa', { ym: S.mes, items: lista });
+        S.finEmpresa[S.mes] = res.items || lista;
+        renderAll();
+        setSyncMsg('Encargo da empresa guardado no Notion!', 'ok');
+      } catch (err) { btn.disabled = false; msgTxt(out, 'bad', err.message); }
+      return;
+    }
+    if (act === 'rem-fin-empresa') {
+      const idx = parseInt(el.dataset.i, 10);
+      if (isNaN(idx)) return;
+      const lista = getFinEmpresaMes(S.mes).slice();
+      lista.splice(idx, 1);
+      el.disabled = true;
+      try {
+        const res = await apiCall('saveFinEmpresa', { ym: S.mes, items: lista });
+        S.finEmpresa[S.mes] = res.items || lista;
+        renderAll();
+        setSyncMsg('Encargo removido do Notion.', 'ok');
+      } catch (err) { el.disabled = false; setSyncMsg(err.message, 'bad'); }
+      return;
+    }
+    if (act === 'copiar-fin-recorrentes') {
+      const prevYm = shiftMonthIso(S.mes, -1);
+      const recs = getFinEmpresaMes(prevYm).filter(x => x.recorrente);
+      if (!recs.length) return;
+      const atual = getFinEmpresaMes(S.mes).slice();
+      recs.forEach(r => {
+        if (!atual.some(a => a.categoria === r.categoria && a.desc === r.desc && a.valor === r.valor)) {
+          atual.push({ id: 'F' + Date.now() + Math.random().toString(36).slice(2, 5), data: S.mes + '-01', categoria: r.categoria, desc: r.desc, valor: r.valor, recorrente: true });
+        }
+      });
+      el.disabled = true;
+      try {
+        const res = await apiCall('saveFinEmpresa', { ym: S.mes, items: atual });
+        S.finEmpresa[S.mes] = res.items || atual;
+        renderAll();
+        setSyncMsg('Encargos recorrentes copiados para ' + mesLabel(S.mes) + '!', 'ok');
+      } catch (err) { el.disabled = false; setSyncMsg(err.message, 'bad'); }
+      return;
+    }
+    if (act === 'dedupe-wos') {
+      if (!confirm('Procurar e arquivar WOs duplicadas no Notion (mantendo 1 único registo validado por WO)?')) return;
+      el.disabled = true; setSyncMsg('A procurar e limpar WOs duplicadas no Notion…');
+      try {
+        let totRm = 0, guard = 0;
+        while (guard < 10) {
+          guard++;
+          const r = await apiCall('dedupeWos', {});
+          totRm += Number(r.archivedCount || 0);
+          if (Array.isArray(r.archivedPageIds) && r.archivedPageIds.length) {
+            const rmSet = new Set(r.archivedPageIds);
+            S.wos = S.wos.filter(w => !rmSet.has(w.pageId));
+          }
+          if (!r.remainingDuplicates) break;
+        }
+        renderAll();
+        setSyncMsg(totRm > 0 ? (totRm + ' WO(s) duplicada(s) arquivada(s) no Notion!') : 'Nenhuma WO duplicada encontrada.', 'ok');
+      } catch (err) { setSyncMsg('Erro ao limpar duplicadas: ' + err.message, 'bad'); }
+      finally { el.disabled = false; }
+      return;
+    }
+    if (act === 'purge-old-wos') {
+      if (!confirm('Arquivar no Notion todas as WOs com mais de 5 meses?
+
+Os relatórios resumidos dos autos mensais das equipas e o histórico financeiro NÃO serão apagados.')) return;
+      el.disabled = true; setSyncMsg('A arquivar WOs com mais de 5 meses no Notion…');
+      try {
+        let totArch = 0, guard = 0, cutoff = '';
+        while (guard < 15) {
+          guard++;
+          const r = await apiCall('purgeOldWos', { months: 5 });
+          cutoff = r.cutoffYm || cutoff;
+          totArch += Number(r.archivedCount || 0);
+          if (Array.isArray(r.archivedPageIds) && r.archivedPageIds.length) {
+            const rmSet = new Set(r.archivedPageIds);
+            S.wos = S.wos.filter(w => !rmSet.has(w.pageId));
+          }
+          if (!r.remainingOldCount) break;
+        }
+        renderAll();
+        setSyncMsg(totArch > 0 ? (totArch + ' WO(s) anteriores a ' + cutoff + ' arquivadas no Notion! Resumos dos autos preservados.') : 'Não existem WOs com mais de 5 meses para arquivar.', 'ok');
+      } catch (err) { setSyncMsg('Erro ao arquivar WOs antigas: ' + err.message, 'bad'); }
+      finally { el.disabled = false; }
+      return;
+    }
     if (act === 'toggle-fin-serv') { S.finOpenServ = S.finOpenServ === el.dataset.skey ? null : el.dataset.skey; return renderPainel(); }
     if (act === 'toggle-auto-serv') { S.autoOpenServ = S.autoOpenServ === el.dataset.skey ? null : el.dataset.skey; return renderAutos(); }
     if (act === 'toggle-tec-serv') { S.tecOpenServ = S.tecOpenServ === el.dataset.skey ? null : el.dataset.skey; renderIncentivoTecnico(); renderRelatorioTecnico(); return; }
@@ -5629,6 +6215,7 @@
       const existingTeamCfg = getTeamCfg(nif);
       const teamCfg = normalizeTeamCfgClient({
         codigosRegras: existingTeamCfg.codigosRegras || {},
+        despesasPct: S.cfgTempPct[nif] !== undefined ? S.cfgTempPct[nif] : (existingTeamCfg.despesasPct || []),
         contrato: $('#te-mod-' + nif).value,
         salarioFixo: parseFloat($('#te-salfixo-' + nif) ? $('#te-salfixo-' + nif).value : '0') || 0,
         encargosFixos: parseFloat($('#te-encfixo-' + nif) ? $('#te-encfixo-' + nif).value : '0') || 0,
