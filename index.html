@@ -2035,7 +2035,7 @@
       const usaAuto = aj.servicosDet.length > 0 || aj.totalEmp > 0 || aj.totalBonif > 0 || aj.totalPenal > 0 || aj.salarioBaseMes != null;
       const isFixo = cfg.contrato === 'fixo';
       const servicosEq = isFixo
-        ? (aj.salarioBaseMes != null ? aj.salarioBaseMes : cfg.salarioFixo)
+        ? (usaAuto ? (aj.salarioBaseMes != null ? aj.salarioBaseMes : cfg.salarioFixo) : 0)
         : (aj.servicosDet.length > 0
           ? aj.totalServicos
           : (cfg.contrato === 'valor' ? s.vv : calcPremioPontos(s.pv).valor));
@@ -2045,7 +2045,7 @@
       const pctCalc = calcDespesasPctEquipa(cfg, round2(servicosEq + bonif - penal), pagoEmp);
       const valesDesconto = round2(desp.descontoEquipa + pctCalc.descontoEquipa);
       const aPagar = round2(servicosEq + bonif - penal - valesDesconto);
-      const encargosEq = isFixo ? cfg.encargosFixos : 0;
+      const encargosEq = (isFixo && usaAuto) ? cfg.encargosFixos : 0;
       const despesasEmpresaEq = round2(desp.custoEmpresa + encargosEq + pctCalc.custoEmpresa);
       const custoTotalEquipa = round2(aPagar + valesDesconto + despesasEmpresaEq);
       const lucroBruto = pagoEmp > 0 ? round2(pagoEmp - custoTotalEquipa) : (custoTotalEquipa > 0 && isFixo ? -custoTotalEquipa : 0);
@@ -2400,7 +2400,7 @@
           '<td><strong>' + esc(x.e.nome) + '</strong><div class="small muted">' + esc(x.e.empreiteira || '–') + ' · ' + contratoLbl + '</div></td>' +
           '<td class="n">' + x.wosQtd + '</td>' +
           '<td class="n">' + (x.pagoEmp > 0 ? ('<strong>' + fmtEur(x.pagoEmp) + '</strong>') : '<span class="muted">–</span>') + '</td>' +
-          '<td class="n"><strong>' + fmtEur(x.aPagar) + '</strong>' + (x.valesDesconto > 0 ? '<div class="small" style="color:var(--warn)">-' + fmtEur(x.valesDesconto) + ' vales</div>' : (x.isFixo ? '<div class="small muted">Salário fixo</div>' : '')) + '</td>' +
+          '<td class="n"><strong>' + fmtEur(x.aPagar) + '</strong>' + (x.valesDesconto > 0 ? '<div class="small" style="color:var(--warn)">-' + fmtEur(x.valesDesconto) + ' vales</div>' : (x.isFixo ? '<div class="small muted">' + (x.usaAuto ? 'Salário fixo' : 'Aguarda auto') + '</div>' : '')) + '</td>' +
           '<td class="n">' + (x.despesasEmpresaEq > 0 ? ('<strong>' + fmtEur(x.despesasEmpresaEq) + '</strong>') : '<span class="muted">–</span>') +
           (x.bonif > 0 || x.penal > 0 ? '<div class="small"><span style="color:var(--ok)">+' + fmtEur(x.bonif) + '</span> / <span style="color:var(--bad)">-' + fmtEur(x.penal) + '</span></div>' : '') + '</td>' +
           '<td class="n" style="color:' + (x.pagoEmp > 0 ? (x.lucroBruto >= 0 ? 'var(--ok)' : 'var(--bad)') : 'var(--muted)') + '"><strong>' + (x.pagoEmp > 0 ? fmtEur(x.lucroBruto) : '–') + '</strong></td>' +
@@ -3200,18 +3200,29 @@
     const firstSheet = wbObj.sheetNames[0] || '';
     const det = detetarCabecalhoEColunas(wbObj.sheets[firstSheet] || []);
     const ymDetetado = detetarMesDominanteExcel(det);
-    if (ymDetetado && ymDetetado !== S.mes) {
-      S.mes = ymDetetado;
-      if ($('#a-mes-livre')) $('#a-mes-livre').value = ymDetetado;
-      if ($('#imp-eq-mes')) $('#imp-eq-mes').value = ymDetetado;
-      popularSelects();
-      setSyncMsg('Mês do Auto ajustado automaticamente para ' + mesLabel(ymDetetado) + ' conforme as datas do Excel.', 'info');
+    if (ymDetetado) {
+      const ymPagamento = shiftMonthIso(ymDetetado, 1);
+      const usarPagamento = confirm(
+        'As datas deste Excel são de ' + mesLabel(ymDetetado) + ' (Mês de Produção).\n\n' +
+        'Em que mês deseja lançar este Auto no Financeiro?\n' +
+        '• OK = ' + mesLabel(ymPagamento) + ' (Mês de Pagamento / Caixa — alinha com despesas e faturas da empresa)\n' +
+        '• Cancelar = ' + mesLabel(ymDetetado) + ' (Mês de Produção do Excel)'
+      );
+      const ymDestino = usarPagamento ? ymPagamento : ymDetetado;
+      if (ymDestino !== S.mes) {
+        S.mes = ymDestino;
+        if ($('#a-mes-livre')) $('#a-mes-livre').value = ymDestino;
+        if ($('#imp-eq-mes')) $('#imp-eq-mes').value = ymDestino;
+        popularSelects();
+      }
+      setSyncMsg('Auto de produção de ' + mesLabel(ymDetetado) + ' pronto para lançar em ' + mesLabel(ymDestino) + (usarPagamento ? ' (Mês de Pagamento).' : ' (Mês de Produção).'), 'info');
     }
     if (det.isCme && $('#a-emp') && S.empreiteiras.includes('CME')) {
       $('#a-emp').value = 'CME';
     }
     S.confRaw = {
       origemNome: origemNome || 'Auto Empreiteira',
+      ymProducao: ymDetetado || S.mes,
       sheetNames: wbObj.sheetNames,
       sheets: wbObj.sheets,
       selSheet: wbObj.sheetNames.length > 1 ? '__ALL__' : firstSheet,
@@ -3247,7 +3258,8 @@
     if (!cr) return { equipas: [], naoCadastradas: [] };
 
     const emp = $('#a-emp').value;
-    const listaMes = wosMes().filter(w => !emp || woEmpreiteira(w) === emp);
+    const ymProd = (cr && cr.ymProducao) ? cr.ymProducao : shiftMonthIso(S.mes, -1);
+    const listaMes = S.wos.filter(w => ((w.data || '').startsWith(S.mes) || (w.data || '').startsWith(ymProd)) && (!emp || woEmpreiteira(w) === emp));
     const mapExact = new Map(), mapCore = new Map();
     listaMes.forEach(w => {
       const up = w.id.toUpperCase();
@@ -3456,7 +3468,7 @@
 
       const wosAusentes = [];
       if (g.user) {
-        listaMes.filter(w => w.equipa === g.user.nif && w.estado === 'concluida').forEach(w => {
+        listaMes.filter(w => w.equipa === g.user.nif && w.estado === 'concluida' && (w.data || '').startsWith(ymProd)).forEach(w => {
           const core = woCoreKey(w.id);
           const apareceu = g.seenWoIds.has(w.id.toUpperCase()) || Array.from(g.seenWoIds).some(x => woCoreKey(x) === core);
           if (!apareceu) wosAusentes.push(w);
@@ -4136,7 +4148,7 @@
           }
         });
       }
-      if (t.user && (t.servicosDet.length || t.bonificacoes.length || t.penalizacoes.length || t.totalEmp > 0 || S.autoAjustes[S.mes + '|' + t.user.nif])) {
+      if (t.user && (t.isFixo || t.servicosDet.length || t.bonificacoes.length || t.penalizacoes.length || t.totalEmp > 0 || S.autoAjustes[S.mes + '|' + t.user.nif])) {
         ajustesSync.push({
           nif: t.user.nif,
           empreiteira: t.user.empreiteira || $('#a-emp').value || '',
@@ -4457,12 +4469,12 @@
       const aj = getAutoAjusteEquipa(S.mes, e.nif);
       const desp = getDespesasEquipaMes(S.mes, e.nif);
       const isFixo = cfg.contrato === 'fixo';
-      const usaAuto = aj.servicosDet.length > 0 || aj.salarioBaseMes != null;
+      const usaAuto = aj.servicosDet.length > 0 || aj.totalEmp > 0 || aj.totalBonif > 0 || aj.totalPenal > 0 || aj.salarioBaseMes != null;
       const baseEur = isFixo
-        ? (aj.salarioBaseMes != null ? aj.salarioBaseMes : cfg.salarioFixo)
+        ? (usaAuto ? (aj.salarioBaseMes != null ? aj.salarioBaseMes : cfg.salarioFixo) : 0)
         : (aj.servicosDet.length > 0 ? aj.totalServicos : (cfg.contrato === 'valor' ? eur : (premio ? premio.valor : 0)));
       const liquidoEur = round2(baseEur + aj.totalBonif - aj.totalPenal - desp.descontoEquipa);
-      const despEmpresaEq = round2(desp.custoEmpresa + (isFixo ? cfg.encargosFixos : 0));
+      const despEmpresaEq = round2(desp.custoEmpresa + ((isFixo && usaAuto) ? cfg.encargosFixos : 0));
       const pagoEmpEur = aj.totalEmp || 0;
       const saldoEmpresa = pagoEmpEur > 0 ? round2(pagoEmpEur - (liquidoEur + desp.descontoEquipa + despEmpresaEq)) : null;
       const wosDisplay = usaAuto && aj.wosUnicas > 0 ? aj.wosUnicas : ws.length;
@@ -4510,7 +4522,9 @@
       (a.porEq.length ? a.porEq.map(x => {
         const isVal = x.cfg.contrato === 'valor';
         const colBase = x.isFixo
-          ? '<strong>' + fmtEur(x.baseEur) + '</strong><div class="small muted">Salário fixo mensal</div>'
+          ? (x.usaAuto
+            ? '<strong>' + fmtEur(x.baseEur) + '</strong><div class="small muted">Salário fixo mensal</div>'
+            : '<span class="muted">0,00 €</span><div class="small muted">Aguarda auto</div>')
           : (x.usaAuto
           ? '<strong>' + fmtEur(x.aj.totalServicos) + '</strong><div class="small muted">' + x.aj.servicosDet.reduce((s, z) => s + z.qtd, 0) + ' serv. (Auto)</div>'
           : (isVal
@@ -4528,7 +4542,10 @@
           '<td class="n" style="color:var(--bad)">' + (x.aj.totalPenal > 0 ? ('<strong>-' + fmtEur(x.aj.totalPenal) + '</strong>') : '–') + '</td>' +
           '<td class="n"><strong>' + fmtEur(x.liquidoEur) + '</strong></td>' +
           '<td class="n" style="color:' + (x.saldoEmpresa == null ? 'var(--muted)' : (x.saldoEmpresa >= 0 ? 'var(--ok)' : 'var(--bad)')) + '">' + (x.saldoEmpresa == null ? '–' : ('<strong>' + fmtEur(x.saldoEmpresa) + '</strong>')) + '</td>' +
-          '<td class="n">' + (temAj ? '<button type="button" class="btn sm" data-act="toggle-auto-det" data-nif="' + esc(x.e.nif) + '">' + (isDet ? 'Ocultar' : 'Detalhe') + '</button>' : '') + '</td></tr>';
+          '<td class="n"><div class="row" style="justify-content:flex-end;gap:6px">' +
+          (temAj ? '<button type="button" class="btn sm" data-act="toggle-auto-det" data-nif="' + esc(x.e.nif) + '">' + (isDet ? 'Ocultar' : 'Detalhe') + '</button>' : '') +
+          ((x.wos > 0 || x.usaAuto) ? '<button type="button" class="btn sm danger" data-act="limpar-equipa-mes" data-nif="' + esc(x.e.nif) + '" title="Excluir/arquivar as WOs e o auto desta equipa neste mês">Excluir</button>' : '') +
+          '</div></td></tr>';
 
         if (isDet && temAj) {
           const servTbl = x.aj.servicosDet.length
@@ -4988,7 +5005,8 @@
     const penalVal = round2((aj.totalPenal || 0) + despTec.descontoEquipa);
     const penalQtd = (aj.penalizacoes || []).length + (despTec.descontoEquipa > 0 ? 1 : 0);
     const isFixo = cfg.contrato === 'fixo';
-    const salBase = isFixo ? (aj.salarioBaseMes != null ? aj.salarioBaseMes : cfg.salarioFixo) : 0;
+    const temAutoFixo = aj.servicosDet.length > 0 || aj.totalEmp > 0 || aj.totalBonif > 0 || aj.totalPenal > 0 || aj.salarioBaseMes != null;
+    const salBase = (isFixo && temAutoFixo) ? (aj.salarioBaseMes != null ? aj.salarioBaseMes : cfg.salarioFixo) : 0;
     const modoBase = (isFixo || (aj.servicosDet && aj.servicosDet.length)) ? 'valor' : mt.modo;
     const totalBruto = isFixo ? round2((cfg.mostrarSalarioTec ? salBase : 0) + addVal + bonifPure) : round2(instVal + supVal + addVal + bonifPure);
     const totalLiquido = round2(totalBruto - penalVal);
@@ -6251,6 +6269,54 @@
     if (act === 'auto-sub') { S.autoTab = el.dataset.sub || 'empreiteira'; renderAutos(); return; }
     if (act === 'cfg-sub') { S.cfgTab = el.dataset.sub || 'equipas'; renderConfigEquipas(); return; }
     if (act === 'toggle-auto-det') { S.autoDetalheNif = S.autoDetalheNif === el.dataset.nif ? null : el.dataset.nif; renderAutos(); return; }
+    if (act === 'limpar-equipa-mes') {
+      const nif = el.dataset.nif, u = getEquipaByNif(nif);
+      if (!u) return;
+      const empEq = u.empreiteira || '';
+      if (empEq && S.fechados[chaveAuto(S.mes, empEq)]) {
+        alert('O auto de ' + mesLabel(S.mes) + ' (' + empEq + ') está fechado. Reabra o auto antes de excluir.');
+        return;
+      }
+      const wosTeamMes = S.wos.filter(w => w.equipa === nif && (w.data || '').startsWith(S.mes));
+      const temAjuste = Boolean(S.autoAjustes && S.autoAjustes[S.mes + '|' + nif]);
+      const ok = confirm(
+        'Tem a certeza que pretende excluir os registos de ' + u.nome + ' em ' + mesLabel(S.mes) + '?\n\n' +
+        '• ' + wosTeamMes.length + ' WO(s) deste mês serão arquivadas no Notion\n' +
+        (temAjuste ? '• O resumo do auto deste mês também será removido' : '• Nenhum resumo de auto da empreiteira será afetado')
+      );
+      if (!ok) return;
+      el.disabled = true;
+      setSyncMsg('A excluir registos de ' + u.nome + ' em ' + mesLabel(S.mes) + ' no Notion…');
+      try {
+        let totArch = 0, guard = 0;
+        while (guard < 15) {
+          guard++;
+          const r = await apiCall('clearTeamMonth', {
+            ym: S.mes,
+            nif,
+            empreiteira: empEq,
+            clearWos: true,
+            clearAjuste: guard === 1
+          });
+          totArch += Number(r.archivedWos || 0);
+          if (Array.isArray(r.archivedPageIds) && r.archivedPageIds.length) {
+            const rmSet = new Set(r.archivedPageIds);
+            S.wos = S.wos.filter(w => !rmSet.has(w.pageId));
+          }
+          if (r.clearedAjuste && S.autoAjustes) {
+            delete S.autoAjustes[S.mes + '|' + nif];
+          }
+          if (!r.remainingWos) break;
+        }
+        if (S.autoDetalheNif === nif) S.autoDetalheNif = null;
+        renderAll();
+        setSyncMsg('Registos de ' + u.nome + ' em ' + mesLabel(S.mes) + ' excluídos (' + totArch + ' WO(s) arquivadas).', 'ok');
+      } catch (err) {
+        el.disabled = false;
+        setSyncMsg('Erro ao excluir registos: ' + err.message, 'bad');
+      }
+      return;
+    }
 
     /* Wizard de Cadastro / Parâmetros de Equipa no Auto */
     if (act === 'abrir-wizard-equipa') return abrirWizardEquipa(el.dataset.key);
