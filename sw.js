@@ -1,4 +1,4 @@
-const CACHE_NAME = 'imperio-wos-v15';
+const CACHE_NAME = 'imperio-wos-v16';
 const APP_SHELL = ['/', '/index.html', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
