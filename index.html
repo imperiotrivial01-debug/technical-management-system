@@ -2526,31 +2526,193 @@
   async function lerCodigosBarrasCanvas(canvas) {
     const out = [];
     let suportado = false;
-    if ('BarcodeDetector' in window) {
-      try {
-        const fm = await BarcodeDetector.getSupportedFormats();
-        const det = new BarcodeDetector({ formats: fm });
-        const res = await det.detect(canvas);
-        suportado = true;
-        (res || []).forEach(b => {
-          if (b && b.rawValue) out.push({ code: b.rawValue, origem: 'Código de Barras / QR' });
-        });
-      } catch (e) {}
+    const BARCODE_FORMATS = ['code_128', 'code_39', 'code_93', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'codabar', 'qr_code', 'data_matrix', 'aztec', 'pdf417'];
+
+    // Criar variantes de rotação (0°, 90°, -90°) para ler códigos na vertical ou horizontal
+    const variantes = [{ c: canvas, rot: '0°' }];
+    [90, 270].forEach(deg => {
+      const rc = document.createElement('canvas');
+      rc.width = canvas.height;
+      rc.height = canvas.width;
+      const rctx = rc.getContext('2d');
+      rctx.translate(rc.width / 2, rc.height / 2);
+      rctx.rotate((deg * Math.PI) / 180);
+      rctx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+      variantes.push({ c: rc, rot: deg + '°' });
+    });
+
+    for (const v of variantes) {
+      if ('BarcodeDetector' in window) {
+        try {
+          let formats = BARCODE_FORMATS;
+          try {
+            const sup = await BarcodeDetector.getSupportedFormats();
+            if (Array.isArray(sup) && sup.length) {
+              const filtered = sup.filter(x => BARCODE_FORMATS.includes(x));
+              if (filtered.length) formats = filtered;
+            }
+          } catch (e) {}
+          const det = new BarcodeDetector({ formats });
+          const res = await det.detect(v.c);
+          suportado = true;
+          (res || []).forEach(b => {
+            if (b && b.rawValue) {
+              out.push({ code: b.rawValue, origem: 'Cód. de Barras (' + v.rot + ')' });
+            }
+          });
+        } catch (e) {}
+      }
+      if (window.ZXing) {
+        try {
+          suportado = true;
+          const hints = new Map();
+          hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+          const rd = new ZXing.MultiFormatReader();
+          rd.setHints(hints);
+          const bmp = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(v.c)));
+          const r = rd.decode(bmp);
+          if (r && r.getText()) {
+            out.push({ code: r.getText(), origem: 'Leitor Cód. Barras (' + v.rot + ')' });
+          }
+        } catch (e) {}
+      }
+      if (out.length && v.rot === '0°') break;
     }
-    if (!out.length && window.ZXing) {
-      try {
-        suportado = true;
-        const hints = new Map();
-        hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
-        const rd = new ZXing.MultiFormatReader();
-        rd.setHints(hints);
-        const bmp = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(canvas)));
-        const r = rd.decode(bmp);
-        if (r && r.getText()) out.push({ code: r.getText(), origem: 'Leitor Óptico Etiqueta' });
-      } catch (e) {}
-    }
+
     return { items: out, suportado };
   }
+
+  // Leitura direta de código de barras ao vivo pela câmera (com fallback para foto + corte)
+  let liveScanStopFn = null;
+  function pararLeituraAoVivo() {
+    if (typeof liveScanStopFn === 'function') {
+      try { liveScanStopFn(); } catch (e) {}
+      liveScanStopFn = null;
+    }
+  }
+
+  async function iniciarLeituraBarrasAoVivo() {
+    const p = S.nova && S.nova.pend;
+    if (!p) return;
+    pararLeituraAoVivo();
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      p.msg = 'Leitor ao vivo não suportado neste navegador; use Fotografar Etiqueta + Corte.';
+      return renderNova();
+    }
+
+    p.aoVivoAtivo = true;
+    p.msg = null;
+    renderNova();
+
+    const vid = $('#live-bar-video');
+    if (!vid) return;
+
+    let stream = null;
+    let rafId = 0;
+    let zxingControls = null;
+    let stopped = false;
+
+    const cleanup = () => {
+      stopped = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (zxingControls && typeof zxingControls.stop === 'function') {
+        try { zxingControls.stop(); } catch (e) {}
+      }
+      if (stream) {
+        stream.getTracks().forEach(tr => tr.stop());
+        stream = null;
+      }
+      if (S.nova && S.nova.pend) S.nova.pend.aoVivoAtivo = false;
+    };
+    liveScanStopFn = cleanup;
+
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      vid.srcObject = stream;
+      await vid.play();
+
+      const capCanvas = document.createElement('canvas');
+      let det = null;
+      if ('BarcodeDetector' in window) {
+        try { det = new BarcodeDetector({ formats: ['code_128', 'code_39', 'code_93', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'codabar', 'qr_code', 'data_matrix'] }); } catch (e) {}
+      }
+
+      const aplicarCodigoLido = (rawVal, origemTxt) => {
+        const limpos = limparCandidatos([rawVal]);
+        const chosen = limpos[0] || String(rawVal || '').trim().toUpperCase();
+        if (!chosen) return false;
+        const sc = document.createElement('canvas');
+        sc.width = Math.max(1, vid.videoWidth || 640);
+        sc.height = Math.max(1, vid.videoHeight || 480);
+        sc.getContext('2d').drawImage(vid, 0, 0, sc.width, sc.height);
+        p.thumb = gerarMiniatura(sc, 560);
+        p.candidatos = [{ code: chosen, origem: origemTxt || 'Cód. de Barras (Câmera)', validoSerial: SERIAL_RE.test(chosen), recomendado: true }];
+        p.codigoLido = chosen;
+        p.serial = chosen;
+        p.estado = 'ok';
+        p.fase = 'escolher';
+        cleanup();
+        renderNova();
+        return true;
+      };
+
+      const tick = async () => {
+        if (stopped || !vid || vid.readyState < 2) {
+          if (!stopped) rafId = requestAnimationFrame(tick);
+          return;
+        }
+        capCanvas.width = vid.videoWidth || 640;
+        capCanvas.height = vid.videoHeight || 480;
+        const ctx = capCanvas.getContext('2d');
+        ctx.drawImage(vid, 0, 0, capCanvas.width, capCanvas.height);
+
+        // Recortar faixa central onde fica o código de barras
+        const cw = Math.round(capCanvas.width * 0.82);
+        const ch = Math.round(capCanvas.height * 0.36);
+        const cx = Math.round((capCanvas.width - cw) / 2);
+        const cy = Math.round((capCanvas.height - ch) / 2);
+        const cropC = document.createElement('canvas');
+        cropC.width = Math.max(1, cw);
+        cropC.height = Math.max(1, ch);
+        cropC.getContext('2d').drawImage(capCanvas, cx, cy, cw, ch, 0, 0, cropC.width, cropC.height);
+
+        if (det) {
+          try {
+            const codes = await det.detect(cropC);
+            if (codes && codes.length && codes[0].rawValue) {
+              if (aplicarCodigoLido(codes[0].rawValue, 'Cód. de Barras ao Vivo')) return;
+            }
+          } catch (e) {}
+        }
+        if (window.ZXing && !stopped) {
+          try {
+            const hints = new Map();
+            hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+            const rd = new ZXing.MultiFormatReader();
+            rd.setHints(hints);
+            const bmp = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cropC)));
+            const r = rd.decode(bmp);
+            if (r && r.getText()) {
+              if (aplicarCodigoLido(r.getText(), 'Cód. de Barras ao Vivo')) return;
+            }
+          } catch (e) {}
+        }
+
+        if (!stopped) rafId = requestAnimationFrame(tick);
+      };
+
+      rafId = requestAnimationFrame(tick);
+    } catch (err) {
+      cleanup();
+      p.msg = 'Não foi possível abrir a câmera ao vivo (' + err.message + '). Use Fotografar Etiqueta + Corte.';
+      renderNova();
+    }
+  }
+
 
   function aplicarMelhoriaImagemCanvas(srcCanvas, modoKey, rotDeg) {
     const modo = ENH_MODOS[modoKey] || ENH_MODOS.documento;
@@ -2947,11 +3109,28 @@
       return h + '<div class="msg info" role="status">A cortar, melhorar imagem e ler código da etiqueta…</div></div>';
     }
 
-    // Etapa A: Abrir câmera para fotografar a etiqueta
+    // Etapa A: Ler código de barras ao vivo ou fotografar etiqueta com corte estilo Google Drive
     if (!p.rawDataUrl) {
+      if (p.aoVivoAtivo) {
+        return h +
+          '<div class="small muted"><strong>Aponte a câmera para o código de barras</strong> (faixa central):</div>' +
+          '<div class="crop-stage" style="max-height:260px">' +
+          '<video id="live-bar-video" playsinline autoplay muted style="width:100%;max-height:260px;object-fit:cover;display:block"></video>' +
+          '<div class="crop-box" style="left:9%;top:32%;width:82%;height:36%"><div class="crop-grid"></div></div>' +
+          '</div>' +
+          '<div class="row">' +
+          '<button type="button" class="btn pri" style="flex:1" data-act="tirar-foto">Tirar Foto &amp; Cortar</button>' +
+          '<button type="button" class="btn" data-act="parar-ao-vivo">Parar Câmera</button>' +
+          '<button type="button" class="btn" data-act="cancel-pend">Cancelar</button>' +
+          '</div></div>';
+      }
       return h +
-        '<button type="button" class="btn pri lg block" data-act="tirar-foto">Abrir Câmera para Fotografar Etiqueta</button>' +
-        '<p class="small muted" style="margin:0">Ao fotografar, abrirá o recorte estilo Google Drive para enquadrar a etiqueta e realçar o código.</p>' +
+        '<div class="row" style="gap:10px">' +
+        '<button type="button" class="btn pri lg" style="flex:1" data-act="ler-barras-vivo">Ler Cód. de Barras</button>' +
+        '<button type="button" class="btn lg" style="flex:1" data-act="tirar-foto">Foto + Corte</button>' +
+        '</div>' +
+        '<p class="small muted" style="margin:0">Leia o código de barras direto pela câmera ou fotografe a etiqueta para cortar, melhorar e escolher o código.</p>' +
+        (p.msg ? '<div class="msg bad" role="alert">' + esc(p.msg) + '</div>' : '') +
         '<button type="button" class="btn" data-act="cancel-pend">Cancelar</button></div>';
     }
 
@@ -3023,7 +3202,17 @@
   }
 
   function renderNova() {
-    renderIncentivoTecnico();
+    const incEl = $('#nova-incentivo');
+    const emLancamento = S.nova && !S.nova.enviada && (
+      S.nova.step > 1 || Boolean(S.nova.pend) ||
+      Boolean((S.nova.wo || '').trim()) || Boolean(S.nova.resultado) || Boolean(S.nova.tipo) || Boolean(S.nova.usou)
+    );
+    if (emLancamento) {
+      if (incEl) incEl.hidden = true;
+    } else {
+      if (incEl) incEl.hidden = false;
+      renderIncentivoTecnico();
+    }
     const n = S.nova, el = $('#nova-body'); let h = '';
     if (n.enviada) {
       const ev = n.enviada;
@@ -3205,7 +3394,7 @@
     if (dup) { p.msg = 'O número ' + s + ' já foi registado como ' + p.mov + ' na WO ' + dup.w.id + '.'; return renderNova(); }
     const leitura = p.estado === 'ok' && s === p.codigoLido ? 'auto' : p.override ? 'confirmada' : 'manual';
     lista.push({ serial: s, tipo: p.tipo, mov: p.mov, ts: agoraTs(), leitura, fotoOk: true, foto: p.thumb });
-    n.pend = null; n.msg = null; renderNova();
+    pararLeituraAoVivo(); n.pend = null; n.msg = null; renderNova();
   }
 
   /* ---------- Técnico: As minhas WOs (Todas visíveis + Busca) ---------- */
@@ -3956,8 +4145,10 @@
       }
       return;
     }
-    if (act === 'cancel-pend') { n.pend = null; return renderNova(); }
-    if (act === 'tirar-foto') { $('#foto-in').value = ''; return $('#foto-in').click(); }
+    if (act === 'cancel-pend') { pararLeituraAoVivo(); n.pend = null; return renderNova(); }
+    if (act === 'ler-barras-vivo') return iniciarLeituraBarrasAoVivo();
+    if (act === 'parar-ao-vivo') { pararLeituraAoVivo(); return renderNova(); }
+    if (act === 'tirar-foto') { pararLeituraAoVivo(); $('#foto-in').value = ''; return $('#foto-in').click(); }
     if (act === 'override') { n.pend.override = true; return renderNova(); }
     if (act === 'usar-cod') { n.pend.serial = el.dataset.c; n.pend.codigoLido = el.dataset.c; return renderNova(); }
     if (act === 'guardar-eq') return guardarEq();
