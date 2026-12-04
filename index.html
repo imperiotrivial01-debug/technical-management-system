@@ -5910,12 +5910,8 @@
       const pctStr = prompt('Percentagem (%) a aplicar todos os meses (ex.: 23,75 ou 10):', '10');
       const pct = Math.abs(parseNumeroFlex(pctStr));
       if (!pct || isNaN(pct) || pct > 100) return;
-      const sobreEmp = confirm('Base de cálculo:
-• OK = % sobre o valor pago pela EMPREITEIRA
-• Cancelar = % sobre o valor pago à EQUIPA / SALÁRIO');
-      const descEq = confirm('Impacto financeiro:
-• OK = DESCONTA do pagamento da Equipa
-• Cancelar = CUSTO da Empresa (abate no lucro)');
+      const sobreEmp = confirm('Base de cálculo:\n• OK = % sobre o valor pago pela EMPREITEIRA\n• Cancelar = % sobre o valor pago à EQUIPA / SALÁRIO');
+      const descEq = confirm('Impacto financeiro:\n• OK = DESCONTA do pagamento da Equipa\n• Cancelar = CUSTO da Empresa (abate no lucro)');
       const cur = S.cfgTempPct[nif] !== undefined ? S.cfgTempPct[nif].slice() : (getTeamCfg(nif).despesasPct || []).slice();
       cur.push({ desc: desc.trim().slice(0, 50), pct: round2(pct), base: sobreEmp ? 'empreiteira' : 'equipa', impact: descEq ? 'equipa' : 'empresa' });
       S.cfgTempPct[nif] = cur;
@@ -6001,9 +5997,7 @@
       return;
     }
     if (act === 'purge-old-wos') {
-      if (!confirm('Arquivar no Notion todas as WOs com mais de 5 meses?
-
-Os relatórios resumidos dos autos mensais das equipas e o histórico financeiro NÃO serão apagados.')) return;
+      if (!confirm('Arquivar no Notion todas as WOs com mais de 5 meses?\n\nOs relatórios resumidos dos autos mensais das equipas e o histórico financeiro NÃO serão apagados.')) return;
       el.disabled = true; setSyncMsg('A arquivar WOs com mais de 5 meses no Notion…');
       try {
         let totArch = 0, guard = 0, cutoff = '';
