@@ -28,7 +28,8 @@ const DEFAULT_GLOBAL_CFG = {
     dupValorDia: 225,
     dupValorMes: 4950
   },
-  custosMensais: {}
+  custosMensais: {},
+  despesasEquipas: {}
 };
 
 function normalizeGlobalCfg(raw) {
@@ -74,6 +75,30 @@ function normalizeGlobalCfg(raw) {
         };
       });
       return out;
+    })(),
+    despesasEquipas: (function() {
+      const de = r.despesasEquipas && typeof r.despesasEquipas === 'object' ? r.despesasEquipas : {};
+      const out = {};
+      Object.keys(de).filter(k => /^\d{4}-\d{2}$/.test(k)).sort().slice(-36).forEach(ym => {
+        const byTeam = de[ym] && typeof de[ym] === 'object' ? de[ym] : {};
+        out[ym] = {};
+        Object.keys(byTeam).filter(nif => /^\d{9}$/.test(nif)).slice(0, 60).forEach(nif => {
+          const d = byTeam[nif] && typeof byTeam[nif] === 'object' ? byTeam[nif] : {};
+          const extras = Array.isArray(d.extras) ? d.extras.slice(0, 20).map(x => ({
+            desc: String(x && x.desc || 'Despesa').trim().slice(0, 60),
+            valor: numOr(x && x.valor, 0),
+            descontaEquipa: Boolean(x && x.descontaEquipa)
+          })).filter(x => x.valor > 0) : [];
+          out[ym][nif] = {
+            combustivel: numOr(d.combustivel, 0),
+            segSocial: numOr(d.segSocial, 0),
+            vales: numOr(d.vales, 0),
+            extras,
+            nota: String(d.nota || '').slice(0, 120)
+          };
+        });
+      });
+      return out;
     })()
   };
 }
@@ -93,7 +118,10 @@ function normalizeTeamCfg(raw, globalCfg) {
   )).slice(0, 20);
 
   return {
-    contrato: r.contrato === 'valor' ? 'valor' : 'pontos',
+    contrato: r.contrato === 'valor' ? 'valor' : r.contrato === 'fixo' ? 'fixo' : 'pontos',
+    salarioFixo: numOr(r.salarioFixo, 0),
+    encargosFixos: numOr(r.encargosFixos, 0),
+    mostrarSalarioTec: r.mostrarSalarioTec !== undefined ? Boolean(r.mostrarSalarioTec) : true,
     tipoEquipa: r.tipoEquipa === 'individual' ? 'individual' : 'dupla',
     valores: {
       inst_padrao: numOr(v.inst_padrao, g.valoresPadrao.inst_padrao),
@@ -698,11 +726,13 @@ module.exports = async function handler(req, res) {
         const totalPenal = Math.round(penalizacoes.reduce((s, x) => s + Math.abs(x.valor), 0) * 100) / 100;
         const totalEmp = Math.round(Number(it.totalEmp || 0) * 100) / 100;
         const wosUnicas = Number(it.wosUnicas || 0);
+        const salarioBaseMes = it.salarioBaseMes != null ? Math.round(Number(it.salarioBaseMes || 0) * 100) / 100 : null;
 
         const payload = {
           empreiteira: String(it.empreiteira || '').slice(0, 40),
           wosUnicas,
           totalEmp,
+          salarioBaseMes,
           servicosDet,
           bonificacoes,
           penalizacoes,
