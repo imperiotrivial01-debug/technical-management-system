@@ -1539,6 +1539,66 @@ module.exports = async function handler(req, res) {
       });
     }
 
+
+    if (action === 'clearTeamMonth') {
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem excluir registos de um mês.' });
+      const ym = String(body.ym || '').trim();
+      const nif = String(body.nif || '').replace(/\D/g, '');
+      const clearWos = body.clearWos !== false;
+      const clearAjuste = body.clearAjuste !== false;
+      if (!/^\d{4}-\d{2}$/.test(ym) || !/^\d{9}$/.test(nif)) {
+        return res.status(400).json({ error: 'Mês ou NIF inválido.' });
+      }
+
+      const emp = String(body.empreiteira || '').trim();
+      if (emp && await isAutoClosed(ym, emp)) {
+        return res.status(403).json({ error: `O auto de ${ym} (${emp}) está fechado. Reabra o auto antes de excluir.` });
+      }
+
+      let archivedWos = 0;
+      const archivedPageIds = [];
+      let remainingWos = 0;
+
+      if (clearWos) {
+        const teamWos = await queryAll(DB_WOS, { property: 'EquipaNIF', rich_text: { equals: nif } });
+        const monthWos = teamWos.filter(p => getTxt(p.properties.Data).startsWith(ym));
+        const batch = monthWos.slice(0, 35);
+        remainingWos = Math.max(0, monthWos.length - batch.length);
+        const CONC = 3;
+        for (let i = 0; i < batch.length; i += CONC) {
+          if (i > 0) await sleep(220);
+          const slice = batch.slice(i, i + CONC);
+          await Promise.all(slice.map(async p => {
+            const r = await notionFetch(`https://api.notion.com/v1/pages/${p.id}`, {
+              method: 'PATCH',
+              headers,
+              body: JSON.stringify({ archived: true })
+            });
+            if (r.ok) {
+              archivedWos++;
+              archivedPageIds.push(p.id);
+            }
+          }));
+        }
+      }
+
+      let clearedAjuste = false;
+      if (clearAjuste) {
+        const ajKey = `AJUSTE|${ym}|${nif}`;
+        const ajPages = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: ajKey } });
+        for (const p of ajPages) {
+          const r = await notionFetch(`https://api.notion.com/v1/pages/${p.id}`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({ archived: true })
+          });
+          if (r.ok) clearedAjuste = true;
+        }
+      }
+
+      return res.status(200).json({ ok: true, archivedWos, archivedPageIds, remainingWos, clearedAjuste });
+    }
+
     return res.status(400).json({ error: 'Ação inválida.' });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Erro interno no servidor Notion.' });
