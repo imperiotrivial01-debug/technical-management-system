@@ -1481,8 +1481,10 @@
       throw new Error(j.error || 'Sessão expirada. Inicie sessão novamente.');
     }
     if (!r.ok || !j.ok) {
-      const err = new Error(j.error || 'Erro de comunicação com o servidor.');
+      const baseMsg = j.error || ('Erro de comunicação com o servidor (HTTP ' + r.status + ').');
+      const err = new Error(j.error ? (baseMsg + ' [HTTP ' + r.status + ']') : baseMsg);
       err.code = j.code;
+      err.status = r.status;
       throw err;
     }
     return j;
