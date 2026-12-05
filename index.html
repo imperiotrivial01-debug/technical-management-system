@@ -3457,7 +3457,7 @@
     );
     if (emLancamento) {
       if (incEl) incEl.hidden = true;
-    if ($('#nova-guias-dia')) renderGuiasIntervencaoDia();
+      if ($('#nova-guias-dia')) { $('#nova-guias-dia').innerHTML = ''; $('#nova-guias-dia').hidden = true; }
     } else {
       if (incEl) incEl.hidden = false;
       renderIncentivoTecnico();
