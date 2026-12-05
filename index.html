@@ -1351,14 +1351,37 @@
       }).join('') + '</tbody></table>' +
       '<div class="row" style="justify-content:space-between;margin-top:10px"><span class="small muted">A mostrar ' + vis.length + ' de ' + f.length + ' WOs</span>' + (f.length > vis.length ? '<button type="button" class="btn sm" data-act="mais">Mostrar mais</button>' : '') + '</div>';
   }
+
+  const EQ_FOTOS_KEY = 'wo-imperio-eq-fotos';
+  function getEqFotosMap() {
+    try { return JSON.parse(localStorage.getItem(EQ_FOTOS_KEY) || '{}'); } catch (e) { return {}; }
+  }
+  function saveEqFoto(serial, dataUrl) {
+    if (!serial || !dataUrl) return;
+    try {
+      const m = getEqFotosMap();
+      m[String(serial).toUpperCase()] = dataUrl;
+      // Manter no máximo 80 fotos para não exceder quota do localStorage
+      const keys = Object.keys(m);
+      if (keys.length > 80) {
+        keys.slice(0, keys.length - 80).forEach(k => delete m[k]);
+      }
+      localStorage.setItem(EQ_FOTOS_KEY, JSON.stringify(m));
+    } catch (e) {}
+  }
+
   function eqTabela(w) {
     if (!w.equip.length) return '<p class="empty" style="padding:6px 0">' + (w.usouEquip === false && !aberta(w) ? 'Esta WO não usou equipamento.' : 'Sem equipamentos registados.') + '</p>';
     return '<div class="tw"><table><thead><tr><th>Movimento</th><th>Número de série</th><th>Tipo</th><th>Leitura</th><th>Foto</th></tr></thead><tbody>' +
-      w.equip.map(x => {
-        const l = LEITURAS[x.leitura] || ['mut', '—'];
-        return '<tr><td>' + pill(x.mov === 'instalado' ? 'ok' : 'info', x.mov === 'instalado' ? 'Instalado' : 'Recolhido') + '</td><td class="mono">' + esc(x.serial) + '</td><td>' + esc(x.tipo) + '</td><td>' + pill(l[0], l[1]) + '</td>' +
-          '<td>' + (x.foto ? '<img class="thumb" style="width:40px;height:40px" alt="Foto da etiqueta" src="' + esc(x.foto) + '">' : x.fotoOk ? '<span class="small muted">Anexada</span>' : '–') + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
+      (function() {
+        const fotosCache = getEqFotosMap();
+        return w.equip.map(x => {
+          const l = LEITURAS[x.leitura] || ['mut', '—'];
+          const imgSrc = x.foto || fotosCache[String(x.serial || '').toUpperCase()] || '';
+          return '<tr><td>' + pill(x.mov === 'instalado' ? 'ok' : 'info', x.mov === 'instalado' ? 'Instalado' : 'Recolhido') + '</td><td class="mono">' + esc(x.serial) + '</td><td>' + esc(x.tipo) + '</td><td>' + pill(l[0], l[1]) + '</td>' +
+            '<td>' + (imgSrc ? '<img class="thumb" style="width:40px;height:40px" alt="Foto da etiqueta" src="' + esc(imgSrc) + '">' : x.fotoOk ? '<span class="small muted">Anexada</span>' : '–') + '</td></tr>';
+        }).join('');
+      })() + '</tbody></table></div>';
   }
   function renderDetalhe() {
     const el = $('#wo-detalhe'), w = byId(S.sel);
@@ -3643,7 +3666,7 @@
     const dup = findSerial(s, p.mov, n.wo);
     if (dup) { p.msg = 'O número ' + s + ' já foi registado como ' + p.mov + ' na WO ' + dup.w.id + '.'; return renderNova(); }
     const leitura = p.estado === 'ok' && s === p.codigoLido ? 'auto' : p.override ? 'confirmada' : 'manual';
-    lista.push({ serial: s, tipo: p.tipo, mov: p.mov, ts: agoraTs(), leitura, fotoOk: true, foto: p.thumb });
+    saveEqFoto(s, p.thumb); lista.push({ serial: s, tipo: p.tipo, mov: p.mov, ts: agoraTs(), leitura, fotoOk: true, foto: p.thumb });
     fecharCamaraUnica(); n.pend = null; n.msg = null; renderNova();
   }
 
