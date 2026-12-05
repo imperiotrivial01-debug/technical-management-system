@@ -1023,9 +1023,26 @@
       <!-- WOs (ADMIN) -->
       <section id="v-wos" class="stack" aria-label="Ordens de trabalho" hidden>
         <div class="panel">
+          <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px">
+            <div class="row" style="gap:8px;align-items:center">
+              <span class="small muted" style="font-weight:700">Mostrar primeiro:</span>
+              <div class="seg-tabs" role="tablist" aria-label="Ordenar WOs por">
+                <button type="button" class="seg-btn on" id="btn-wo-sort-data" data-act="wo-sort" data-sort="data">Data</button>
+                <button type="button" class="seg-btn" id="btn-wo-sort-empreiteira" data-act="wo-sort" data-sort="empreiteira">Empreiteira</button>
+                <button type="button" class="seg-btn" id="btn-wo-sort-servico" data-act="wo-sort" data-sort="servico">Serviço</button>
+                <button type="button" class="seg-btn" id="btn-wo-sort-equipa" data-act="wo-sort" data-sort="equipa">Equipa</button>
+              </div>
+            </div>
+            <div class="row">
+              <button type="button" class="btn" data-act="dedupe-wos" title="Remove registos duplicados da mesma WO no Notion">Limpar Duplicadas</button>
+              <button type="button" class="btn" data-act="purge-old-wos" title="Arquiva WOs com mais de 5 meses mantendo os resumos mensais dos autos">Arquivar &gt; 5 Meses</button>
+              <button type="button" class="btn pri" data-act="nova">+ Nova WO</button>
+            </div>
+          </div>
           <div class="toolbar">
-            <div class="field" style="flex:1 1 220px"><label for="f-q">Pesquisar</label><input id="f-q" type="search" placeholder="Número da WO ou localidade" autocomplete="off"></div>
+            <div class="field" style="flex:1 1 200px"><label for="f-q">Pesquisar</label><input id="f-q" type="search" placeholder="Número da WO ou localidade" autocomplete="off"></div>
             <div class="field"><label for="f-emp">Empreiteira</label><select id="f-emp"></select></div>
+            <div class="field"><label for="f-tipo">Serviço</label><select id="f-tipo"></select></div>
             <div class="field"><label for="f-eq">Equipa (Técnico)</label><select id="f-eq"></select></div>
             <div class="field"><label for="f-es">Estado</label>
               <select id="f-es">
@@ -1038,9 +1055,6 @@
                 <option value="insucesso">Insucesso</option>
               </select>
             </div>
-            <button type="button" class="btn" data-act="dedupe-wos" title="Remove registos duplicados da mesma WO no Notion">Limpar Duplicadas</button>
-            <button type="button" class="btn" data-act="purge-old-wos" title="Arquiva WOs com mais de 5 meses mantendo os resumos mensais dos autos">Arquivar &gt; 5 Meses</button>
-            <button type="button" class="btn pri" data-act="nova">+ Nova WO</button>
           </div>
           <form id="nova-form" hidden style="margin-top:18px">
             <div class="hr" style="margin-top:0"></div>
@@ -1839,6 +1853,7 @@
     autoOpenServ: null,
     tecOpenServ: null,
     minTipoFiltro: '',
+    woSort: 'data',
     confTransfers: {},
     confFixedOverride: {},
     confOpenRub: null,
@@ -2742,12 +2757,28 @@
 
   /* ---------- WOs (administrador) ---------- */
   function filtrar() {
-    const q = $('#f-q').value.trim().toLowerCase(), emp = $('#f-emp').value, eq = $('#f-eq').value, es = $('#f-es').value;
+    const q = $('#f-q').value.trim().toLowerCase(), emp = $('#f-emp').value, tp = $('#f-tipo') ? $('#f-tipo').value : '', eq = $('#f-eq').value, es = $('#f-es').value;
+    const sortMode = S.woSort || 'data';
     return wosMes().filter(w => (!q || w.id.toLowerCase().includes(q) || w.local.toLowerCase().includes(q)) &&
       (!emp || woEmpreiteira(w) === emp) &&
+      (!tp || (w.tipo || 'inst_padrao') === tp) &&
       (!eq || w.equipa === eq) &&
       (!es || (es === 'pendencia' ? w.pendencia : es === 'validar' ? porValidar(w) : w.estado === es)))
-      .sort((a, b) => (a.data === b.data ? (a.id < b.id ? 1 : -1) : a.data < b.data ? 1 : -1));
+      .sort((a, b) => {
+        if (sortMode === 'empreiteira') {
+          const c = woEmpreiteira(a).localeCompare(woEmpreiteira(b), 'pt');
+          if (c !== 0) return c;
+        } else if (sortMode === 'servico') {
+          const sa = (TIPOS[a.tipo] || TIPOS.inst_padrao).nome;
+          const sb = (TIPOS[b.tipo] || TIPOS.inst_padrao).nome;
+          const c = sa.localeCompare(sb, 'pt');
+          if (c !== 0) return c;
+        } else if (sortMode === 'equipa') {
+          const c = eqCurto(a.equipa).localeCompare(eqCurto(b.equipa), 'pt');
+          if (c !== 0) return c;
+        }
+        return (a.data === b.data ? (a.id < b.id ? 1 : -1) : a.data < b.data ? 1 : -1);
+      });
   }
   function estadoPill(w) {
     const e = ESTADOS[w.estado] || ESTADOS.agendada;
@@ -2763,6 +2794,14 @@
     return out;
   }
   function renderLista() {
+    const sortMode = S.woSort || 'data';
+    ['data', 'empreiteira', 'servico', 'equipa'].forEach(k => {
+      const b = $('#btn-wo-sort-' + k);
+      if (b) {
+        b.classList.toggle('on', sortMode === k);
+        b.setAttribute('aria-selected', sortMode === k ? 'true' : 'false');
+      }
+    });
     const f = filtrar(), vis = f.slice(0, S.limite);
     if (!f.length) { $('#wo-lista').innerHTML = '<p class="empty">Nenhuma WO encontrada com estes filtros.</p>'; return; }
     $('#wo-lista').innerHTML = '<table><thead><tr><th>WO</th><th>Data / Hora</th><th>Empreiteira</th><th>Serviço</th><th>Equipa</th><th class="n">Valor Brigada</th><th>Horário</th><th>Estado</th></tr></thead><tbody>' +
@@ -2815,7 +2854,9 @@
         }
         return (faturavel(w) ? fmtPts(w.validados) + ' pts validados de ' : '') + fmtPts(w.pontos) + ' pts';
       })() + '</strong></dd></div>' +
-      (w.motivo ? '<div><dt>Motivo / Observação</dt><dd>' + esc(w.motivo) + '</dd></div>' : '') + '</dl>';
+      (w.motivo ? '<div><dt>Motivo / Observação</dt><dd>' + esc(w.motivo) + '</dd></div>' : '') +
+      (w.anexoNome ? '<div><dt>Ficheiros / Evidências</dt><dd><span class="mono">' + esc(w.anexoNome) + '</span></dd></div>' : '') + '</dl>' +
+      '<div id="det-evid-box" data-det-evid-wo="' + esc(w.id) + '"></div>';
 
     if (w.pendencia || w.justificativa) {
       h += '<div class="msg warn" style="margin-bottom:14px"><strong>Pendência / Justificativa do Técnico:</strong><br>' +
@@ -2869,6 +2910,18 @@
     }
     if (S.detMsg) h += '<div class="msg ' + S.detMsg.t + '" role="status" style="margin-top:14px">' + esc(S.detMsg.m) + '</div>';
     el.innerHTML = h + '</div>';
+    (async () => {
+      const box = $('#det-evid-box');
+      if (!box) return;
+      const items = await loadEvidenciasWo(w.id);
+      if (items && items.length) {
+        box.innerHTML = '<div class="cfg-box" style="margin-bottom:14px"><strong>Ficheiros de Evidência (' + items.length + ')</strong>' +
+          renderEvidenciasPreview(items, false) +
+          '<div class="row" style="gap:8px;flex-wrap:wrap">' +
+          items.map((ph, idx) => '<a class="btn sm" href="' + esc(ph.dataUrl) + '" download="' + esc(ph.name || ('evidencia_' + (idx + 1) + '.jpg')) + '">Baixar ' + esc(ph.name || ('Foto ' + (idx + 1))) + '</a>').join('') +
+          '</div></div>';
+      }
+    })();
   }
 
   /* ---------- Equipamentos (Buscador Administrador) ---------- */
@@ -5369,14 +5422,20 @@
 
   async function compressEvidenciaFile(file) {
     const img = await carregarImg(file);
-    const maxDim = 1100;
+    const maxDim = 900;
     const sc = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
     const w = Math.max(1, Math.round((img.naturalWidth || 800) * sc));
     const h = Math.max(1, Math.round((img.naturalHeight || 600) * sc));
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
     c.getContext('2d').drawImage(img, 0, 0, w, h);
-    return c.toDataURL('image/jpeg', 0.78);
+    let q = 0.72;
+    let out = c.toDataURL('image/jpeg', q);
+    if (out.length > 360000) {
+      q = 0.55;
+      out = c.toDataURL('image/jpeg', q);
+    }
+    return out;
   }
 
   function renderEvidenciasPreview(items, allowRemove) {
@@ -5384,9 +5443,9 @@
     return '<div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px">' +
       items.map((ph, idx) =>
         '<div style="position:relative;display:grid;gap:4px;width:92px">' +
-        '<a href="' + esc(ph.dataUrl) + '" target="_blank" rel="noopener" title="Abrir foto ampliada">' +
         '<img src="' + esc(ph.dataUrl) + '" alt="' + esc(ph.name || 'Evidência') + '" style="width:92px;height:92px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">' +
-        '</a>' +
+        '<div class="row" style="gap:4px"><a class="linkish" href="' + esc(ph.dataUrl) + '" target="_blank" rel="noopener">Abrir</a>' +
+        '<a class="linkish" href="' + esc(ph.dataUrl) + '" download="' + esc(ph.name || ('evidencia_' + (idx + 1) + '.jpg')) + '">Guardar</a></div>' +
         (allowRemove
           ? '<button type="button" class="btn sm danger" data-act="rem-evid-nova" data-i="' + idx + '" style="min-height:24px;padding:1px 6px;font-size:11px">Remover</button>'
           : '<span class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(ph.name || ('Foto ' + (idx + 1))) + '</span>') +
@@ -6080,6 +6139,11 @@
 
     const optTipos = Object.keys(TIPOS).map(k => '<option value="' + k + '">' + esc(TIPOS[k].nome) + '</option>').join('');
     $('#nw-tipo').innerHTML = optTipos;
+    if ($('#f-tipo')) {
+      const curFTipo = $('#f-tipo').value;
+      $('#f-tipo').innerHTML = '<option value="">Todos</option>' + optTipos;
+      if (TIPOS[curFTipo]) $('#f-tipo').value = curFTipo;
+    }
     if ($('#imp-eq-tipo')) {
       const curT = $('#imp-eq-tipo').value;
       $('#imp-eq-tipo').innerHTML = optTipos;
@@ -6154,6 +6218,15 @@
     if (act === 'ver-primeiro') return verLogin(false);
     if (act === 'ver-login') return verLogin(true);
     if (act === 'sair') return sair();
+    if (act === 'wo-sort') {
+      const sMode = el.dataset.sort;
+      if (['data', 'empreiteira', 'servico', 'equipa'].includes(sMode)) {
+        S.woSort = sMode;
+        S.limite = 40;
+        renderLista();
+      }
+      return;
+    }
     if (act === 'sync-notion') return sincronizarNotion(false);
     if (act === 'toggle-theme') return toggleTema();
     if (act === 'toggle-sidebar') {
@@ -7023,7 +7096,7 @@
   $('#login-form').addEventListener('submit', fazerLogin);
   $('#pa-form').addEventListener('submit', primeiroAcesso);
   $('#mes').addEventListener('change', e => { S.mes = e.target.value; S.sel = null; S.detMsg = null; S.limite = 40; S.copiaTxt = null; renderAll(); });
-  ['#f-q', '#f-emp', '#f-eq', '#f-es'].forEach(s => $(s).addEventListener('input', () => { S.limite = 40; renderLista(); }));
+  ['#f-q', '#f-emp', '#f-tipo', '#f-eq', '#f-es'].forEach(s => { const el = $(s); if (el) el.addEventListener('input', () => { S.limite = 40; renderLista(); }); });
   ['#e-q', '#e-mov', '#e-lei'].forEach(s => $(s).addEventListener('input', renderEquip));
   $('#a-emp').addEventListener('change', () => { S.copiaTxt = null; renderAutos(); if (S.confRaw) renderAutoEmpreiteiraUI(); });
   $('#meta').addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v)) { S.meta = Math.min(100, Math.max(0, v)); renderPainel(); } });
