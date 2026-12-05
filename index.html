@@ -6361,8 +6361,6 @@
     if ($('#prod-eq-sel')) $('#prod-eq-sel').addEventListener('change', e => { S.prodEq = e.target.value; renderProducaoEquipas(); });
     if ($('#prod-dia-in')) $('#prod-dia-in').addEventListener('change', e => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) { S.prodDia = e.target.value; renderProducaoEquipas(); } });
   }
-ipas(); });
-  }
 
   function renderAll() {
     atualizarBadges();
