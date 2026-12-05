@@ -1861,6 +1861,7 @@
     prodPeriodo: 'diario',
     prodEmp: '',
     prodEq: '',
+    prodDia: '',
     finHistMes: 'todos',
     finHistTipo: 'todos',
     cfgTempPct: {},
@@ -6127,7 +6128,7 @@
 
 
   /* ---------- Orquestração ---------- */
-  /* ---------- Nova Aba: Produção das Equipas (Diário, Semanal, Mensal + Taxa Sucesso + Alerta > 16%) ---------- */
+  /* ---------- Nova Aba: Produção das Equipas (Diário, Semanal, Mensal + Taxa Sucesso + Alerta > 16%)  /* ---------- Aba Produção das Equipas: Gráfico Dinâmico + Evolução + Taxa Sucesso (> 16% Alerta) ---------- */
   function renderProducaoEquipas() {
     const el = $('#prod-eq-body');
     if (!el || !S.user || S.user.papel !== 'escritorio') return;
@@ -6135,19 +6136,20 @@
     const empFil = S.prodEmp || '';
     const eqFil = S.prodEq || '';
     const hojeIso = agoraTs().slice(0, 10);
-    const segAtual = getMondayIso(hojeIso);
-    const domAtual = shiftDateIso(segAtual, 6);
     const ymAtual = S.mes || hojeIso.slice(0, 7);
+    const diaRef = (S.prodDia && /^\d{4}-\d{2}-\d{2}$/.test(S.prodDia)) ? S.prodDia : hojeIso;
+    const segAtual = getMondayIso(diaRef);
+    const domAtual = shiftDateIso(segAtual, 6);
 
     const inPeriodo = d => {
       if (!d) return false;
-      if (per === 'diario') return d === hojeIso;
+      if (per === 'diario') return d === diaRef;
       if (per === 'semanal') return d >= segAtual && d <= domAtual;
       return d.startsWith(ymAtual);
     };
 
-    const eqs = equipasAtivas().filter(e => (!empFil || e.empreiteira === empFil) && (!eqFil || e.nif === eqFil));
-    const linhas = eqs.map(e => {
+    const allEqs = equipasAtivas().filter(e => (!empFil || e.empreiteira === empFil) && (!eqFil || e.nif === eqFil));
+    const linhas = allEqs.map(e => {
       const cfg = getTeamCfg(e.nif);
       const mt = getMetaEquipa(e.nif);
       const wsAll = S.wos.filter(w => w.equipa === e.nif || w.registadoPor === e.nif);
@@ -6176,25 +6178,118 @@
     const totalConclPer = linhas.reduce((s, x) => s + x.concl, 0);
     const totalInsucPer = linhas.reduce((s, x) => s + x.insuc, 0);
     const taxaGeral = (totalConclPer + totalInsucPer) > 0 ? ((totalConclPer / (totalConclPer + totalInsucPer)) * 100) : null;
+    const perLbl = per === 'diario' ? ('Dia ' + diaRef.split('-').reverse().join('/')) : per === 'semanal' ? ('Semana (' + fmtData(segAtual) + ' a ' + fmtData(domAtual) + ')') : mesLabel(ymAtual);
 
-    // Gráfico instantâneo de produção por equipa no período selecionado
-    const chartSorted = linhas.slice().sort((a, b) => b.prodEfetiva - a.prodEfetiva);
+    // 1. Série temporal dinâmica (SVG com área + barras de WOs + pontos clicáveis)
+    const nifsAtivos = new Set(allEqs.map(u => u.nif));
+    const wosEscopo = S.wos.filter(w => nifsAtivos.has(w.equipa) || nifsAtivos.has(w.registadoPor));
+
+    let series = [];
+    if (per === 'diario') {
+      for (let i = 9; i >= 0; i--) {
+        const dIso = shiftDateIso(diaRef, -i);
+        const wd = wosEscopo.filter(w => w.data === dIso);
+        const okD = wd.filter(w => w.estado === 'concluida').length;
+        const nokD = wd.filter(w => w.estado === 'insucesso').length;
+        const valD = round2(wd.reduce((s, w) => s + calcWoUnidadeEquipa(w, w.equipa).efetivo, 0));
+        const txD = (okD + nokD) > 0 ? Math.round((okD / (okD + nokD)) * 100) : 0;
+        series.push({ key: dIso, lbl: dIso === hojeIso ? 'Hoje' : fmtData(dIso), wos: wd.length, ok: okD, nok: nokD, val: valD, tx: txD, active: dIso === diaRef, clickAct: 'prod-sel-dia' });
+      }
+    } else if (per === 'semanal') {
+      for (let i = 0; i < 7; i++) {
+        const dIso = shiftDateIso(segAtual, i);
+        const [y, m, d] = dIso.split('-').map(Number);
+        const wd = wosEscopo.filter(w => w.data === dIso);
+        const okD = wd.filter(w => w.estado === 'concluida').length;
+        const nokD = wd.filter(w => w.estado === 'insucesso').length;
+        const valD = round2(wd.reduce((s, w) => s + calcWoUnidadeEquipa(w, w.equipa).efetivo, 0));
+        const txD = (okD + nokD) > 0 ? Math.round((okD / (okD + nokD)) * 100) : 0;
+        series.push({ key: dIso, lbl: DIAS_CURTOS[new Date(y, m - 1, d).getDay()] + ' ' + dIso.slice(8, 10), wos: wd.length, ok: okD, nok: nokD, val: valD, tx: txD, active: dIso === diaRef, clickAct: 'prod-sel-dia' });
+      }
+    } else {
+      for (let i = 5; i >= 0; i--) {
+        const ym = shiftMonthIso(ymAtual, -i);
+        const wm = wosEscopo.filter(w => (w.data || '').startsWith(ym));
+        const okM = wm.filter(w => w.estado === 'concluida').length;
+        const nokM = wm.filter(w => w.estado === 'insucesso').length;
+        const valM = round2(wm.reduce((s, w) => s + calcWoUnidadeEquipa(w, w.equipa).efetivo, 0));
+        const txM = (okM + nokM) > 0 ? Math.round((okM / (okM + nokM)) * 100) : 0;
+        const lblM = MESES[Number(ym.slice(5, 7)) - 1].slice(0, 3) + '/' + ym.slice(2, 4);
+        series.push({ key: ym, lbl: lblM, wos: wm.length, ok: okM, nok: nokM, val: valM, tx: txM, active: ym === ymAtual, clickAct: 'sel-fin-mes' });
+      }
+    }
+
+    const maxWosSer = Math.max(1, ...series.map(s => s.wos));
+    const svgW = 680, svgH = 190, padL = 34, padR = 16, padT = 20, padB = 28;
+    const plotW = svgW - padL - padR;
+    const plotH = svgH - padT - padB;
+    const stepX = series.length > 1 ? plotW / (series.length - 1) : plotW / 2;
+
+    const ptsCoords = series.map((s, idx) => {
+      const x = series.length > 1 ? round2(padL + idx * stepX) : round2(padL + plotW / 2);
+      const yWos = round2(padT + plotH - (s.wos / maxWosSer) * plotH);
+      const yTx = round2(padT + plotH - (Math.min(100, s.tx) / 100) * plotH);
+      return Object.assign({}, s, { x, yWos, yTx });
+    });
+
+    const lineWosPath = ptsCoords.map((p, i) => (i === 0 ? 'M' : 'L') + p.x + ',' + p.yWos).join(' ');
+    const areaWosPath = ptsCoords.length
+      ? lineWosPath + ' L' + ptsCoords[ptsCoords.length - 1].x + ',' + (padT + plotH) + ' L' + ptsCoords[0].x + ',' + (padT + plotH) + ' Z'
+      : '';
+    const lineTxPath = ptsCoords.map((p, i) => (i === 0 ? 'M' : 'L') + p.x + ',' + p.yTx).join(' ');
+    const y16Line = round2(padT + plotH - (16 / 100) * plotH);
+
+    const svgTrendHtml =
+      '<div style="overflow-x:auto">' +
+      '<svg viewBox="0 0 ' + svgW + ' ' + svgH + '" style="width:100%;min-width:460px;height:auto;display:block" role="img" aria-label="Evolução de WOs e taxa de sucesso">' +
+      '<defs><linearGradient id="prodAreaGrad" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0.01"/>' +
+      '</linearGradient></defs>' +
+      '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (svgW - padR) + '" y2="' + (padT + plotH) + '" stroke="var(--line)" stroke-width="1"/>' +
+      '<line x1="' + padL + '" y1="' + y16Line + '" x2="' + (svgW - padR) + '" y2="' + y16Line + '" stroke="var(--warn)" stroke-width="1.2" stroke-dasharray="4,4"/>' +
+      '<text x="' + (svgW - padR - 4) + '" y="' + (y16Line - 4) + '" text-anchor="end" fill="var(--warn)" font-size="10" font-weight="700">Alerta 16%</text>' +
+      (areaWosPath ? '<path d="' + areaWosPath + '" fill="url(#prodAreaGrad)"/>' : '') +
+      (lineWosPath ? '<path d="' + lineWosPath + '" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' : '') +
+      (lineTxPath ? '<path d="' + lineTxPath + '" fill="none" stroke="var(--info)" stroke-width="2" stroke-dasharray="3,3" stroke-linecap="round"/>' : '') +
+      ptsCoords.map(p =>
+        '<g data-act="' + esc(p.clickAct) + '" data-dia="' + esc(p.key) + '" data-ym="' + esc(p.key) + '" style="cursor:pointer">' +
+        '<title>' + esc(p.lbl + ': ' + p.wos + ' WOs (' + p.ok + ' sucesso, ' + p.nok + ' insuc.) · Taxa ' + p.tx + '%') + '</title>' +
+        '<circle cx="' + p.x + '" cy="' + p.yWos + '" r="' + (p.active ? '6' : '4.5') + '" fill="' + (p.active ? 'var(--accent)' : 'var(--surface-solid)') + '" stroke="var(--accent)" stroke-width="2.2"/>' +
+        '<text x="' + p.x + '" y="' + Math.max(12, p.yWos - 8) + '" text-anchor="middle" fill="var(--fg)" font-size="10.5" font-weight="700">' + p.wos + '</text>' +
+        '<text x="' + p.x + '" y="' + (svgH - 8) + '" text-anchor="middle" fill="' + (p.active ? 'var(--accent-ink)' : 'var(--muted)') + '" font-size="10.5" font-weight="' + (p.active ? '700' : '600') + '">' + esc(p.lbl) + '</text>' +
+        '</g>'
+      ).join('') +
+      '</svg></div>';
+
+    // 2. Gráfico comparativo rico por equipa (mostra barra segmentada Sucesso vs Insucesso + valor/pontos + alerta > 16%)
+    const chartSorted = linhas.slice().sort((a, b) => b.prodEfetiva - a.prodEfetiva || b.wosQtd - a.wosQtd);
     const maxProd = Math.max(1, ...chartSorted.map(x => x.prodEfetiva));
-    const perLbl = per === 'diario' ? ('Hoje (' + fmtData(hojeIso) + ')') : per === 'semanal' ? ('Semana (' + fmtData(segAtual) + ' a ' + fmtData(domAtual) + ')') : mesLabel(ymAtual);
 
-    const chartHtml = chartSorted.length
+    const eqChartHtml = chartSorted.length
       ? '<div class="hbar-list">' + chartSorted.map(x => {
-          const wPct = x.prodEfetiva > 0 ? Math.max(5, Math.round((x.prodEfetiva / maxProd) * 100)) : 0;
+          const wPct = x.prodEfetiva > 0 ? Math.max(6, Math.round((x.prodEfetiva / maxProd) * 100)) : 0;
+          const totalC = x.concl + x.insuc;
+          const okShare = totalC > 0 ? Math.round((x.concl / totalC) * 100) : 0;
+          const nokShare = totalC > 0 ? (100 - okShare) : 0;
           const taxaTxt = x.taxaNum != null ? (x.taxaNum.toFixed(1).replace('.', ',') + '%') : '—';
-          return '<div class="hbar-row">' +
-            '<div class="hbar-meta">' +
-              '<span><strong>' + esc(x.e.nome) + '</strong> <span class="muted small">(' + x.wosQtd + ' WOs · Meta ' + x.pctMeta + '%)</span></span>' +
+          return '<div class="rank-item' + (x.alertaAcima16 ? ' open' : '') + '">' +
+            '<div class="rank-head">' +
+              '<span class="rank-name"><strong>' + esc(x.e.nome) + '</strong> <span class="muted small">· ' + esc(x.e.empreiteira || '–') + ' · ' + x.wosQtd + ' WOs (' + x.concl + ' ok / ' + x.insuc + ' insuc.)</span></span>' +
               '<span class="row" style="gap:8px">' +
                 (x.alertaAcima16 ? pill('warn', 'Taxa > 16%: ' + taxaTxt) : pill('info', 'Taxa: ' + taxaTxt)) +
-                '<strong class="num">' + esc(fmtUnid(x.prodEfetiva, x.modo)) + '</strong>' +
+                '<span class="rank-val">' + esc(fmtUnid(x.prodEfetiva, x.modo)) + '</span>' +
               '</span>' +
             '</div>' +
-            '<div class="hbar-track"><div class="hbar-fill ' + (x.alertaAcima16 ? 'warn' : 'info') + '" style="width:' + wPct + '%"></div></div>' +
+            '<div class="hbar-track" style="height:11px;display:flex">' +
+              (wPct > 0
+                ? '<div style="width:' + wPct + '%;height:100%;display:flex;overflow:hidden;border-radius:999px">' +
+                  '<div class="hbar-fill ' + (x.alertaAcima16 ? 'warn' : 'ok') + '" style="width:' + (totalC > 0 ? okShare : 100) + '%"></div>' +
+                  (nokShare > 0 ? '<div class="hbar-fill bad" style="width:' + nokShare + '%"></div>' : '') +
+                  '</div>'
+                : '') +
+            '</div>' +
+            '<div class="rank-sub"><span>Meta período: ' + x.pctMeta + '% (' + esc(fmtUnid(x.metaPer, x.modo)) + ')</span>' +
+            '<span>' + (x.alertaAcima16 ? 'Alerta: taxa de sucesso acima de 16%' : 'Dentro do limiar ≤ 16%') + '</span></div>' +
           '</div>';
         }).join('') + '</div>'
       : '<p class="empty">Sem equipas para este filtro.</p>';
@@ -6202,13 +6297,14 @@
     el.innerHTML =
       '<div class="panel" style="padding:16px 20px">' +
         '<div class="toolbar" style="justify-content:space-between;align-items:center">' +
-          '<div><h2>Produção das Equipas · ' + esc(perLbl) + '</h2><span class="small muted">Acompanhamento instantâneo diário, semanal e mensal com percentagem da taxa de sucesso e alerta acima de 16%.</span></div>' +
+          '<div><h2>Produção das Equipas · ' + esc(perLbl) + '</h2><span class="small muted">Gráfico dinâmico diário, semanal e mensal com taxa de sucesso e alerta acima de 16%.</span></div>' +
           '<div class="row">' +
             '<div class="seg-tabs" role="tablist">' +
               '<button type="button" class="seg-btn' + (per === 'diario' ? ' on' : '') + '" data-act="prod-per" data-per="diario">Diário</button>' +
               '<button type="button" class="seg-btn' + (per === 'semanal' ? ' on' : '') + '" data-act="prod-per" data-per="semanal">Semanal</button>' +
               '<button type="button" class="seg-btn' + (per === 'mensal' ? ' on' : '') + '" data-act="prod-per" data-per="mensal">Mensal</button>' +
             '</div>' +
+            (per !== 'mensal' ? '<input id="prod-dia-in" type="date" value="' + esc(diaRef) + '" style="min-height:36px;padding:5px 10px" title="Escolher data de referência">' : '') +
             '<select id="prod-emp-sel" style="min-height:36px;padding:5px 10px">' +
               '<option value="">Todas as empreiteiras</option>' +
               S.empreiteiras.map(em => '<option value="' + esc(em) + '"' + (empFil === em ? ' selected' : '') + '>' + esc(em) + '</option>').join('') +
@@ -6235,7 +6331,13 @@
         '<div class="kpi-glass orange"><div class="kpi-g-top"><span class="kpi-g-lbl">Equipas Monitorizadas</span></div><div class="kpi-g-val">' + linhas.length + '</div><div class="kpi-g-foot"><span>' + esc(perLbl) + '</span></div></div>' +
       '</div>' +
 
-      '<div class="panel"><div class="panel-head"><h2>Gráfico de Produção por Equipa</h2><span class="small muted">' + esc(perLbl) + '</span></div>' + chartHtml + '</div>' +
+      '<div class="cols">' +
+        '<div class="panel"><div class="panel-head"><div><h2>Produção por Equipa</h2><span class="small muted">Sucesso vs Insucesso · ' + esc(perLbl) + '</span></div></div>' + eqChartHtml + '</div>' +
+        '<div class="panel"><div class="panel-head"><div><h2>Evolução &amp; Taxa de Sucesso</h2><span class="small muted">Clique num ponto para selecionar</span></div></div>' +
+          '<div class="gbar-legend"><span><i style="background:var(--accent)"></i>WOs lançadas</span><span><i style="background:var(--info)"></i>Taxa sucesso (%)</span><span><i style="background:var(--warn)"></i>Limiar 16%</span></div>' +
+          svgTrendHtml +
+        '</div>' +
+      '</div>' +
 
       '<div class="panel"><div class="panel-head"><h2>Detalhe por Equipa · Produção &amp; Taxa de Sucesso</h2></div>' +
         '<div class="tw"><table><thead><tr><th>Equipa</th><th>Empreiteira</th><th class="n">WOs</th><th class="n">Sucesso / Insuc.</th><th class="n">Produção</th><th class="n">Taxa Sucesso</th><th>Alerta &gt; 16%</th></tr></thead><tbody>' +
@@ -6255,6 +6357,9 @@
 
     if ($('#prod-emp-sel')) $('#prod-emp-sel').addEventListener('change', e => { S.prodEmp = e.target.value; renderProducaoEquipas(); });
     if ($('#prod-eq-sel')) $('#prod-eq-sel').addEventListener('change', e => { S.prodEq = e.target.value; renderProducaoEquipas(); });
+    if ($('#prod-dia-in')) $('#prod-dia-in').addEventListener('change', e => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) { S.prodDia = e.target.value; renderProducaoEquipas(); } });
+  }
+ipas(); });
   }
 
   function renderAll() {
@@ -6448,6 +6553,7 @@
     if (act === 'close-chart-drill') { S.chartDrill = null; return renderPainel(); }
     if (act === 'pen-per') { S.penPeriodo = el.dataset.per || 'mes'; return renderPenalizacoes(); }
     if (act === 'prod-per') { S.prodPeriodo = el.dataset.per || 'diario'; return renderProducaoEquipas(); }
+    if (act === 'prod-sel-dia') { if (/^\d{4}-\d{2}-\d{2}$/.test(el.dataset.dia || '')) { S.prodDia = el.dataset.dia; renderProducaoEquipas(); } return; }
     if (act === 'add-cfg-pct') {
       const nif = el.dataset.nif;
       const desc = prompt('Nome da despesa fixa percentual (ex.: Segurança Social, Retenção, Fundo Frota):');
