@@ -1023,22 +1023,6 @@
       <!-- WOs (ADMIN) -->
       <section id="v-wos" class="stack" aria-label="Ordens de trabalho" hidden>
         <div class="panel">
-          <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px">
-            <div class="row" style="gap:8px;align-items:center">
-              <span class="small muted" style="font-weight:700">Mostrar primeiro:</span>
-              <div class="seg-tabs" role="tablist" aria-label="Ordenar WOs por">
-                <button type="button" class="seg-btn on" id="btn-wo-sort-data" data-act="wo-sort" data-sort="data">Data</button>
-                <button type="button" class="seg-btn" id="btn-wo-sort-empreiteira" data-act="wo-sort" data-sort="empreiteira">Empreiteira</button>
-                <button type="button" class="seg-btn" id="btn-wo-sort-servico" data-act="wo-sort" data-sort="servico">Serviço</button>
-                <button type="button" class="seg-btn" id="btn-wo-sort-equipa" data-act="wo-sort" data-sort="equipa">Equipa</button>
-              </div>
-            </div>
-            <div class="row">
-              <button type="button" class="btn" data-act="dedupe-wos" title="Remove registos duplicados da mesma WO no Notion">Limpar Duplicadas</button>
-              <button type="button" class="btn" data-act="purge-old-wos" title="Arquiva WOs com mais de 5 meses mantendo os resumos mensais dos autos">Arquivar &gt; 5 Meses</button>
-              <button type="button" class="btn pri" data-act="nova">+ Nova WO</button>
-            </div>
-          </div>
           <div class="toolbar">
             <div class="field" style="flex:1 1 200px"><label for="f-q">Pesquisar</label><input id="f-q" type="search" placeholder="Número da WO ou localidade" autocomplete="off"></div>
             <div class="field"><label for="f-emp">Empreiteira</label><select id="f-emp"></select></div>
@@ -1055,6 +1039,9 @@
                 <option value="insucesso">Insucesso</option>
               </select>
             </div>
+            <button type="button" class="btn" data-act="dedupe-wos" title="Remove registos duplicados da mesma WO no Notion">Limpar Duplicadas</button>
+            <button type="button" class="btn" data-act="purge-old-wos" title="Arquiva WOs com mais de 5 meses mantendo os resumos mensais dos autos">Arquivar &gt; 5 Meses</button>
+            <button type="button" class="btn pri" data-act="nova">+ Nova WO</button>
           </div>
           <form id="nova-form" hidden style="margin-top:18px">
             <div class="hr" style="margin-top:0"></div>
@@ -2804,7 +2791,14 @@
     });
     const f = filtrar(), vis = f.slice(0, S.limite);
     if (!f.length) { $('#wo-lista').innerHTML = '<p class="empty">Nenhuma WO encontrada com estes filtros.</p>'; return; }
-    $('#wo-lista').innerHTML = '<table><thead><tr><th>WO</th><th>Data / Hora</th><th>Empreiteira</th><th>Serviço</th><th>Equipa</th><th class="n">Valor Brigada</th><th>Horário</th><th>Estado</th></tr></thead><tbody>' +
+    const sortThStyle = k => 'cursor:pointer;user-select:none;' + (sortMode === k ? 'color:var(--accent-ink);text-decoration:underline;text-underline-offset:3px' : '');
+    $('#wo-lista').innerHTML = '<table><thead><tr>' +
+      '<th>WO</th>' +
+      '<th data-act="wo-sort" data-sort="data" style="' + sortThStyle('data') + '" title="Clique para mostrar primeiro por Data">Data / Hora' + (sortMode === 'data' ? ' ▼' : '') + '</th>' +
+      '<th data-act="wo-sort" data-sort="empreiteira" style="' + sortThStyle('empreiteira') + '" title="Clique para mostrar primeiro por Empreiteira">Empreiteira' + (sortMode === 'empreiteira' ? ' ▼' : '') + '</th>' +
+      '<th data-act="wo-sort" data-sort="servico" style="' + sortThStyle('servico') + '" title="Clique para mostrar primeiro por Serviço">Serviço' + (sortMode === 'servico' ? ' ▼' : '') + '</th>' +
+      '<th data-act="wo-sort" data-sort="equipa" style="' + sortThStyle('equipa') + '" title="Clique para mostrar primeiro por Equipa">Equipa' + (sortMode === 'equipa' ? ' ▼' : '') + '</th>' +
+      '<th class="n">Valor Brigada</th><th>Horário</th><th>Estado</th></tr></thead><tbody>' +
       vis.map(w => {
         const tsRef = w.enviadoEm || (w.data + 'T10:00');
         const horaStr = tsRef.slice(11, 16);
