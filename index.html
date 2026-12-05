@@ -6493,7 +6493,8 @@ ipas(); });
         : (msgStr.includes('404') || msgStr.includes('Unexpected token') || msgStr.includes('JSON') || msgStr.includes('Failed to fetch')
           ? ' · Verifique se o ficheiro /api/notion.js existe e fez deploy na Vercel.'
           : '');
-      msgTxt(out, err.code === 'NEEDS_PASSWORD' ? 'warn' : 'bad', msgStr + dica + ' (NIF: ' + nif + ')');
+      const extraInfo = (err && err.status) ? (' · Código HTTP ' + err.status) : '';
+      msgTxt(out, err.code === 'NEEDS_PASSWORD' ? 'warn' : 'bad', msgStr + extraInfo + dica + ' (NIF: ' + nif + ')');
     } finally { btn.disabled = false; }
   }
 
