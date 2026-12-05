@@ -1461,6 +1461,9 @@
     const r = await fetch(url, opts);
     const j = await r.json();
     if (r.status === 401 && action !== 'login' && action !== 'firstAccess') {
+      if (action === 'bootstrap' && S.user) {
+        throw new Error(j.error || 'Sessão a aguardar validação.');
+      }
       sair();
       throw new Error(j.error || 'Sessão expirada. Inicie sessão novamente.');
     }
@@ -6108,15 +6111,16 @@
 
   async function fazerLogin(ev) {
     ev.preventDefault();
-    const nif = $('#l-nif').value.replace(/\D/g, ''), senha = $('#l-senha').value.trim(), out = $('#l-msg'), btn = $('#btn-entrar');
-    if (!nifValido(nif) || !senha) return msgTxt(out, 'bad', 'Indique um NIF válido e a palavra-passe.');
+    const nif = $('#l-nif').value.replace(/\D/g, ''), senha = $('#l-senha').value, out = $('#l-msg'), btn = $('#btn-entrar');
+    if (!nifValido(nif) || !senha.trim()) return msgTxt(out, 'bad', 'Indique um NIF válido e a palavra-passe.');
     btn.disabled = true; msgTxt(out, 'info', 'A autenticar…');
     try {
-      const res = await apiCall('login', { nif, senha });
+      const res = await apiCall('login', { nif, senha: senha.trim() });
       setAuthToken(res.token); $('#l-senha').value = ''; out.innerHTML = '';
-      entrar(res.user); await sincronizarNotion(true);
+      entrar(res.user);
+      try { await sincronizarNotion(true); } catch (e) {}
     } catch (err) {
-      msgTxt(out, err.code === 'NEEDS_PASSWORD' ? 'warn' : 'bad', err.message);
+      msgTxt(out, err.code === 'NEEDS_PASSWORD' ? 'warn' : 'bad', err.message || 'Falha ao iniciar sessão.');
     } finally { btn.disabled = false; }
   }
 
