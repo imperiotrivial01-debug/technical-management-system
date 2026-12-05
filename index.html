@@ -755,6 +755,34 @@
   }
   .pl-row.total { background: var(--accent-soft); font-weight: 700; font-size: 14.5px; border: 1px solid var(--accent); }
 
+  /* Donut Robusto Interativo · Produção das Equipas */
+  .prod-donut-layout { display: grid; gap: 20px; grid-template-columns: 184px minmax(0, 1fr); align-items: center; }
+  @media (max-width: 620px) { .prod-donut-layout { grid-template-columns: 1fr; justify-items: center; } }
+  .prod-donut-stage { position: relative; width: 180px; height: 180px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .prod-donut-svg { width: 180px; height: 180px; transform: rotate(-90deg); overflow: visible; }
+  .prod-donut-seg { transition: stroke-width 0.2s ease, opacity 0.2s ease, filter 0.2s ease; cursor: pointer; }
+  .prod-donut-seg:hover, .prod-donut-seg.active { stroke-width: 24; filter: drop-shadow(0 0 8px rgba(255, 122, 61, 0.35)); }
+  .prod-donut-seg.dimmed { opacity: 0.38; }
+  .prod-donut-center {
+    position: absolute; inset: 24px; border-radius: 999px;
+    background: var(--surface-2); border: 1px solid var(--line);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 10px; pointer-events: none;
+  }
+  .prod-donut-center strong { font: 700 17px/1.15 var(--font-head); font-variant-numeric: tabular-nums; }
+  .prod-donut-center .dc-sub { font-size: 10.5px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.45px; margin-top: 2px; }
+  .prod-donut-center .dc-meta { font-size: 11px; color: var(--accent-ink); font-weight: 600; margin-top: 4px; }
+  .prod-leg-btn {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
+    padding: 8px 10px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line);
+    color: var(--fg); font-size: 12.5px; cursor: pointer; text-align: left;
+    transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+  }
+  .prod-leg-btn:hover { border-color: var(--accent); background: var(--surface); }
+  .prod-leg-btn.active { border-color: var(--accent); background: var(--accent-soft); }
+  .prod-leg-btn.dimmed { opacity: 0.48; }
+  .rank-item.prod-selected { border-color: var(--accent); background: var(--accent-soft); }
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -1864,6 +1892,8 @@
     prodEmp: '',
     prodEq: '',
     prodDia: '',
+    prodDonutModo: 'producao',
+    prodSelNif: '',
     finHistMes: 'todos',
     finHistTipo: 'todos',
     cfgTempPct: {},
@@ -6137,6 +6167,8 @@
     const per = S.prodPeriodo || 'diario';
     const empFil = S.prodEmp || '';
     const eqFil = S.prodEq || '';
+    const donutModo = S.prodDonutModo || 'producao';
+    const selNif = S.prodSelNif || '';
     const hojeIso = agoraTs().slice(0, 10);
     const ymAtual = S.mes || hojeIso.slice(0, 7);
     const diaRef = (S.prodDia && /^\d{4}-\d{2}-\d{2}$/.test(S.prodDia)) ? S.prodDia : hojeIso;
@@ -6182,88 +6214,128 @@
     const taxaGeral = (totalConclPer + totalInsucPer) > 0 ? ((totalConclPer / (totalConclPer + totalInsucPer)) * 100) : null;
     const perLbl = per === 'diario' ? ('Dia ' + diaRef.split('-').reverse().join('/')) : per === 'semanal' ? ('Semana (' + fmtData(segAtual) + ' a ' + fmtData(domAtual) + ')') : mesLabel(ymAtual);
 
-    // 1. Série temporal dinâmica (SVG com área + barras de WOs + pontos clicáveis)
-    const nifsAtivos = new Set(allEqs.map(u => u.nif));
-    const wosEscopo = S.wos.filter(w => nifsAtivos.has(w.equipa) || nifsAtivos.has(w.registadoPor));
+    const PALETTE = ['#FF7A3D', '#5AA2EE', '#5CCB92', '#E8B650', '#B388FF', '#FF8F84', '#36CFC9', '#F48FB1'];
+    const focusedItem = selNif ? linhas.find(x => x.e.nif === selNif) : null;
 
-    let series = [];
-    if (per === 'diario') {
-      for (let i = 9; i >= 0; i--) {
-        const dIso = shiftDateIso(diaRef, -i);
-        const wd = wosEscopo.filter(w => w.data === dIso);
-        const okD = wd.filter(w => w.estado === 'concluida').length;
-        const nokD = wd.filter(w => w.estado === 'insucesso').length;
-        const valD = round2(wd.reduce((s, w) => s + calcWoUnidadeEquipa(w, w.equipa).efetivo, 0));
-        const txD = (okD + nokD) > 0 ? Math.round((okD / (okD + nokD)) * 100) : 0;
-        series.push({ key: dIso, lbl: dIso === hojeIso ? 'Hoje' : fmtData(dIso), wos: wd.length, ok: okD, nok: nokD, val: valD, tx: txD, active: dIso === diaRef, clickAct: 'prod-sel-dia' });
-      }
-    } else if (per === 'semanal') {
-      for (let i = 0; i < 7; i++) {
-        const dIso = shiftDateIso(segAtual, i);
-        const [y, m, d] = dIso.split('-').map(Number);
-        const wd = wosEscopo.filter(w => w.data === dIso);
-        const okD = wd.filter(w => w.estado === 'concluida').length;
-        const nokD = wd.filter(w => w.estado === 'insucesso').length;
-        const valD = round2(wd.reduce((s, w) => s + calcWoUnidadeEquipa(w, w.equipa).efetivo, 0));
-        const txD = (okD + nokD) > 0 ? Math.round((okD / (okD + nokD)) * 100) : 0;
-        series.push({ key: dIso, lbl: DIAS_CURTOS[new Date(y, m - 1, d).getDay()] + ' ' + dIso.slice(8, 10), wos: wd.length, ok: okD, nok: nokD, val: valD, tx: txD, active: dIso === diaRef, clickAct: 'prod-sel-dia' });
-      }
-    } else {
-      for (let i = 5; i >= 0; i--) {
-        const ym = shiftMonthIso(ymAtual, -i);
-        const wm = wosEscopo.filter(w => (w.data || '').startsWith(ym));
-        const okM = wm.filter(w => w.estado === 'concluida').length;
-        const nokM = wm.filter(w => w.estado === 'insucesso').length;
-        const valM = round2(wm.reduce((s, w) => s + calcWoUnidadeEquipa(w, w.equipa).efetivo, 0));
-        const txM = (okM + nokM) > 0 ? Math.round((okM / (okM + nokM)) * 100) : 0;
-        const lblM = MESES[Number(ym.slice(5, 7)) - 1].slice(0, 3) + '/' + ym.slice(2, 4);
-        series.push({ key: ym, lbl: lblM, wos: wm.length, ok: okM, nok: nokM, val: valM, tx: txM, active: ym === ymAtual, clickAct: 'sel-fin-mes' });
-      }
-    }
-
-    const maxWosSer = Math.max(1, ...series.map(s => s.wos));
-    const svgW = 680, svgH = 190, padL = 34, padR = 16, padT = 20, padB = 28;
-    const plotW = svgW - padL - padR;
-    const plotH = svgH - padT - padB;
-    const stepX = series.length > 1 ? plotW / (series.length - 1) : plotW / 2;
-
-    const ptsCoords = series.map((s, idx) => {
-      const x = series.length > 1 ? round2(padL + idx * stepX) : round2(padL + plotW / 2);
-      const yWos = round2(padT + plotH - (s.wos / maxWosSer) * plotH);
-      const yTx = round2(padT + plotH - (Math.min(100, s.tx) / 100) * plotH);
-      return Object.assign({}, s, { x, yWos, yTx });
+    const slicesRaw = linhas.map((x, idx) => {
+      const sliceVal = donutModo === 'wos'
+        ? x.wosQtd
+        : donutModo === 'taxa'
+          ? Math.max(0, Number(x.taxaNum || 0))
+          : Math.max(0, Number(x.prodEfetiva || 0));
+      const color = x.alertaAcima16 ? '#E8B650' : PALETTE[idx % PALETTE.length];
+      const metricLbl = donutModo === 'wos'
+        ? (x.wosQtd + ' WOs')
+        : donutModo === 'taxa'
+          ? (x.taxaNum != null ? (x.taxaNum.toFixed(1).replace('.', ',') + '%') : '—')
+          : fmtUnid(x.prodEfetiva, x.modo);
+      return {
+        nif: x.e.nif,
+        nome: x.e.nome,
+        emp: x.e.empreiteira || '–',
+        val: sliceVal,
+        metricLbl,
+        wosQtd: x.wosQtd,
+        concl: x.concl,
+        insuc: x.insuc,
+        pctMeta: x.pctMeta,
+        alertaAcima16: x.alertaAcima16,
+        color
+      };
     });
 
-    const lineWosPath = ptsCoords.map((p, i) => (i === 0 ? 'M' : 'L') + p.x + ',' + p.yWos).join(' ');
-    const areaWosPath = ptsCoords.length
-      ? lineWosPath + ' L' + ptsCoords[ptsCoords.length - 1].x + ',' + (padT + plotH) + ' L' + ptsCoords[0].x + ',' + (padT + plotH) + ' Z'
-      : '';
-    const lineTxPath = ptsCoords.map((p, i) => (i === 0 ? 'M' : 'L') + p.x + ',' + p.yTx).join(' ');
-    const y16Line = round2(padT + plotH - (16 / 100) * plotH);
+    const ativosSlices = slicesRaw.filter(s => s.val > 0);
+    const sumSlices = ativosSlices.reduce((acc, s) => acc + s.val, 0);
+    const rDonut = 66, circDonut = 2 * Math.PI * rDonut;
+    let curOffset = 0;
 
-    const svgTrendHtml =
-      '<div style="overflow-x:auto">' +
-      '<svg viewBox="0 0 ' + svgW + ' ' + svgH + '" style="width:100%;min-width:460px;height:auto;display:block" role="img" aria-label="Evolução de WOs e taxa de sucesso">' +
-      '<defs><linearGradient id="prodAreaGrad" x1="0" y1="0" x2="0" y2="1">' +
-      '<stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0.01"/>' +
-      '</linearGradient></defs>' +
-      '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (svgW - padR) + '" y2="' + (padT + plotH) + '" stroke="var(--line)" stroke-width="1"/>' +
-      '<line x1="' + padL + '" y1="' + y16Line + '" x2="' + (svgW - padR) + '" y2="' + y16Line + '" stroke="var(--warn)" stroke-width="1.2" stroke-dasharray="4,4"/>' +
-      '<text x="' + (svgW - padR - 4) + '" y="' + (y16Line - 4) + '" text-anchor="end" fill="var(--warn)" font-size="10" font-weight="700">Alerta 16%</text>' +
-      (areaWosPath ? '<path d="' + areaWosPath + '" fill="url(#prodAreaGrad)"/>' : '') +
-      (lineWosPath ? '<path d="' + lineWosPath + '" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' : '') +
-      (lineTxPath ? '<path d="' + lineTxPath + '" fill="none" stroke="var(--info)" stroke-width="2" stroke-dasharray="3,3" stroke-linecap="round"/>' : '') +
-      ptsCoords.map(p =>
-        '<g data-act="' + esc(p.clickAct) + '" data-dia="' + esc(p.key) + '" data-ym="' + esc(p.key) + '" style="cursor:pointer">' +
-        '<title>' + esc(p.lbl + ': ' + p.wos + ' WOs (' + p.ok + ' sucesso, ' + p.nok + ' insuc.) · Taxa ' + p.tx + '%') + '</title>' +
-        '<circle cx="' + p.x + '" cy="' + p.yWos + '" r="' + (p.active ? '6' : '4.5') + '" fill="' + (p.active ? 'var(--accent)' : 'var(--surface-solid)') + '" stroke="var(--accent)" stroke-width="2.2"/>' +
-        '<text x="' + p.x + '" y="' + Math.max(12, p.yWos - 8) + '" text-anchor="middle" fill="var(--fg)" font-size="10.5" font-weight="700">' + p.wos + '</text>' +
-        '<text x="' + p.x + '" y="' + (svgH - 8) + '" text-anchor="middle" fill="' + (p.active ? 'var(--accent-ink)' : 'var(--muted)') + '" font-size="10.5" font-weight="' + (p.active ? '700' : '600') + '">' + esc(p.lbl) + '</text>' +
-        '</g>'
-      ).join('') +
-      '</svg></div>';
+    let donutCirclesSvg = '<circle cx="90" cy="90" r="' + rDonut + '" fill="none" stroke="var(--surface-2)" stroke-width="20"></circle>';
+    if (sumSlices > 0) {
+      ativosSlices.forEach(sl => {
+        const frac = sl.val / sumSlices;
+        const segLen = Math.max(2, frac * circDonut);
+        const gap = ativosSlices.length > 1 ? 2.5 : 0;
+        const drawLen = Math.max(1.5, segLen - gap);
+        const isAct = selNif === sl.nif;
+        const isDim = Boolean(selNif && !isAct);
+        donutCirclesSvg += '<circle class="prod-donut-seg' + (isAct ? ' active' : '') + (isDim ? ' dimmed' : '') + '" ' +
+          'data-act="prod-toggle-eq" data-nif="' + esc(sl.nif) + '" ' +
+          'cx="90" cy="90" r="' + rDonut + '" fill="none" stroke="' + sl.color + '" stroke-width="' + (isAct ? 24 : 20) + '" ' +
+          'stroke-dasharray="' + round2(drawLen) + ' ' + round2(circDonut) + '" ' +
+          'stroke-dashoffset="' + round2(-curOffset) + '">' +
+          '<title>' + esc(sl.nome + ' · ' + sl.metricLbl + ' (' + Math.round(frac * 100) + '% da fatia)') + '</title></circle>';
+        curOffset += segLen;
+      });
+    }
 
-    // 2. Gráfico comparativo rico por equipa (mostra barra segmentada Sucesso vs Insucesso + valor/pontos + alerta > 16%)
+    const totalProdVal = round2(linhas.reduce((s, x) => s + Number(x.prodEfetiva || 0), 0));
+    const centerMainTxt = focusedItem
+      ? (donutModo === 'wos'
+          ? (focusedItem.wosQtd + ' WOs')
+          : donutModo === 'taxa'
+            ? (focusedItem.taxaNum != null ? (focusedItem.taxaNum.toFixed(1).replace('.', ',') + '%') : '—')
+            : fmtUnid(focusedItem.prodEfetiva, focusedItem.modo))
+      : (donutModo === 'wos'
+          ? (totalWosPer + ' WOs')
+          : donutModo === 'taxa'
+            ? (taxaGeral != null ? (taxaGeral.toFixed(1).replace('.', ',') + '%') : '—')
+            : fmtEur(totalProdVal));
+
+    const centerSubTxt = focusedItem
+      ? focusedItem.e.nome
+      : (donutModo === 'wos' ? 'Total WOs' : donutModo === 'taxa' ? 'Taxa Sucesso' : 'Total Produzido');
+
+    const centerMetaTxt = focusedItem
+      ? (focusedItem.concl + ' ok · ' + focusedItem.insuc + ' insuc. · ' + focusedItem.pctMeta + '% meta')
+      : (totalConclPer + ' sucesso · ' + totalInsucPer + ' insucesso');
+
+    const legendItemsHtml = slicesRaw
+      .slice()
+      .sort((a, b) => b.val - a.val || b.wosQtd - a.wosQtd)
+      .map(sl => {
+        const pctShare = sumSlices > 0 ? Math.round((sl.val / sumSlices) * 100) : 0;
+        const isAct = selNif === sl.nif;
+        const isDim = Boolean(selNif && !isAct);
+        return '<button type="button" class="prod-leg-btn' + (isAct ? ' active' : '') + (isDim ? ' dimmed' : '') + '" ' +
+          'data-act="prod-toggle-eq" data-nif="' + esc(sl.nif) + '" title="Clique para focar ' + esc(sl.nome) + '">' +
+          '<span class="row" style="gap:8px;min-width:0;flex:1">' +
+          '<span class="leg-dot" style="background:' + sl.color + '"></span>' +
+          '<span style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(sl.nome) + '</span>' +
+          (sl.alertaAcima16 ? pill('warn', '>16%') : '') +
+          '</span>' +
+          '<span class="num" style="white-space:nowrap"><strong>' + esc(sl.metricLbl) + '</strong>' +
+          (sumSlices > 0 ? (' <span class="muted small">(' + pctShare + '%)</span>') : '') + '</span>' +
+          '</button>';
+      }).join('');
+
+    const donutCardHtml =
+      '<div class="panel" style="display:grid;gap:14px;align-content:start">' +
+        '<div class="panel-head" style="margin-bottom:0;align-items:center">' +
+          '<div><h2>Distribuição Circular</h2><span class="small muted">' + (focusedItem ? ('Foco: ' + esc(focusedItem.e.nome)) : 'Clique numa fatia ou equipa para focar') + '</span></div>' +
+          '<div class="row" style="gap:6px">' +
+            (selNif ? '<button type="button" class="btn sm" data-act="prod-clear-eq">Limpar foco</button>' : '') +
+            '<div class="seg-tabs">' +
+              '<button type="button" class="seg-btn' + (donutModo === 'producao' ? ' on' : '') + '" data-act="prod-donut-modo" data-modo="producao">Produção</button>' +
+              '<button type="button" class="seg-btn' + (donutModo === 'wos' ? ' on' : '') + '" data-act="prod-donut-modo" data-modo="wos">WOs</button>' +
+              '<button type="button" class="seg-btn' + (donutModo === 'taxa' ? ' on' : '') + '" data-act="prod-donut-modo" data-modo="taxa">Taxa %</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="prod-donut-layout">' +
+          '<div class="prod-donut-stage">' +
+            '<svg class="prod-donut-svg" viewBox="0 0 180 180" role="img" aria-label="Gráfico circular da produção das equipas">' + donutCirclesSvg + '</svg>' +
+            '<div class="prod-donut-center">' +
+              '<strong>' + esc(centerMainTxt) + '</strong>' +
+              '<span class="dc-sub">' + esc(centerSubTxt) + '</span>' +
+              '<span class="dc-meta">' + esc(centerMetaTxt) + '</span>' +
+            '</div>' +
+          '</div>' +
+          '<div style="display:grid;gap:7px;max-height:248px;overflow-y:auto">' +
+            (legendItemsHtml || '<p class="empty">Sem dados para o círculo.</p>') +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
     const chartSorted = linhas.slice().sort((a, b) => b.prodEfetiva - a.prodEfetiva || b.wosQtd - a.wosQtd);
     const maxProd = Math.max(1, ...chartSorted.map(x => x.prodEfetiva));
 
@@ -6274,7 +6346,8 @@
           const okShare = totalC > 0 ? Math.round((x.concl / totalC) * 100) : 0;
           const nokShare = totalC > 0 ? (100 - okShare) : 0;
           const taxaTxt = x.taxaNum != null ? (x.taxaNum.toFixed(1).replace('.', ',') + '%') : '—';
-          return '<div class="rank-item' + (x.alertaAcima16 ? ' open' : '') + '">' +
+          const isSel = selNif === x.e.nif;
+          return '<div class="rank-item clickable' + (isSel ? ' prod-selected' : (x.alertaAcima16 ? ' open' : '')) + '" data-act="prod-toggle-eq" data-nif="' + esc(x.e.nif) + '" title="Clique para destacar no gráfico circular">' +
             '<div class="rank-head">' +
               '<span class="rank-name"><strong>' + esc(x.e.nome) + '</strong> <span class="muted small">· ' + esc(x.e.empreiteira || '–') + ' · ' + x.wosQtd + ' WOs (' + x.concl + ' ok / ' + x.insuc + ' insuc.)</span></span>' +
               '<span class="row" style="gap:8px">' +
@@ -6299,7 +6372,7 @@
     el.innerHTML =
       '<div class="panel" style="padding:16px 20px">' +
         '<div class="toolbar" style="justify-content:space-between;align-items:center">' +
-          '<div><h2>Produção das Equipas · ' + esc(perLbl) + '</h2><span class="small muted">Gráfico dinâmico diário, semanal e mensal com taxa de sucesso e alerta acima de 16%.</span></div>' +
+          '<div><h2>Produção das Equipas · ' + esc(perLbl) + '</h2><span class="small muted">Gráfico circular interativo diário, semanal e mensal com taxa de sucesso e alerta acima de 16%.</span></div>' +
           '<div class="row">' +
             '<div class="seg-tabs" role="tablist">' +
               '<button type="button" class="seg-btn' + (per === 'diario' ? ' on' : '') + '" data-act="prod-per" data-per="diario">Diário</button>' +
@@ -6334,19 +6407,17 @@
       '</div>' +
 
       '<div class="cols">' +
+        donutCardHtml +
         '<div class="panel"><div class="panel-head"><div><h2>Produção por Equipa</h2><span class="small muted">Sucesso vs Insucesso · ' + esc(perLbl) + '</span></div></div>' + eqChartHtml + '</div>' +
-        '<div class="panel"><div class="panel-head"><div><h2>Evolução &amp; Taxa de Sucesso</h2><span class="small muted">Clique num ponto para selecionar</span></div></div>' +
-          '<div class="gbar-legend"><span><i style="background:var(--accent)"></i>WOs lançadas</span><span><i style="background:var(--info)"></i>Taxa sucesso (%)</span><span><i style="background:var(--warn)"></i>Limiar 16%</span></div>' +
-          svgTrendHtml +
-        '</div>' +
       '</div>' +
 
       '<div class="panel"><div class="panel-head"><h2>Detalhe por Equipa · Produção &amp; Taxa de Sucesso</h2></div>' +
         '<div class="tw"><table><thead><tr><th>Equipa</th><th>Empreiteira</th><th class="n">WOs</th><th class="n">Sucesso / Insuc.</th><th class="n">Produção</th><th class="n">Taxa Sucesso</th><th>Alerta &gt; 16%</th></tr></thead><tbody>' +
         (linhas.length ? linhas.map(x => {
           const taxaFmt = x.taxaNum != null ? (x.taxaNum.toFixed(1).replace('.', ',') + '%') : '—';
-          return '<tr>' +
-            '<td><strong>' + esc(x.e.nome) + '</strong></td>' +
+          const isSel = selNif === x.e.nif;
+          return '<tr class="' + (isSel ? 'sel' : '') + '">' +
+            '<td><button type="button" class="linkbtn" data-act="prod-toggle-eq" data-nif="' + esc(x.e.nif) + '"><strong>' + esc(x.e.nome) + '</strong></button></td>' +
             '<td>' + esc(x.e.empreiteira || '–') + '</td>' +
             '<td class="n">' + x.wosQtd + '</td>' +
             '<td class="n">' + x.concl + ' / ' + x.insuc + '</td>' +
@@ -6358,7 +6429,7 @@
         '</tbody></table></div></div>';
 
     if ($('#prod-emp-sel')) $('#prod-emp-sel').addEventListener('change', e => { S.prodEmp = e.target.value; renderProducaoEquipas(); });
-    if ($('#prod-eq-sel')) $('#prod-eq-sel').addEventListener('change', e => { S.prodEq = e.target.value; renderProducaoEquipas(); });
+    if ($('#prod-eq-sel')) $('#prod-eq-sel').addEventListener('change', e => { S.prodEq = e.target.value; S.prodSelNif = e.target.value || ''; renderProducaoEquipas(); });
     if ($('#prod-dia-in')) $('#prod-dia-in').addEventListener('change', e => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) { S.prodDia = e.target.value; renderProducaoEquipas(); } });
   }
 
@@ -6565,6 +6636,13 @@
     if (act === 'close-chart-drill') { S.chartDrill = null; return renderPainel(); }
     if (act === 'pen-per') { S.penPeriodo = el.dataset.per || 'mes'; return renderPenalizacoes(); }
     if (act === 'prod-per') { S.prodPeriodo = el.dataset.per || 'diario'; return renderProducaoEquipas(); }
+    if (act === 'prod-donut-modo') { S.prodDonutModo = el.dataset.modo || 'producao'; return renderProducaoEquipas(); }
+    if (act === 'prod-toggle-eq') {
+      const n = el.dataset.nif || '';
+      S.prodSelNif = (S.prodSelNif === n) ? '' : n;
+      return renderProducaoEquipas();
+    }
+    if (act === 'prod-clear-eq') { S.prodSelNif = ''; return renderProducaoEquipas(); }
     if (act === 'prod-sel-dia') { if (/^\d{4}-\d{2}-\d{2}$/.test(el.dataset.dia || '')) { S.prodDia = el.dataset.dia; renderProducaoEquipas(); } return; }
     if (act === 'add-cfg-pct') {
       const nif = el.dataset.nif;
