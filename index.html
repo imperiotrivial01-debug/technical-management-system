@@ -6473,14 +6473,20 @@ ipas(); });
     ev.preventDefault();
     const nif = $('#l-nif').value.replace(/\D/g, ''), senha = $('#l-senha').value, out = $('#l-msg'), btn = $('#btn-entrar');
     if (!nifValido(nif) || !senha.trim()) return msgTxt(out, 'bad', 'Indique um NIF válido e a palavra-passe.');
-    btn.disabled = true; msgTxt(out, 'info', 'A autenticar…');
+    btn.disabled = true; msgTxt(out, 'info', 'A autenticar no servidor…');
     try {
       const res = await apiCall('login', { nif, senha: senha.trim() });
       setAuthToken(res.token); $('#l-senha').value = ''; out.innerHTML = '';
       entrar(res.user);
       try { await sincronizarNotion(true); } catch (e) {}
     } catch (err) {
-      msgTxt(out, err.code === 'NEEDS_PASSWORD' ? 'warn' : 'bad', (err.message || 'Falha ao iniciar sessão.') + ' (NIF: ' + nif + ')');
+      const msgStr = String(err && err.message || 'Falha ao iniciar sessão.');
+      const dica = msgStr.includes('Variáveis de ambiente')
+        ? ' · Verifique NOTION_TOKEN, DB_USERS_ID, DB_WOS_ID e DB_EQUIP_ID na Vercel.'
+        : (msgStr.includes('404') || msgStr.includes('Unexpected token') || msgStr.includes('JSON')
+          ? ' · Verifique se o ficheiro /api/notion.js existe e fez deploy na Vercel.'
+          : '');
+      msgTxt(out, err.code === 'NEEDS_PASSWORD' ? 'warn' : 'bad', msgStr + dica + ' (NIF: ' + nif + ')');
     } finally { btn.disabled = false; }
   }
 
