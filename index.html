@@ -758,24 +758,25 @@
   /* Donut Estilo Leads-by-Channel Robusto · Produção das Equipas */
   .prod-ref-card {
     background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
-    padding: 20px 22px; box-shadow: var(--shadow-sm); display: grid; gap: 16px;
+    padding: 20px 22px; box-shadow: var(--shadow-sm);
+    display: flex; flex-direction: column; justify-content: flex-start; gap: 18px;
   }
   .prod-ref-head {
-    display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between;
+    display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: space-between;
   }
   .prod-ref-grid {
-    display: grid; gap: 16px; grid-template-columns: 158px minmax(0, 1fr); align-items: center;
+    display: grid; gap: 18px; grid-template-columns: 190px minmax(0, 1fr); align-items: center;
   }
-  @media (max-width: 680px) {
+  @media (max-width: 720px) {
     .prod-ref-grid { grid-template-columns: 1fr; justify-items: center; }
   }
   .prod-ref-legend {
-    display: grid; gap: 10px; align-content: center; width: 100%;
+    display: grid; gap: 6px; align-content: center; width: 100%; max-height: 290px; overflow-y: auto;
   }
   .prod-ref-leg-item {
-    display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 9px;
+    display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px;
     background: transparent; border: 1px solid transparent; color: var(--muted);
-    font-size: 12.5px; cursor: pointer; text-align: left; width: 100%;
+    font-size: 12px; cursor: pointer; text-align: left; width: 100%;
     transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
   }
   .prod-ref-leg-item:hover { background: var(--surface-2); color: var(--fg); }
@@ -783,37 +784,37 @@
     background: var(--accent-soft); border-color: var(--accent); color: var(--fg); font-weight: 700;
   }
   .prod-ref-leg-item.dimmed { opacity: 0.42; }
-  .prod-ref-dot { width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0; }
+  .prod-ref-dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
   .prod-ref-donut-area {
-    display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; min-height: 220px;
+    display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap;
+    padding: 8px 0;
   }
-  .prod-ref-svg-wrap { position: relative; width: 220px; height: 220px; flex-shrink: 0; }
-  .prod-ref-svg { width: 220px; height: 220px; overflow: visible; display: block; }
+  .prod-ref-svg-wrap { position: relative; width: 204px; height: 204px; flex-shrink: 0; }
+  .prod-ref-svg { width: 204px; height: 204px; overflow: visible; display: block; }
   .prod-ref-slice {
     cursor: pointer; transition: transform 0.22s ease, opacity 0.2s ease, filter 0.2s ease;
-    transform-origin: 110px 110px;
+    transform-origin: 102px 102px;
   }
   .prod-ref-slice:hover, .prod-ref-slice.active { filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35)); }
   .prod-ref-slice.dimmed { opacity: 0.35; }
   .prod-ref-center {
     position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-    width: 112px; height: 112px; border-radius: 999px;
+    width: 102px; height: 102px; border-radius: 999px;
     background: var(--surface-solid); border: 1px solid var(--line);
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     text-align: center; padding: 8px; pointer-events: none;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
   }
   .prod-ref-center .pr-lbl { font-size: 11px; color: var(--muted); font-weight: 600; line-height: 1.2; }
-  .prod-ref-center .pr-val { font: 700 18px/1.15 var(--font-head); color: var(--fg); font-variant-numeric: tabular-nums; margin-top: 3px; }
-  .prod-ref-center .pr-sub { font-size: 10.5px; color: var(--accent-ink); font-weight: 600; margin-top: 3px; max-width: 98px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prod-ref-center .pr-val { font: 700 17px/1.15 var(--font-head); color: var(--fg); font-variant-numeric: tabular-nums; margin-top: 3px; }
+  .prod-ref-center .pr-sub { font-size: 10.5px; color: var(--accent-ink); font-weight: 600; margin-top: 3px; max-width: 90px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .prod-ref-callout {
-    display: flex; align-items: center; gap: 10px; min-width: 140px; max-width: 210px;
+    display: flex; align-items: center; gap: 8px; min-width: 120px; max-width: 195px;
   }
   .prod-ref-callout-line {
-    display: flex; align-items: center; flex: 1; min-width: 36px;
+    display: flex; align-items: center; flex: 1; min-width: 26px;
   }
   .prod-ref-callout-line i {
-    width: 8px; height: 8px; border-radius: 999px; background: var(--accent); flex-shrink: 0;
+    width: 7px; height: 7px; border-radius: 999px; background: var(--accent); flex-shrink: 0;
   }
   .prod-ref-callout-line span {
     flex: 1; height: 1px; border-top: 1px dashed var(--line-strong);
@@ -6170,7 +6171,7 @@
         '<div class="kpi-glass green"><div class="kpi-g-top"><span class="kpi-g-lbl">Principal Motivo</span></div><div class="kpi-g-val" style="font-size:15px;line-height:1.25">' + esc(rankMot[0] ? rankMot[0].desc.slice(0, 48) : 'Nenhum') + '</div><div class="kpi-g-foot"><span>' + (rankMot[0] ? ('-' + fmtEur(rankMot[0].total)) : '—') + '</span></div></div>' +
       '</div>' +
 
-      '<div class="cols">' +
+      '<div class="cols" style="align-items:start">' +
         '<div class="panel"><div class="panel-head"><h2>Ranking · Equipas Mais Penalizadas</h2></div>' +
         (rankEq.length
           ? '<div class="stack" style="gap:14px">' + rankEq.map(g =>
@@ -6284,7 +6285,7 @@
 
     const activeSlices = slicesSorted.filter(s => s.val > 0);
     const totalSliceVal = activeSlices.reduce((s, x) => s + x.val, 0);
-    const cx = 110, cy = 110, rOuter = 90, rInner = 50;
+    const cx = 102, cy = 102, rOuter = 84, rInner = 46;
 
     const polarPt = (radius, angleDeg) => {
       const rad = ((angleDeg - 90) * Math.PI) / 180;
@@ -6395,7 +6396,7 @@
           '<div class="prod-ref-legend">' + (legendHtml || '<p class="empty">Sem equipas.</p>') + '</div>' +
           '<div class="prod-ref-donut-area">' +
             '<div class="prod-ref-svg-wrap">' +
-              '<svg class="prod-ref-svg" viewBox="0 0 220 220" role="img" aria-label="Gráfico circular da produção das equipas">' + wedgesSvg + '</svg>' +
+              '<svg class="prod-ref-svg" viewBox="0 0 204 204" role="img" aria-label="Gráfico circular da produção das equipas">' + wedgesSvg + '</svg>' +
               '<div class="prod-ref-center">' +
                 '<span class="pr-lbl">' + esc(centerLabelTxt) + '</span>' +
                 '<strong class="pr-val">' + esc(centerBigTxt) + '</strong>' +
