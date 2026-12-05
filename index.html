@@ -1474,11 +1474,11 @@
     try { j = rawText ? JSON.parse(rawText) : {}; }
     catch (parseErr) { j = { error: rawText || ('Erro HTTP ' + r.status) }; }
     if (r.status === 401 && action !== 'login' && action !== 'firstAccess') {
-      if (action === 'bootstrap' && S.user) {
-        throw new Error(j.error || 'Sessão a aguardar validação.');
+      if (action === 'bootstrap') {
+        throw new Error((j.error || 'Sessão inválida ou expirada.') + ' [HTTP 401]');
       }
       sair();
-      throw new Error(j.error || 'Sessão expirada. Inicie sessão novamente.');
+      throw new Error((j.error || 'Sessão expirada. Inicie sessão novamente.') + ' [HTTP 401]');
     }
     if (!r.ok || !j.ok) {
       const baseMsg = j.error || ('Erro de comunicação com o servidor (HTTP ' + r.status + ').');
@@ -6474,18 +6474,23 @@ ipas(); });
   async function fazerLogin(ev) {
     ev.preventDefault();
     const nif = $('#l-nif').value.replace(/\D/g, ''), senha = $('#l-senha').value, out = $('#l-msg'), btn = $('#btn-entrar');
+    if (location.protocol === 'file:') {
+      return msgTxt(out, 'bad', 'Está a abrir o ficheiro localmente (file://). Abra o endereço publicado na Vercel (https://...) para autenticar.');
+    }
     if (!nifValido(nif) || !senha.trim()) return msgTxt(out, 'bad', 'Indique um NIF válido e a palavra-passe.');
     btn.disabled = true; msgTxt(out, 'info', 'A autenticar no servidor…');
     try {
       const res = await apiCall('login', { nif, senha: senha.trim() });
       setAuthToken(res.token); $('#l-senha').value = ''; out.innerHTML = '';
       entrar(res.user);
-      try { await sincronizarNotion(true); } catch (e) {}
+      try { await sincronizarNotion(true); } catch (syncErr) {
+        setSyncMsg('Sessão iniciada, mas falhou ao sincronizar dados: ' + (syncErr && syncErr.message ? syncErr.message : ''), 'warn');
+      }
     } catch (err) {
       const msgStr = String(err && err.message || 'Falha ao iniciar sessão.');
       const dica = msgStr.includes('Variáveis de ambiente')
         ? ' · Verifique NOTION_TOKEN, DB_USERS_ID, DB_WOS_ID e DB_EQUIP_ID na Vercel.'
-        : (msgStr.includes('404') || msgStr.includes('Unexpected token') || msgStr.includes('JSON')
+        : (msgStr.includes('404') || msgStr.includes('Unexpected token') || msgStr.includes('JSON') || msgStr.includes('Failed to fetch')
           ? ' · Verifique se o ficheiro /api/notion.js existe e fez deploy na Vercel.'
           : '');
       msgTxt(out, err.code === 'NEEDS_PASSWORD' ? 'warn' : 'bad', msgStr + dica + ' (NIF: ' + nif + ')');
