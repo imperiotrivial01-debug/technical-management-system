@@ -356,25 +356,34 @@ module.exports = async function handler(req, res) {
   }
 
   async function getUserByNif(nif) {
-    if (!/^\d{9}$/.test(String(nif || ''))) return null;
-    const pages = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: String(nif) } });
+    const cleanNif = String(nif || '').replace(/\D/g, '');
+    if (!/^\d{9}$/.test(cleanNif)) return null;
+    let pages = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: cleanNif } });
+    if (!pages.length) {
+      const allUsers = await queryAll(DB_USERS);
+      pages = allUsers.filter(pg => {
+        const prNif = getTxt(pg.properties?.NIF) || getTitle(pg.properties?.Nome);
+        return String(prNif).replace(/\D/g, '') === cleanNif;
+      });
+    }
     if (!pages.length) return null;
     const p = pages[0];
     const pr = p.properties;
-    const rawSalt = getTxt(pr.Salt);
+    const rawSalt = getTxt(pr.Salt).trim();
     const parsed = parseSaltAndCfg(rawSalt);
+    const rawHash = getTxt(pr.Hash).trim();
     return {
       pageId: p.id,
       nome: getTitle(pr.Nome),
-      nif: getTxt(pr.NIF),
-      papel: getSel(pr.Perfil) || 'tecnico',
+      nif: cleanNif,
+      papel: (getSel(pr.Perfil) || 'tecnico').toLowerCase(),
       empreiteira: getSel(pr.Empreiteira),
       zona: getTxt(pr.Zona),
       ativo: getChk(pr.Ativo),
       rawSalt,
-      salt: parsed.saltHex,
+      salt: (parsed.saltHex || '').trim(),
       teamCfg: parsed.cfg,
-      hash: getTxt(pr.Hash)
+      hash: rawHash
     };
   }
 
@@ -402,9 +411,13 @@ module.exports = async function handler(req, res) {
       }
 
       const u = await getUserByNif(nif);
-      if (!u || !u.ativo) {
+      if (!u) {
         recordFailedAttempt(rlKey);
-        return res.status(401).json({ error: 'NIF ou palavra-passe inválidos.' });
+        return res.status(401).json({ error: 'NIF não encontrado na base de utilizadores do Notion.' });
+      }
+      if (!u.ativo) {
+        recordFailedAttempt(rlKey);
+        return res.status(403).json({ error: 'Utilizador desativado no Notion (campo Ativo desmarcado).' });
       }
 
       if (!u.hash || !u.hash.startsWith('scrypt:')) {
