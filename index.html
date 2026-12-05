@@ -5532,7 +5532,16 @@
     if (!navigator.onLine) return guardarOffline();
 
     try {
-      const saved = await apiCall('saveWo', { wo: w });
+      const evidMetaPayload = (n.evidencias || []).slice(0, 12).map((ph, idx) => ({
+        id: ph.id || (w.id + '_ev_' + idx),
+        name: ph.name || ('Evidencia_' + (idx + 1) + '.jpg'),
+        ts: ph.ts || tsLocal
+      }));
+      const woPayload = Object.assign({}, w, { evidencias: evidMetaPayload });
+      if (evidMetaPayload.length) {
+        woPayload.anexoNome = evidMetaPayload.map(x => x.name).join(', ');
+      }
+      const saved = await apiCall('saveWo', { wo: woPayload });
       const finalTs = saved.serverTs || tsLocal;
       const finalCalc = calcularPontosWo(n.tipo, finalTs);
       w.enviadoEm = finalTs; w.data = finalTs.slice(0, 10); w.fonteHora = saved.fonteHora || 'Servidor';
