@@ -899,7 +899,9 @@ module.exports = async function handler(req, res) {
             UsouEquip: chk(Boolean(w.usouEquip)),
             Pendencia: chk(isOfflineQueued),
             Justificativa: txt(''),
-            AnexoNome: txt('')
+            AnexoNome: txt(Array.isArray(w.evidencias) && w.evidencias.length
+              ? w.evidencias.map(x => String(x && x.name || 'Evidencia.jpg').trim()).filter(Boolean).join(', ')
+              : '')
           };
         }
       } else {
@@ -973,6 +975,40 @@ module.exports = async function handler(req, res) {
               })
             });
           }
+        }
+      }
+
+      if (pageId && Array.isArray(w.evidencias) && w.evidencias.length) {
+        const nomesEvid = w.evidencias
+          .map(x => String((x && x.name) || 'Evidencia.jpg').trim())
+          .filter(Boolean)
+          .slice(0, 12);
+        if (nomesEvid.length) {
+          try {
+            await notionFetch(`https://api.notion.com/v1/blocks/${pageId}/children`, {
+              method: 'PATCH',
+              headers,
+              body: JSON.stringify({
+                children: [
+                  {
+                    object: 'block',
+                    type: 'callout',
+                    callout: {
+                      rich_text: [
+                        {
+                          type: 'text',
+                          text: {
+                            content: `Evidências registadas (${nomesEvid.length}) em ${tsEquip}: ${nomesEvid.join(', ')}`
+                          }
+                        }
+                      ],
+                      icon: { type: 'emoji', emoji: '📷' }
+                    }
+                  }
+                ]
+              })
+            });
+          } catch {}
         }
       }
 
