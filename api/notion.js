@@ -27,9 +27,7 @@ const DEFAULT_GLOBAL_CFG = {
     dupPontosMes: 550,
     dupValorDia: 225,
     dupValorMes: 4950
-  },
-  custosMensais: {},
-  despesasEquipas: {}
+  }
 };
 
 function normalizeGlobalCfg(raw) {
@@ -47,7 +45,7 @@ function normalizeGlobalCfg(raw) {
       inst_1p: numOr(vp.inst_1p, DEFAULT_GLOBAL_CFG.valoresPadrao.inst_1p),
       sup_add: numOr(vp.sup_add, DEFAULT_GLOBAL_CFG.valoresPadrao.sup_add)
     },
-    bonusHorarioEmValor: false,
+    bonusHorarioEmValor: Boolean(r.bonusHorarioEmValor),
     metas: {
       adminPontosMes: numOr(m.adminPontosMes, DEFAULT_GLOBAL_CFG.metas.adminPontosMes),
       adminValorMes: numOr(m.adminValorMes, DEFAULT_GLOBAL_CFG.metas.adminValorMes),
@@ -60,46 +58,7 @@ function normalizeGlobalCfg(raw) {
       dupPontosMes: numOr(m.dupPontosMes, DEFAULT_GLOBAL_CFG.metas.dupPontosMes),
       dupValorDia: numOr(m.dupValorDia, DEFAULT_GLOBAL_CFG.metas.dupValorDia),
       dupValorMes: numOr(m.dupValorMes, DEFAULT_GLOBAL_CFG.metas.dupValorMes)
-    },
-    custosMensais: (function() {
-      const cm = r.custosMensais && typeof r.custosMensais === 'object' ? r.custosMensais : {};
-      const out = {};
-      Object.keys(cm).filter(k => /^\d{4}-\d{2}$/.test(k)).sort().slice(-36).forEach(ym => {
-        const c = cm[ym] && typeof cm[ym] === 'object' ? cm[ym] : {};
-        out[ym] = {
-          combustivel: numOr(c.combustivel, 0),
-          frota: numOr(c.frota, 0),
-          renda: numOr(c.renda, 0),
-          outros: numOr(c.outros, 0),
-          nota: String(c.nota || '').slice(0, 120)
-        };
-      });
-      return out;
-    })(),
-    despesasEquipas: (function() {
-      const de = r.despesasEquipas && typeof r.despesasEquipas === 'object' ? r.despesasEquipas : {};
-      const out = {};
-      Object.keys(de).filter(k => /^\d{4}-\d{2}$/.test(k)).sort().slice(-36).forEach(ym => {
-        const byTeam = de[ym] && typeof de[ym] === 'object' ? de[ym] : {};
-        out[ym] = {};
-        Object.keys(byTeam).filter(nif => /^\d{9}$/.test(nif)).slice(0, 60).forEach(nif => {
-          const d = byTeam[nif] && typeof byTeam[nif] === 'object' ? byTeam[nif] : {};
-          const extras = Array.isArray(d.extras) ? d.extras.slice(0, 20).map(x => ({
-            desc: String(x && x.desc || 'Despesa').trim().slice(0, 60),
-            valor: numOr(x && x.valor, 0),
-            descontaEquipa: Boolean(x && x.descontaEquipa)
-          })).filter(x => x.valor > 0) : [];
-          out[ym][nif] = {
-            combustivel: numOr(d.combustivel, 0),
-            segSocial: numOr(d.segSocial, 0),
-            vales: numOr(d.vales, 0),
-            extras,
-            nota: String(d.nota || '').slice(0, 120)
-          };
-        });
-      });
-      return out;
-    })()
+    }
   };
 }
 
@@ -107,21 +66,12 @@ function normalizeTeamCfg(raw, globalCfg) {
   const g = globalCfg || DEFAULT_GLOBAL_CFG;
   const r = raw && typeof raw === 'object' ? raw : {};
   const v = r.valores && typeof r.valores === 'object' ? r.valores : {};
-  const ap = r.autoParams && typeof r.autoParams === 'object' ? r.autoParams : {};
   const numOr = (val, def) => {
     const n = Number(val);
     return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : def;
   };
-  const aliasesRaw = Array.isArray(r.aliases) ? r.aliases : [];
-  const aliases = Array.from(new Set(
-    aliasesRaw.map(x => String(x || '').trim()).filter(Boolean)
-  )).slice(0, 20);
-
   return {
-    contrato: r.contrato === 'valor' ? 'valor' : r.contrato === 'fixo' ? 'fixo' : 'pontos',
-    salarioFixo: numOr(r.salarioFixo, 0),
-    encargosFixos: numOr(r.encargosFixos, 0),
-    mostrarSalarioTec: r.mostrarSalarioTec !== undefined ? Boolean(r.mostrarSalarioTec) : true,
+    contrato: r.contrato === 'valor' ? 'valor' : 'pontos',
     tipoEquipa: r.tipoEquipa === 'individual' ? 'individual' : 'dupla',
     valores: {
       inst_padrao: numOr(v.inst_padrao, g.valoresPadrao.inst_padrao),
@@ -129,40 +79,10 @@ function normalizeTeamCfg(raw, globalCfg) {
       inst_1p: numOr(v.inst_1p, g.valoresPadrao.inst_1p),
       sup_add: numOr(v.sup_add, g.valoresPadrao.sup_add)
     },
-    bonusValor: false,
+    bonusValor: r.bonusValor !== undefined ? Boolean(r.bonusValor) : Boolean(g.bonusHorarioEmValor),
     metaCustom: Boolean(r.metaCustom),
     metaDia: numOr(r.metaDia, 0),
-    metaMes: numOr(r.metaMes, 0),
-    aliases,
-    autoParams: {
-      incluirBonificacoes: ap.incluirBonificacoes !== undefined ? Boolean(ap.incluirBonificacoes) : true,
-      incluirPenalizacoes: ap.incluirPenalizacoes !== undefined ? Boolean(ap.incluirPenalizacoes) : true,
-      pctBonificacao: Math.min(200, numOr(ap.pctBonificacao, 100)),
-      pctPenalizacao: Math.min(200, numOr(ap.pctPenalizacao, 100)),
-      configurado: Boolean(ap.configurado)
-    },
-    codigosRegras: (function() {
-      const cr = r.codigosRegras && typeof r.codigosRegras === 'object' ? r.codigosRegras : {};
-      const out = {};
-      Object.keys(cr).slice(0, 45).forEach(k => {
-        const key = String(k || '').trim().slice(0, 32);
-        const val = cr[k];
-        if (!key || !Array.isArray(val) || val.length < 2) return;
-        const mode = val[0] === 'F' || val[0] === 'E' || val[0] === 'I' ? val[0] : 'F';
-        const amount = Number(val[1]);
-        out[key] = [mode, Number.isFinite(amount) ? Math.round(amount * 100) / 100 : 0];
-      });
-      return out;
-    })(),
-    despesasPct: (function() {
-      const arr = Array.isArray(r.despesasPct) ? r.despesasPct : [];
-      return arr.slice(0, 15).map(x => ({
-        desc: String(x && x.desc || 'Encargo %').trim().slice(0, 50),
-        pct: Math.min(100, numOr(x && x.pct, 0)),
-        base: (x && x.base === 'empreiteira') ? 'empreiteira' : 'equipa',
-        impact: (x && x.impact === 'equipa') ? 'equipa' : 'empresa'
-      })).filter(x => x.pct > 0);
-    })()
+    metaMes: numOr(r.metaMes, 0)
   };
 }
 
@@ -321,15 +241,7 @@ module.exports = async function handler(req, res) {
     'Content-Type': 'application/json'
   };
 
-  const txt = s => {
-    const str = String(s || '');
-    if (!str) return { rich_text: [] };
-    const chunks = [];
-    for (let i = 0; i < str.length && chunks.length < 50; i += 1900) {
-      chunks.push({ text: { content: str.slice(i, i + 1900) } });
-    }
-    return { rich_text: chunks };
-  };
+  const txt = s => ({ rich_text: [{ text: { content: String(s || '').slice(0, 1900) } }] });
   const title = s => ({ title: [{ text: { content: String(s || '') } }] });
   const sel = s => (s ? { select: { name: String(s) } } : { select: null });
   const num = n => ({ number: Number(n || 0) });
@@ -412,11 +324,11 @@ module.exports = async function handler(req, res) {
       });
       return map;
     }
-    const pages = await queryAll(DB_USERS, { property: 'NIF', rich_text: { contains: '|' } });
+    const pages = await queryAll(DB_USERS, { property: 'Perfil', select: { equals: 'config_auto' } });
     const map = {};
     pages.forEach(p => {
       const key = getTxt(p.properties.NIF);
-      if (key && !key.startsWith('AJUSTE|') && getChk(p.properties.Ativo)) map[key] = true;
+      if (key && getChk(p.properties.Ativo)) map[key] = true;
     });
     return map;
   }
@@ -435,6 +347,7 @@ module.exports = async function handler(req, res) {
     }
     const pages = await queryAll(DB_USERS, {
       and: [
+        { property: 'Perfil', select: { equals: 'config_auto' } },
         { property: 'NIF', rich_text: { equals: key } },
         { property: 'Ativo', checkbox: { equals: true } }
       ]
@@ -588,9 +501,6 @@ module.exports = async function handler(req, res) {
 
       let globalCfg = normalizeGlobalCfg(null);
       const realUserPages = [];
-      const autoAjustes = {};
-      const finEmpresa = {};
-
       uPages.forEach(p => {
         const pr = p.properties;
         const nifVal = getTxt(pr.NIF);
@@ -600,30 +510,7 @@ module.exports = async function handler(req, res) {
           if (parsedG.cfg) globalCfg = normalizeGlobalCfg(parsedG.cfg);
           return;
         }
-        if (nifVal.startsWith('FINANCEIRO|')) {
-          if (isAdmin) {
-            const ymFin = nifVal.split('|')[1] || '';
-            if (/^\d{4}-\d{2}$/.test(ymFin)) {
-              const parsedF = parseSaltAndCfg(getTxt(pr.Salt));
-              if (parsedF.cfg && Array.isArray(parsedF.cfg.items)) {
-                finEmpresa[ymFin] = parsedF.cfg.items;
-              }
-            }
-          }
-          return;
-        }
-        if (nifVal.startsWith('AJUSTE|')) {
-          const parts = nifVal.split('|');
-          if (parts.length >= 3) {
-            const ym = parts[1];
-            const teamNif = parts[2];
-            if (isAdmin || teamNif === currentUser.nif) {
-              const parsedA = parseSaltAndCfg(getTxt(pr.Salt));
-              if (parsedA.cfg) autoAjustes[`${ym}|${teamNif}`] = parsedA.cfg;
-            }
-          }
-          return;
-        }
+        if (perfilVal === 'config_auto') return;
         if (!/^\d{9}$/.test(nifVal)) return;
         realUserPages.push(p);
       });
@@ -697,110 +584,8 @@ module.exports = async function handler(req, res) {
         users,
         wos,
         fechados,
-        globalCfg,
-        autoAjustes,
-        finEmpresa
+        globalCfg
       });
-    }
-
-    if (action === 'saveAutoAjustes') {
-      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem guardar bonificações e penalizações.' });
-      const ym = String(body.ym || '').trim();
-      const items = Array.isArray(body.items) ? body.items : [];
-      if (!/^\d{4}-\d{2}$/.test(ym) || !items.length) {
-        return res.status(400).json({ error: 'Mês ou lista de ajustes inválidos.' });
-      }
-
-      const existingPages = await queryAll(DB_USERS, { property: 'NIF', rich_text: { starts_with: 'AJUSTE|' } });
-      const keyToPageId = new Map();
-      existingPages.forEach(p => {
-        const k = getTxt(p.properties.NIF);
-        if (k && k.startsWith('AJUSTE|')) keyToPageId.set(k, p.id);
-      });
-
-      const cleanList = (arr) => (Array.isArray(arr) ? arr : []).slice(0, 25).map(x => ({
-        desc: String(x.desc || 'Ajuste').slice(0, 60),
-        valorOrig: Math.round(Number(x.valorOrig || x.valor || 0) * 100) / 100,
-        valor: Math.round(Number(x.valor || 0) * 100) / 100
-      })).filter(x => x.valor !== 0 || x.valorOrig !== 0);
-
-      let savedCount = 0;
-      const savedMap = {};
-
-      const cleanServ = (arr) => (Array.isArray(arr) ? arr : []).slice(0, 40).map(x => ({
-        cod: String(x.cod || '').slice(0, 24),
-        desc: String(x.desc || 'Serviço').slice(0, 80),
-        qtd: Number(x.qtd || 0),
-        unit: Math.round(Number(x.unit || 0) * 100) / 100,
-        total: Math.round(Number(x.total || 0) * 100) / 100,
-        empTotal: Math.round(Number(x.empTotal || 0) * 100) / 100,
-        wos: Array.isArray(x.wos) ? x.wos.slice(0, 250).map(w => String(w || '').slice(0, 24)).filter(Boolean) : []
-      })).filter(x => x.qtd > 0);
-
-      for (const it of items) {
-        const nif = String(it.nif || '').replace(/\D/g, '');
-        if (!/^\d{9}$/.test(nif)) continue;
-        const key = `AJUSTE|${ym}|${nif}`;
-        const servicosDet = cleanServ(it.servicosDet);
-        const bonificacoes = cleanList(it.bonificacoes);
-        const penalizacoes = cleanList(it.penalizacoes);
-        const totalServicos = Math.round(servicosDet.reduce((s, x) => s + Number(x.total || 0), 0) * 100) / 100;
-        const totalBonif = Math.round(bonificacoes.reduce((s, x) => s + Math.abs(x.valor), 0) * 100) / 100;
-        const totalPenal = Math.round(penalizacoes.reduce((s, x) => s + Math.abs(x.valor), 0) * 100) / 100;
-        const totalEmp = Math.round(Number(it.totalEmp || 0) * 100) / 100;
-        const wosUnicas = Number(it.wosUnicas || 0);
-        const salarioBaseMes = it.salarioBaseMes != null ? Math.round(Number(it.salarioBaseMes || 0) * 100) / 100 : null;
-
-        const payload = {
-          empreiteira: String(it.empreiteira || '').slice(0, 40),
-          wosUnicas,
-          totalEmp,
-          salarioBaseMes,
-          servicosDet,
-          bonificacoes,
-          penalizacoes,
-          totalServicos,
-          totalBonif,
-          totalPenal,
-          updatedAt: new Date().toISOString().slice(0, 16)
-        };
-
-        const packed = packSaltAndCfg('', payload);
-        const pageId = keyToPageId.get(key);
-
-        if (pageId) {
-          const r = await notionFetch(`https://api.notion.com/v1/pages/${pageId}`, {
-            method: 'PATCH',
-            headers,
-            body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
-          });
-          const j = await r.json();
-          if (!r.ok) throw new Error(j.message);
-        } else {
-          const r = await notionFetch('https://api.notion.com/v1/pages', {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({
-              parent: { database_id: DB_USERS },
-              properties: {
-                Nome: title(`Ajustes Auto ${ym} ${nif}`),
-                NIF: txt(key),
-                Perfil: sel('escritorio'),
-                Ativo: chk(false),
-                Salt: txt(packed),
-                Hash: txt('')
-              }
-            })
-          });
-          const j = await r.json();
-          if (!r.ok) throw new Error(j.message);
-          keyToPageId.set(key, j.id);
-        }
-        savedMap[`${ym}|${nif}`] = payload;
-        savedCount++;
-      }
-
-      return res.status(200).json({ ok: true, savedCount, savedMap });
     }
 
     if (action === 'saveGlobalConfig') {
@@ -918,7 +703,10 @@ module.exports = async function handler(req, res) {
       }
 
       const existing = await queryAll(DB_USERS, {
-        property: 'NIF', rich_text: { equals: key }
+        and: [
+          { property: 'Perfil', select: { equals: 'config_auto' } },
+          { property: 'NIF', rich_text: { equals: key } }
+        ]
       });
       if (existing.length) {
         await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
@@ -931,7 +719,7 @@ module.exports = async function handler(req, res) {
             properties: {
               Nome: title(`Auto Fechado ${key}`),
               NIF: txt(key),
-              Perfil: sel('escritorio'),
+              Perfil: sel('config_auto'),
               Ativo: chk(true)
             }
           })
@@ -1218,6 +1006,7 @@ module.exports = async function handler(req, res) {
         }
       }
 
+      // Carregar páginas existentes da DB_WOS numa única consulta para poupar pedidos à API do Notion
       const allWosPages = await queryAll(DB_WOS);
       const existingIdToPageId = new Map();
       allWosPages.forEach(p => {
@@ -1225,6 +1014,7 @@ module.exports = async function handler(req, res) {
         if (wid && !existingIdToPageId.has(wid)) existingIdToPageId.set(wid, p.id);
       });
 
+      // Processar de 2 em 2 com pequena pausa para respeitar o limite de pedidos/seg do Notion
       const CONC = 2;
       for (let i = 0; i < list.length; i += CONC) {
         if (i > 0) await sleep(280);
@@ -1322,6 +1112,7 @@ module.exports = async function handler(req, res) {
       if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem validar WOs.' });
       const closedMap = await getClosedAutosMap();
 
+      // Suporta formato rico body.items = [{ id, pageId, validate, pontos, data, empreiteira, motivo, forceConcluida }] ou formato simples body.ids
       let workItems = [];
       if (Array.isArray(body.items) && body.items.length) {
         workItems = body.items;
@@ -1381,222 +1172,6 @@ module.exports = async function handler(req, res) {
       }
 
       return res.status(200).json({ ok: true, updatedCount });
-    }
-
-
-    if (action === 'saveFinEmpresa') {
-      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem gerir encargos da empresa.' });
-      const ym = String(body.ym || '').trim();
-      if (!/^\d{4}-\d{2}$/.test(ym)) return res.status(400).json({ error: 'Mês inválido.' });
-      const rawItems = Array.isArray(body.items) ? body.items : [];
-      const cleanItems = rawItems.slice(0, 80).map(x => ({
-        id: String(x.id || ('F' + Date.now() + Math.random().toString(36).slice(2, 6))).slice(0, 28),
-        data: /^\d{4}-\d{2}-\d{2}$/.test(String(x.data || '')) ? String(x.data) : `${ym}-01`,
-        categoria: String(x.categoria || 'Despesas Aleatórias').trim().slice(0, 40),
-        desc: String(x.desc || 'Despesa Empresa').trim().slice(0, 80),
-        valor: Math.round(Math.max(0, Number(x.valor || 0)) * 100) / 100,
-        recorrente: Boolean(x.recorrente)
-      })).filter(x => x.valor > 0);
-
-      const key = `FINANCEIRO|${ym}`;
-      const packed = packSaltAndCfg('', { items: cleanItems, updatedAt: new Date().toISOString().slice(0, 16) });
-      const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: key } });
-      if (existing.length) {
-        const r = await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
-          method: 'PATCH',
-          headers,
-          body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
-        });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.message);
-      } else {
-        const r = await notionFetch('https://api.notion.com/v1/pages', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            parent: { database_id: DB_USERS },
-            properties: {
-              Nome: title(`Financeiro Empresa ${ym}`),
-              NIF: txt(key),
-              Perfil: sel('escritorio'),
-              Ativo: chk(false),
-              Salt: txt(packed),
-              Hash: txt('')
-            }
-          })
-        });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.message);
-      }
-      return res.status(200).json({ ok: true, ym, items: cleanItems });
-    }
-
-    if (action === 'dedupeWos') {
-      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem limpar duplicidades de WOs.' });
-      const ymFilter = /^\d{4}-\d{2}$/.test(String(body.ym || '')) ? String(body.ym) : '';
-      const allWos = await queryAll(DB_WOS);
-      const coreKey = s => String(s || '').trim().toUpperCase().replace(/^(WO|OT|OS|ID)[-_]?/, '');
-      const groups = new Map();
-
-      allWos.forEach(p => {
-        const pr = p.properties;
-        const wid = getTitle(pr.ID).trim().toUpperCase();
-        const dataStr = getTxt(pr.Data);
-        if (ymFilter && !dataStr.startsWith(ymFilter)) return;
-        const ck = coreKey(wid);
-        if (!ck) return;
-        if (!groups.has(ck)) groups.set(ck, []);
-        groups.get(ck).push({
-          pageId: p.id,
-          id: wid,
-          validada: getChk(pr.Validada),
-          estado: getSel(pr.Estado),
-          usouEquip: getChk(pr.UsouEquip),
-          createdTime: p.created_time || ''
-        });
-      });
-
-      const toArchive = [];
-      groups.forEach(arr => {
-        if (arr.length <= 1) return;
-        arr.sort((a, b) => {
-          const score = x => (x.validada ? 100 : 0) + (x.estado === 'concluida' ? 20 : 0) + (x.usouEquip ? 10 : 0) + (x.id.startsWith('WO-') ? 2 : 0);
-          const diff = score(b) - score(a);
-          if (diff !== 0) return diff;
-          return (b.createdTime || '').localeCompare(a.createdTime || '');
-        });
-        // Manter arr[0] e arquivar os restantes duplicados
-        arr.slice(1).forEach(dup => toArchive.push(dup));
-      });
-
-      const batch = toArchive.slice(0, 35);
-      let archivedCount = 0;
-      const archivedPageIds = [];
-      const CONC = 3;
-      for (let i = 0; i < batch.length; i += CONC) {
-        if (i > 0) await sleep(220);
-        const slice = batch.slice(i, i + CONC);
-        await Promise.all(slice.map(async dup => {
-          const r = await notionFetch(`https://api.notion.com/v1/pages/${dup.pageId}`, {
-            method: 'PATCH',
-            headers,
-            body: JSON.stringify({ archived: true })
-          });
-          if (r.ok) {
-            archivedCount++;
-            archivedPageIds.push(dup.pageId);
-          }
-        }));
-      }
-
-      return res.status(200).json({
-        ok: true,
-        archivedCount,
-        archivedPageIds,
-        remainingDuplicates: Math.max(0, toArchive.length - batch.length)
-      });
-    }
-
-    if (action === 'purgeOldWos') {
-      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem arquivar WOs antigas.' });
-      const monthsKeep = Math.max(1, Math.min(24, Number(body.months || 5)));
-      const now = new Date();
-      const cutoffDate = new Date(now.getFullYear(), now.getMonth() - monthsKeep, 1);
-      const cutoffYm = `${cutoffDate.getFullYear()}-${String(cutoffDate.getMonth() + 1).padStart(2, '0')}`;
-
-      const allWos = await queryAll(DB_WOS);
-      const oldWos = allWos.filter(p => {
-        const d = getTxt(p.properties.Data);
-        return /^\d{4}-\d{2}/.test(d) && d.slice(0, 7) < cutoffYm;
-      });
-
-      const batch = oldWos.slice(0, 35);
-      let archivedCount = 0;
-      const archivedPageIds = [];
-      const CONC = 3;
-      for (let i = 0; i < batch.length; i += CONC) {
-        if (i > 0) await sleep(220);
-        const slice = batch.slice(i, i + CONC);
-        await Promise.all(slice.map(async p => {
-          const r = await notionFetch(`https://api.notion.com/v1/pages/${p.id}`, {
-            method: 'PATCH',
-            headers,
-            body: JSON.stringify({ archived: true })
-          });
-          if (r.ok) {
-            archivedCount++;
-            archivedPageIds.push(p.id);
-          }
-        }));
-      }
-
-      return res.status(200).json({
-        ok: true,
-        cutoffYm,
-        archivedCount,
-        archivedPageIds,
-        remainingOldCount: Math.max(0, oldWos.length - batch.length)
-      });
-    }
-
-
-    if (action === 'clearTeamMonth') {
-      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem excluir registos de um mês.' });
-      const ym = String(body.ym || '').trim();
-      const nif = String(body.nif || '').replace(/\D/g, '');
-      const clearWos = body.clearWos !== false;
-      const clearAjuste = body.clearAjuste !== false;
-      if (!/^\d{4}-\d{2}$/.test(ym) || !/^\d{9}$/.test(nif)) {
-        return res.status(400).json({ error: 'Mês ou NIF inválido.' });
-      }
-
-      const emp = String(body.empreiteira || '').trim();
-      if (emp && await isAutoClosed(ym, emp)) {
-        return res.status(403).json({ error: `O auto de ${ym} (${emp}) está fechado. Reabra o auto antes de excluir.` });
-      }
-
-      let archivedWos = 0;
-      const archivedPageIds = [];
-      let remainingWos = 0;
-
-      if (clearWos) {
-        const teamWos = await queryAll(DB_WOS, { property: 'EquipaNIF', rich_text: { equals: nif } });
-        const monthWos = teamWos.filter(p => getTxt(p.properties.Data).startsWith(ym));
-        const batch = monthWos.slice(0, 35);
-        remainingWos = Math.max(0, monthWos.length - batch.length);
-        const CONC = 3;
-        for (let i = 0; i < batch.length; i += CONC) {
-          if (i > 0) await sleep(220);
-          const slice = batch.slice(i, i + CONC);
-          await Promise.all(slice.map(async p => {
-            const r = await notionFetch(`https://api.notion.com/v1/pages/${p.id}`, {
-              method: 'PATCH',
-              headers,
-              body: JSON.stringify({ archived: true })
-            });
-            if (r.ok) {
-              archivedWos++;
-              archivedPageIds.push(p.id);
-            }
-          }));
-        }
-      }
-
-      let clearedAjuste = false;
-      if (clearAjuste) {
-        const ajKey = `AJUSTE|${ym}|${nif}`;
-        const ajPages = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: ajKey } });
-        for (const p of ajPages) {
-          const r = await notionFetch(`https://api.notion.com/v1/pages/${p.id}`, {
-            method: 'PATCH',
-            headers,
-            body: JSON.stringify({ archived: true })
-          });
-          if (r.ok) clearedAjuste = true;
-        }
-      }
-
-      return res.status(200).json({ ok: true, archivedWos, archivedPageIds, remainingWos, clearedAjuste });
     }
 
     return res.status(400).json({ error: 'Ação inválida.' });
