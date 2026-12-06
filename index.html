@@ -6615,11 +6615,12 @@
   function renderAll() {
     atualizarBadges();
     if (!S.user) return;
+    const safeRun = fn => { try { fn(); } catch (err) { console.error(err); } };
     if (S.user.papel === 'escritorio') {
-      renderPainel(); renderFinanceiroEmpresa(); renderPenalizacoes(); renderProducaoEquipas(); renderLista(); renderDetalhe(); renderEquip();
-      renderAutos(); renderAutoEmpreiteiraUI(); renderTecnicos(); renderConfigEquipas();
+      [renderPainel, renderFinanceiroEmpresa, renderPenalizacoes, renderProducaoEquipas, renderLista, renderDetalhe, renderEquip,
+       renderAutos, renderAutoEmpreiteiraUI, renderTecnicos, renderConfigEquipas].forEach(safeRun);
     } else {
-      renderNova(); renderMinhas(); renderPendencias(); renderRelatorioTecnico();
+      [renderNova, renderMinhas, renderPendencias, renderRelatorioTecnico].forEach(safeRun);
     }
   }
   const VISTAS = { escritorio: ['painel', 'financeiro', 'penalizacoes', 'producao', 'wos', 'equipamentos', 'autos', 'tecnicos', 'config'], tecnico: ['nova', 'minhas', 'pendencias', 'relatorio'] };
@@ -6730,10 +6731,10 @@
     try {
       const res = await apiCall('login', { nif, senha: senha.trim() });
       setAuthToken(res.token); $('#l-senha').value = ''; out.innerHTML = '';
-      entrar(res.user);
+      try { entrar(res.user); } catch (entErr) { console.error(entErr); }
       try { await sincronizarNotion(true); } catch (syncErr) {
         setSyncMsg('Sessão iniciada · Aviso na sincronização inicial: ' + (syncErr && syncErr.message ? syncErr.message : ''), 'warn');
-        renderAll();
+        try { renderAll(); } catch (rErr) { console.error(rErr); }
       }
     } catch (err) {
       const msgStr = String(err && err.message || 'Falha ao iniciar sessão.');
