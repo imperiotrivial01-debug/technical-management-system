@@ -1690,11 +1690,11 @@
     }
     // 3. Penalizações -> seguem o parâmetro de penalizações da brigada (% do valor do Excel, nunca €/un por engano!)
     if (rb.cat === 'penal') {
-      return ap.incluirPenalizacoes ? ['E', ap.pctPenalizacao || 100] : ['I', 0];
+      return ap.incluirPenalizacoes ? ['E', Number.isFinite(Number(ap.pctPenalizacao)) ? Number(ap.pctPenalizacao) : 100] : ['I', 0];
     }
     // 4. Bonificações / Compensações / Retenções -> seguem o parâmetro de bonificações da brigada
     if (rb.cat === 'bonif') {
-      return ap.incluirBonificacoes ? ['E', ap.pctBonificacao || 100] : ['I', 0];
+      return ap.incluirBonificacoes ? ['E', Number.isFinite(Number(ap.pctBonificacao)) ? Number(ap.pctBonificacao) : 100] : ['I', 0];
     }
     // 5. Adicionais CME de equipamento/tomada -> usam o valor cadastrado de suporte/adicional da brigada
     if (['RC07', 'RC13', 'RC14', 'RC18', 'RC31', 'RE07'].includes(cod)) {
@@ -1798,12 +1798,18 @@
     const servicosDet = Array.isArray(a.servicosDet)
       ? a.servicosDet.map(sv => isAdm ? sv : Object.assign({}, sv, { empTotal: 0 }))
       : [];
-    const bonif = Array.isArray(a.bonificacoes) ? a.bonificacoes : [];
-    const penal = Array.isArray(a.penalizacoes) ? a.penalizacoes : [];
+    const bonifRaw = Array.isArray(a.bonificacoes) ? a.bonificacoes : [];
+    const penalRaw = Array.isArray(a.penalizacoes) ? a.penalizacoes : [];
+    // Valores de origem da empreiteira são exclusivos do escritório.
+    const bonif = isAdm ? bonifRaw : bonifRaw.map(({ valorOrig, ...item }) => item);
+    const penal = isAdm ? penalRaw : penalRaw.map(({ valorOrig, ...item }) => item);
     const totalServicos = a.totalServicos != null ? Number(a.totalServicos) : round2(servicosDet.reduce((s, x) => s + Number(x.total || 0), 0));
     const totalBonif = a.totalBonif != null ? Number(a.totalBonif) : round2(bonif.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0));
     const totalPenal = a.totalPenal != null ? Number(a.totalPenal) : round2(penal.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0));
-    const totalEmp = !isAdm ? 0 : (a.totalEmp != null ? Number(a.totalEmp) : round2(servicosDet.reduce((s, x) => s + Number(x.empTotal || 0), 0)));
+    const totalEmpDerivado = servicosDet.reduce((s, x) => s + Number(x.empTotal || 0), 0)
+      + bonifRaw.reduce((s, x) => s + Math.abs(Number(x.valorOrig != null ? x.valorOrig : x.valor || 0)), 0)
+      - penalRaw.reduce((s, x) => s + Math.abs(Number(x.valorOrig != null ? x.valorOrig : x.valor || 0)), 0);
+    const totalEmp = !isAdm ? 0 : (a.totalEmp != null ? Number(a.totalEmp) : round2(totalEmpDerivado));
     const wosUnicas = Number(a.wosUnicas || 0);
     const salarioBaseMes = a.salarioBaseMes != null && Number.isFinite(Number(a.salarioBaseMes)) ? round2(Number(a.salarioBaseMes)) : null;
     return { wosUnicas, totalEmp: round2(totalEmp), salarioBaseMes, servicosDet, bonificacoes: bonif, penalizacoes: penal, totalServicos: round2(totalServicos), totalBonif: round2(totalBonif), totalPenal: round2(totalPenal) };
@@ -2144,7 +2150,11 @@
 
   function calcularResumoFinanceiroMes(ym, filEmp, filTec) {
     const listaBase = S.wos.filter(w => (w.data || '').startsWith(ym) && (!filEmp || woEmpreiteira(w) === filEmp));
-    const eqs = equipasAtivas().filter(e => (!filEmp || e.empreiteira === filEmp) && (!filTec || e.nif === filTec));
+    const nifsComAuto = new Set(Object.keys(S.autoAjustes || {})
+      .filter(k => k.startsWith(ym + '|'))
+      .map(k => k.slice((ym + '|').length)));
+    const eqs = (S.users || []).filter(e => e.papel === 'tecnico' && (e.ativo || nifsComAuto.has(e.nif)))
+      .filter(e => (!filEmp || e.empreiteira === filEmp) && (!filTec || e.nif === filTec));
 
     const equipas = eqs.map(e => {
       const ws = listaBase.filter(w => w.equipa === e.nif);
@@ -3744,9 +3754,13 @@
       const ignorados = [];
 
       g.rubricasMap.forEach(rb => {
-        // Equipas em Salário Fixo: serviços entram automaticamente no detalhe (para receita da empreiteira e WOs) com custo unitário 0 € pois o pagamento é o salário fixo mensal
-        const regra = regrasEfetivas[rb.rubKey] || (isFixo ? ['I', 0] : null);
-        const calc = isFixo && !regrasEfetivas[rb.rubKey]
+        // Bonificações e penalizações obedecem sempre aos parâmetros gerais da equipa.
+        // Uma regra antiga por código não pode anular uma alteração posterior destes parâmetros.
+        const regraParametrizada = (rb.cat === 'bonif' || rb.cat === 'penal')
+          ? sugerirRegraPorPerfilBrigada(rb, t.cfg)
+          : null;
+        const regra = regraParametrizada || regrasEfetivas[rb.rubKey] || (isFixo ? ['I', 0] : null);
+        const calc = isFixo && !regraParametrizada && !regrasEfetivas[rb.rubKey]
           ? { definida: true, unit: 0, total: 0, label: 'Incluído no Salário Fixo' }
           : aplicarRegraRubrica(regra, rb.somaEmpEquipa, rb.qtdEquipa);
         const totalEquipaDisplay = (rb.cat === 'penal' && calc.definida && calc.total > 0) ? -Math.abs(calc.total) : calc.total;
@@ -4712,7 +4726,11 @@
       return { k, wos: ws.length, base: TIPOS[k].pts, pts, eurValBrigadas };
     });
 
-    const porEq = equipasAtivas().filter(e => !emp || e.empreiteira === emp).map(e => {
+    const nifsComAuto = new Set(Object.keys(S.autoAjustes || {})
+      .filter(k => k.startsWith(S.mes + '|'))
+      .map(k => k.slice((S.mes + '|').length)));
+    const porEq = (S.users || []).filter(e => e.papel === 'tecnico' && (e.ativo || nifsComAuto.has(e.nif)))
+      .filter(e => !emp || e.empreiteira === emp).map(e => {
       const cfg = getTeamCfg(e.nif);
       const ws = lista.filter(w => w.equipa === e.nif && faturavel(w));
       const p = round2(ws.reduce((a, w) => a + Number(w.validados || 0), 0));
@@ -5257,11 +5275,17 @@
       const qtd = Number(sv.qtd || 0);
       if (!isTecViewer) return { unit: Number(sv.unit || 0), total: round2(Number(sv.total || 0)) };
       if (cfg.contrato === 'fixo') return { unit: 0, total: 0 };
+      // Em contrato por valor, usar o valor de equipa já calculado com a regra do código.
+      // Nunca voltar a inferir o preço por uma descrição aproximada.
       if (cfg.contrato === 'valor') {
-        const tipoKey = mapearTipoServicoExcel((sv.cod || '') + ' ' + (sv.desc || ''), 'inst_padrao');
-        const unitCad = (cfg.valores && cfg.valores[tipoKey] != null) ? round2(Number(cfg.valores[tipoKey])) : round2(Number(sv.unit || 0));
-        return { unit: unitCad, total: round2(unitCad * qtd) };
+        const unit = Number(sv.unit || 0);
+        const total = sv.total != null ? Number(sv.total) : unit * qtd;
+        return {
+          unit: round2(Number.isFinite(unit) ? unit : 0),
+          total: round2(Number.isFinite(total) ? total : 0)
+        };
       }
+      // Contratos por pontos mantêm a unidade de pontos da tabela de serviços, sem expor euros.
       const tipoKey = mapearTipoServicoExcel((sv.cod || '') + ' ' + (sv.desc || ''), 'inst_padrao');
       const ptsUnit = (TIPOS[tipoKey] && TIPOS[tipoKey].pts != null) ? round2(Number(TIPOS[tipoKey].pts)) : 0;
       return { unit: ptsUnit, total: round2(ptsUnit * qtd) };
