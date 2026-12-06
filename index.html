@@ -1660,7 +1660,7 @@
 
   /* ---------- Configuração de Perfis, Contratos (€ / Pts), Metas e Parâmetros de Auto ---------- */
   const DEFAULT_GLOBAL_CFG = {
-    valoresPadrao: { inst_padrao: 45.0, troca_drop: 30.0, inst_1p: 28.0, sup_add: 15.0 },
+    valoresPadrao: { inst_padrao: 45.0, troca_drop: 30.0, inst_1p: 28.0, sup_add: 15.0, improdutiva: 0 },
     bonusHorarioEmValor: false,
     metas: {
       adminPontosMes: 1500, adminValorMes: 12000, taxaSucesso: 90,
@@ -1683,15 +1683,18 @@
   const CODIGOS_PADRAO_SUP  = ['PF2', 'PO2', 'RC04', 'RE04', 'RC06', 'RC12', 'RC02', 'RC16'];
   const CODIGOS_PADRAO_SUP2 = ['PFN2'];
   const CODIGOS_PADRAO_ADD_EQ = ['RC07', 'RC13', 'RC14', 'RC18', 'RC31', 'RE07'];
-  const CODIGOS_FORA_PARAMETROS = ['RC42', 'PD0', 'PDN0', 'RC09', 'PCFA0', 'PCFA2', 'RC11'];
+  const CODIGOS_IMPRODUTIVA = ['PD0', 'PDN0', 'RC09'];
+  const CODIGOS_FORA_PARAMETROS = ['RC42', 'PCFA0', 'PCFA2', 'RC11'];
 
   function isRubricaForaParametros(rb) {
     const cod = String(rb.cod || rb.rubKey || '').trim().toUpperCase();
     const rubKey = String(rb.rubKey || '').trim().toUpperCase();
     const descNorm = stripAccents(rb.desc || '');
+    // Deslocações sem intervenção (PD0 / PDN0 / RC09) usam o parâmetro próprio da equipa (0 € ou 5 €) e não bloqueiam como pendência
+    if (CODIGOS_IMPRODUTIVA.includes(cod) || descNorm.includes('improdutiv')) return false;
     if (rb.isVerba || CODIGOS_FORA_PARAMETROS.includes(cod)) return true;
     if (rubKey.startsWith('ACERTO') || rubKey.startsWith('COMISSAO') || rubKey.startsWith('RETENCAO')) return true;
-    if (descNorm.includes('improdutiv') || descNorm.includes('adicional intervenc') || descNorm.includes('compensacao adicional')) return true;
+    if (descNorm.includes('adicional intervenc') || descNorm.includes('compensacao adicional')) return true;
     if (rb.cat === 'bonif' || rb.cat === 'penal' || rb.cat === 'outro') return true;
     const isConhecido = CODIGOS_PADRAO_INST.includes(cod) || CODIGOS_PADRAO_DROP.includes(cod) ||
       CODIGOS_PADRAO_1P.includes(cod) || CODIGOS_PADRAO_SUP.includes(cod) ||
@@ -1717,8 +1720,12 @@
     const rubKey = String(rb.rubKey || '').trim().toUpperCase();
     const descNorm = stripAccents(rb.desc || '');
 
-    // 1. Improdutivas (PD0 / PDN0 / RC09) e acertos contabilísticos -> por defeito Retidos na Empresa (0 € equipa)
-    if (cod === 'PD0' || cod === 'PDN0' || cod === 'RC09' || rubKey.startsWith('ACERTO CONT.:NAO') || rubKey === 'ACERTO CONT.' || descNorm.includes('improdutiv')) {
+    // 1. Deslocações sem intervenção / Improdutivas (PD0 / PDN0 / RC09) -> usam o valor configurado na equipa (0 € retido ou 5 € etc.)
+    if (CODIGOS_IMPRODUTIVA.includes(cod) || descNorm.includes('improdutiv')) {
+      const valImp = Number(v.improdutiva || 0);
+      return valImp > 0 ? ['F', round2(valImp)] : ['I', 0];
+    }
+    if (rubKey.startsWith('ACERTO CONT.:NAO') || rubKey === 'ACERTO CONT.') {
       return ['I', 0];
     }
     // 2. Verbas / Adicional Intervenção CME (ex.: RC42) -> NUNCA passar automaticamente para a equipa (sugere Reter na Empresa 0 €)
@@ -1782,7 +1789,8 @@
         inst_padrao: numOr(v.inst_padrao, g.valoresPadrao.inst_padrao),
         troca_drop: numOr(v.troca_drop, g.valoresPadrao.troca_drop),
         inst_1p: numOr(v.inst_1p, g.valoresPadrao.inst_1p),
-        sup_add: numOr(v.sup_add, g.valoresPadrao.sup_add)
+        sup_add: numOr(v.sup_add, g.valoresPadrao.sup_add),
+        improdutiva: numOr(v.improdutiva, g.valoresPadrao.improdutiva || 0)
       },
       acrescimoHorario: Boolean(r.acrescimoHorario !== undefined ? r.acrescimoHorario : false),
       pctAtivo: r.pctAtivo !== undefined ? Boolean(r.pctAtivo) : true,
@@ -1985,6 +1993,7 @@
     confRemovedLines: {},
     confOutOfParamDecisions: {},
     confPendenciasSend: {},
+    confIncompDecision: {},
     confFixedOverride: {},
     confOpenRub: null,
     payMonthDraft: null,
@@ -3001,10 +3010,15 @@
         b.setAttribute('aria-selected', sortMode === k ? 'true' : 'false');
       }
     });
+    const respondidas = S.wos.filter(w => w.pendencia && (w.justificativa || w.anexoNome));
+    const respBanner = respondidas.length
+      ? '<div class="unreg-banner" style="margin-bottom:14px;padding:12px 16px"><div class="row" style="justify-content:space-between"><div><strong>' + respondidas.length + ' Pendência(s) respondida(s) pelo técnico aguardam validação</strong><div class="small">Clique numa WO abaixo para ler a justificativa, abrir o ficheiro/foto anexado e validar:</div></div>' +
+        '<div class="row" style="gap:6px;flex-wrap:wrap">' + respondidas.slice(0, 6).map(rw => '<button type="button" class="btn sm pri" data-act="abrir" data-id="' + esc(rw.id) + '">' + esc(rw.id) + ' (' + esc(eqCurto(rw.equipa)) + ')</button>').join('') + '</div></div></div>'
+      : '';
     const f = filtrar(), vis = f.slice(0, S.limite);
-    if (!f.length) { $('#wo-lista').innerHTML = '<p class="empty">Nenhuma WO encontrada com estes filtros.</p>'; return; }
+    if (!f.length) { $('#wo-lista').innerHTML = respBanner + '<p class="empty">Nenhuma WO encontrada com estes filtros.</p>'; return; }
     const sortThStyle = k => 'cursor:pointer;user-select:none;' + (sortMode === k ? 'color:var(--accent-ink);text-decoration:underline;text-underline-offset:3px' : '');
-    $('#wo-lista').innerHTML = '<table><thead><tr>' +
+    $('#wo-lista').innerHTML = respBanner + '<table><thead><tr>' +
       '<th>WO</th>' +
       '<th data-act="wo-sort" data-sort="data" style="' + sortThStyle('data') + '" title="Clique para mostrar primeiro por Data">Data / Hora' + (sortMode === 'data' ? ' ▼' : '') + '</th>' +
       '<th data-act="wo-sort" data-sort="empreiteira" style="' + sortThStyle('empreiteira') + '" title="Clique para mostrar primeiro por Empreiteira">Empreiteira' + (sortMode === 'empreiteira' ? ' ▼' : '') + '</th>' +
@@ -3119,13 +3133,26 @@
     (async () => {
       const box = $('#det-evid-box');
       if (!box) return;
-      const items = await loadEvidenciasWo(w.id);
+      let items = await loadEvidenciasWo(w.id);
+      if ((!items || !items.length) && w.pageId && w.anexoNome) {
+        try {
+          const rAtt = await apiCall('getWoAttachment', { pageId: w.pageId });
+          if (rAtt && rAtt.dataUrl) {
+            items = [{ id: w.id + '_notion', name: w.anexoNome, ts: w.data, dataUrl: rAtt.dataUrl }];
+            await saveEvidenciasWo(w.id, items);
+          }
+        } catch (e) {}
+      }
       if (items && items.length) {
-        box.innerHTML = '<div class="cfg-box" style="margin-bottom:14px"><strong>Ficheiros de Evidência (' + items.length + ')</strong>' +
-          renderEvidenciasPreview(items, false) +
-          '<div class="row" style="gap:8px;flex-wrap:wrap">' +
-          items.map((ph, idx) => '<a class="btn sm" href="' + esc(ph.dataUrl) + '" download="' + esc(ph.name || ('evidencia_' + (idx + 1) + '.jpg')) + '">Baixar ' + esc(ph.name || ('Foto ' + (idx + 1))) + '</a>').join('') +
-          '</div></div>';
+        box.innerHTML = '<div class="cfg-box" style="margin-bottom:14px"><strong>Ficheiros / Comprovativos Anexados (' + items.length + ')</strong>' +
+          items.map((ph, idx) => {
+            const isPdf = String(ph.dataUrl || '').startsWith('data:application/pdf');
+            return '<div class="row" style="gap:10px;align-items:center">' +
+              (!isPdf ? '<img src="' + esc(ph.dataUrl) + '" alt="Comprovativo" style="width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">' : pill('info', 'Documento PDF')) +
+              '<div><div><strong>' + esc(ph.name || ('Anexo ' + (idx + 1))) + '</strong></div>' +
+              '<div class="row" style="gap:8px;margin-top:6px"><a class="btn sm" href="' + esc(ph.dataUrl) + '" target="_blank" rel="noopener">Abrir</a>' +
+              '<a class="btn sm pri" href="' + esc(ph.dataUrl) + '" download="' + esc(ph.name || ('comprovativo_' + w.id + (isPdf ? '.pdf' : '.jpg'))) + '">Baixar Ficheiro</a></div></div></div>';
+          }).join('') + '</div>';
       }
     })();
   }
@@ -3508,36 +3535,38 @@
 
   function abrirModalMesPagamento(ymProd, isCme, origemNome) {
     const sugOffset = isCme ? 1 : 2;
-    const ymSugerido = /^\d{4}-\d{2}$/.test(ymProd) ? shiftMonthIso(ymProd, sugOffset) : S.mes;
+    const ymRecebPrev = /^\d{4}-\d{2}$/.test(ymProd) ? shiftMonthIso(ymProd, sugOffset) : S.mes;
+    const ymPadrao = /^\d{4}-\d{2}$/.test(ymProd) ? ymProd : S.mes;
     S.payMonthDraft = {
       ymProd: ymProd || '',
-      ymSugerido,
+      ymSugerido: ymPadrao,
+      ymRecebPrev,
       isCme: Boolean(isCme),
       origemNome: origemNome || 'Auto Empreiteira'
     };
     const modal = $('#pay-month-modal');
     const content = $('#pm-content');
     if (!modal || !content) return;
-    const empNome = isCme ? 'CME (recebimento habitual +1 mês)' : 'Wondercom (recebimento habitual +2 meses)';
+    const empNome = isCme ? 'CME (recebimento previsto +1 mês: ' + mesLabel(ymRecebPrev) + ')' : 'Wondercom (recebimento previsto +2 meses: ' + mesLabel(ymRecebPrev) + ')';
     content.innerHTML =
       '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
-      '<div><h2 id="pm-title">Para qual mês vai pagar este Auto?</h2>' +
+      '<div><h2 id="pm-title">Confirmar Mês de Lançamento &amp; Recebimento</h2>' +
       '<div class="small muted" style="margin-top:3px">Ficheiro: <strong>' + esc(origemNome) + '</strong></div></div>' +
       '<button type="button" class="btn sm" data-act="fechar-pay-month">Fechar</button></div>' +
       '<div class="rule-callout">' +
-      (ymProd ? ('<strong>Mês de Produção detetado no Excel:</strong> ' + esc(mesLabel(ymProd)) + '<br>') : '') +
-      '<strong>Empreiteira detetada:</strong> ' + esc(empNome) + '<br>' +
-      'Indique livremente abaixo o <strong>Mês de Pagamento / Caixa</strong> onde este auto será lançado no Painel Financeiro e no Auto das Equipas:</div>' +
+      (ymProd ? ('<strong>Mês de Execução dos Trabalhos:</strong> ' + esc(mesLabel(ymProd)) + '<br>') : '') +
+      '<strong>Empreiteira:</strong> ' + esc(empNome) + '<br>' +
+      'Por padrão, os registos ficam dentro do <strong>Mês de Execução (' + esc(mesLabel(ymPadrao)) + ')</strong>, mas pode escolher livremente outro mês abaixo se desejar:</div>' +
       '<div class="grid-form">' +
-      '<div class="field"><label for="pm-mes-input">Mês de Pagamento (Escolha livre) *</label>' +
-      '<input id="pm-mes-input" type="month" value="' + esc(ymSugerido) + '"></div>' +
+      '<div class="field"><label for="pm-mes-input">Mês de Lançamento / Registo *</label>' +
+      '<input id="pm-mes-input" type="month" value="' + esc(ymPadrao) + '"></div>' +
       '<div class="row" style="gap:6px;flex-wrap:wrap">' +
+      (ymProd ? '<button type="button" class="btn sm pri" data-act="set-pm-mes" data-ym="' + esc(ymProd) + '">Execução (' + esc(mesLabel(ymProd)) + ')</button>' : '') +
       (ymProd ? '<button type="button" class="btn sm" data-act="set-pm-mes" data-ym="' + esc(shiftMonthIso(ymProd, 1)) + '">+1 Mês (' + esc(mesLabel(shiftMonthIso(ymProd, 1))) + ')</button>' : '') +
       (ymProd ? '<button type="button" class="btn sm" data-act="set-pm-mes" data-ym="' + esc(shiftMonthIso(ymProd, 2)) + '">+2 Meses (' + esc(mesLabel(shiftMonthIso(ymProd, 2))) + ')</button>' : '') +
-      (ymProd ? '<button type="button" class="btn sm" data-act="set-pm-mes" data-ym="' + esc(ymProd) + '">Mês Produção (' + esc(mesLabel(ymProd)) + ')</button>' : '') +
       '</div></div>' +
       '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:6px">' +
-      '<button type="button" class="btn pri" data-act="confirmar-pay-month">Confirmar Mês de Pagamento</button>' +
+      '<button type="button" class="btn pri" data-act="confirmar-pay-month">Confirmar Mês</button>' +
       '</div>';
     modal.hidden = false;
   }
@@ -3586,6 +3615,13 @@
     S.confOpenRub = null;
     S.conferencia = null;
     S.confOpenTeam = null;
+    if (ymDetetado && /^\d{4}-\d{2}$/.test(ymDetetado) && ymDetetado !== S.mes) {
+      S.mes = ymDetetado;
+      if ($('#a-mes-livre')) $('#a-mes-livre').value = ymDetetado;
+      if ($('#imp-eq-mes')) $('#imp-eq-mes').value = ymDetetado;
+      popularSelects();
+      renderAll();
+    }
     const btnLimpar = $('#btn-limpar-conf');
     if (btnLimpar) btnLimpar.hidden = false;
 
@@ -3683,7 +3719,7 @@
         let woId = normWoId(rawWoCell);
         if (!woId) {
           for (const c of r) {
-            const m = String(c || '').toUpperCase().match(/(?:C_)?WO-[A-Z0-9._-]{3,28}/);
+            const m = String(c || '').toUpperCase().match(/\b(?:C_)?WO-[A-Z0-9._-]{3,28}\b/);
             if (m) { woId = m[0]; break; }
           }
         }
@@ -3825,12 +3861,19 @@
               // Verificar se o tipo de serviço lançado pela equipa é compatível com o código do auto!
               const tipoEsperado = mapearCodigoAutoParaTipoWo(codUp, descFinal);
               const isServicoPrincipal = cat === 'servico' && !isVerba && !CODIGOS_PADRAO_ADD_EQ.includes(codUp) && !['PCFA0', 'PCFA2'].includes(codUp);
-              if (isServicoPrincipal && internalWo.tipo && internalWo.tipo !== tipoEsperado) {
+              const resKey = g.key + '::' + woId;
+              const resDec = S.confIncompDecision && S.confIncompDecision[resKey];
+              if (resDec === 'aceitar_auto') {
+                g.wosPagasMap.set(woId, { w: internalWo, desc: descFinal, forceTipo: tipoEsperado });
+              } else if (resDec === 'manter_equipa') {
+                g.wosPagasMap.set(woId, { w: internalWo, desc: descFinal, forceTipo: null });
+              } else if (isServicoPrincipal && internalWo.tipo && internalWo.tipo !== tipoEsperado) {
                 const nomeLancado = (TIPOS[internalWo.tipo] || TIPOS.inst_padrao).nome;
                 const nomeAuto = (TIPOS[tipoEsperado] || TIPOS.inst_padrao).nome;
                 g.wosIncompativeis.push({
                   woId,
                   w: internalWo,
+                  tipoEsperado,
                   motivoAuto: 'Divergência de serviço: Equipa lançou "' + nomeLancado + '", mas no auto da empreiteira veio "' + codUp + ' · ' + descFinal + '" (' + nomeAuto + ').',
                   codAuto: codUp,
                   descAuto: descFinal,
@@ -3841,18 +3884,27 @@
               }
             }
           } else {
-            // Não paga ou improdutiva no auto da empreiteira
-            if (internalWo && internalWo.estado === 'concluida') {
-              g.wosIncompativeis.push({
-                woId,
-                w: internalWo,
-                motivoAuto: isImprod
-                  ? ('Equipa lançou como Concluída, mas no auto da empreiteira veio Improdutiva (' + codUp + ' · ' + descFinal + ').')
-                  : ('Equipa lançou como Concluída, mas não foi paga pela empreiteira (' + stInfoLinha.detalhe + ').'),
-                codAuto: codUp,
-                descAuto: descFinal,
-                valEmp
-              });
+            // Deslocações sem intervenção (PD0 / PDN0 / RC09) NÃO vão para Pendências da equipa!
+            if (!isImprod && internalWo && internalWo.estado === 'concluida') {
+              const resKey = g.key + '::' + woId;
+              const resDec = S.confIncompDecision && S.confIncompDecision[resKey];
+              if (resDec === 'aceitar_auto' || resDec === 'manter_equipa') {
+                g.wosPagasMap.set(woId, {
+                  w: internalWo,
+                  desc: descFinal,
+                  forceTipo: resDec === 'aceitar_auto' ? mapearCodigoAutoParaTipoWo(codUp, descFinal) : null
+                });
+              } else {
+                g.wosIncompativeis.push({
+                  woId,
+                  w: internalWo,
+                  tipoEsperado: mapearCodigoAutoParaTipoWo(codUp, descFinal),
+                  motivoAuto: 'Equipa lançou como Concluída, mas não foi paga pela empreiteira (' + stInfoLinha.detalhe + ').',
+                  codAuto: codUp,
+                  descAuto: descFinal,
+                  valEmp
+                });
+              }
             }
             g.wosNaoPagas.push({ id: woId, w: internalWo, desc: descFinal, detalhe: isImprod ? 'Improdutiva (' + codUp + ')' : stInfoLinha.detalhe });
           }
@@ -4163,12 +4215,15 @@
             t.wosIncompativeis.map(inc => {
               const pKey = t.user.nif + '::' + inc.woId;
               const jaEnviada = Boolean(inc.w && inc.w.pendencia) || Boolean(S.confPendenciasSend && S.confPendenciasSend[pKey]);
+              const resKey = t.key + '::' + inc.woId;
               return '<div class="unreg-item" style="gap:10px">' +
                 '<div style="flex:1 1 300px"><strong class="mono">' + esc(inc.woId) + '</strong> · ' + esc(inc.motivoAuto) + ' ' +
-                (jaEnviada ? pill('bad', 'Em Pendências da Equipa') : pill('warn', 'Requer confirmação')) + '</div>' +
-                '<div class="row" style="gap:6px">' +
+                (jaEnviada ? pill('bad', 'Em Pendências da Equipa') : pill('warn', 'Resolver aqui ou enviar p/ equipa')) + '</div>' +
+                '<div class="row" style="gap:6px;flex-wrap:wrap">' +
+                (inc.codAuto !== 'AUSENTE' ? '<button type="button" class="btn sm pri" data-act="resolver-incomp-conf" data-rkey="' + esc(resKey) + '" data-dec="aceitar_auto" title="Altera o serviço da WO para o do auto da empreiteira e desce para validação">Aceitar do Auto</button>' : '') +
+                '<button type="button" class="btn sm" data-act="resolver-incomp-conf" data-rkey="' + esc(resKey) + '" data-dec="manter_equipa" title="Mantém o serviço registado pela equipa e desce para validação">Manter da Equipa</button>' +
                 '<button type="button" class="btn sm' + (jaEnviada ? '' : ' danger') + '" data-act="enviar-wo-pendencia" data-wid="' + esc(inc.woId) + '" data-nif="' + esc(t.user.nif) + '" data-motivo="' + esc(inc.motivoAuto) + '">' +
-                (jaEnviada ? 'Enviada p/ Pendências ✓' : 'Confirmar & Enviar p/ Pendências') + '</button>' +
+                (jaEnviada ? 'Em Pendências ✓' : 'Enviar p/ Pendência Técnico') + '</button>' +
                 '</div></div>';
             }).join('') + '</div>';
         }
@@ -4433,6 +4488,7 @@
         '<div class="field"><label>Troca Drop (€)</label><input id="wiz-vd" type="number" step="0.5" min="0" value="' + cfg.valores.troca_drop + '"></div>' +
         '<div class="field"><label>Inst. 1P (€)</label><input id="wiz-v1" type="number" step="0.5" min="0" value="' + cfg.valores.inst_1p + '"></div>' +
         '<div class="field"><label>Suporte/Adic. (€)</label><input id="wiz-vs" type="number" step="0.5" min="0" value="' + cfg.valores.sup_add + '"></div>' +
+        '<div class="field"><label>Desloc. Improdutiva (€)</label><input id="wiz-vimp" type="number" step="0.5" min="0" value="' + (cfg.valores.improdutiva || 0) + '" placeholder="0 ou 5"></div>' +
         '</div></div>';
     }
 
@@ -4503,7 +4559,8 @@
             inst_padrao: parseFloat($('#wiz-vi').value) || S.globalCfg.valoresPadrao.inst_padrao,
             troca_drop: parseFloat($('#wiz-vd').value) || S.globalCfg.valoresPadrao.troca_drop,
             inst_1p: parseFloat($('#wiz-v1').value) || S.globalCfg.valoresPadrao.inst_1p,
-            sup_add: parseFloat($('#wiz-vs').value) || S.globalCfg.valoresPadrao.sup_add
+            sup_add: parseFloat($('#wiz-vs').value) || S.globalCfg.valoresPadrao.sup_add,
+            improdutiva: parseFloat($('#wiz-vimp') ? $('#wiz-vimp').value : '0') || 0
           },
           aliases: [w.excelAlias],
           autoParams
@@ -4525,7 +4582,8 @@
             inst_padrao: parseFloat($('#wiz-vi').value) || curCfg.valores.inst_padrao,
             troca_drop: parseFloat($('#wiz-vd').value) || curCfg.valores.troca_drop,
             inst_1p: parseFloat($('#wiz-v1').value) || curCfg.valores.inst_1p,
-            sup_add: parseFloat($('#wiz-vs').value) || curCfg.valores.sup_add
+            sup_add: parseFloat($('#wiz-vs').value) || curCfg.valores.sup_add,
+            improdutiva: parseFloat($('#wiz-vimp') ? $('#wiz-vimp').value : '0') || 0
           },
           aliases,
           autoParams
@@ -4607,9 +4665,13 @@
     let valCount = 0, desvalCount = 0, pendCount = 0;
 
     ativas.forEach(t => {
-      t.wosPagas.forEach(({ w }) => {
-        if ((!w.validada || w.pendencia || Number(w.validados) !== Number(w.pontos)) && !bloqueada(w)) {
-          itemsSync.push({ id: w.id, pageId: w.pageId, data: w.data, empreiteira: woEmpreiteira(w), pontos: w.pontos, validate: true });
+      t.wosPagas.forEach(({ w, forceTipo }) => {
+        if (forceTipo && w.tipo !== forceTipo && !bloqueada(w)) {
+          w.tipo = forceTipo;
+          w.pontos = calcularPontosWo(forceTipo, w.enviadoEm || (w.data + 'T10:00')).total;
+        }
+        if ((!w.validada || w.pendencia || Number(w.validados) !== Number(w.pontos) || forceTipo) && !bloqueada(w)) {
+          itemsSync.push({ id: w.id, pageId: w.pageId, data: w.data, empreiteira: woEmpreiteira(w), pontos: w.pontos, tipo: forceTipo || undefined, validate: true });
           valCount++;
         }
       });
@@ -4887,7 +4949,75 @@
       return;
     }
 
-    h += '<div class="row" style="justify-content:space-between;margin-top:4px">' +
+    // Comparação automática com o Auto da Empreiteira (carregado na sessão ou gravado no mês)
+    let compHtml = '';
+    const nifBrigada = defBrigadaNif || (res.prontas[0] ? res.prontas[0].equipa : '');
+    if (nifBrigada) {
+      const empWosMap = new Map();
+      // 1. Se existe auto da empreiteira carregado na sessão (S.confRaw), extrair linhas desta equipa
+      if (S.confRaw) {
+        const { equipas } = extrairAutoEmpreiteiraPorEquipa();
+        const eqMatch = equipas.find(x => x.user && x.user.nif === nifBrigada);
+        if (eqMatch) {
+          eqMatch.rubricas.forEach(rb => {
+            if (rb.cat !== 'servico' && rb.cat !== 'outro') return;
+            (rb.lines || []).forEach(ln => {
+              if (ln.woId && ln.woId !== 'Sem WO') {
+                empWosMap.set(woCoreKey(ln.woId), { woId: ln.woId, cod: rb.cod, desc: rb.desc, valEmp: ln.valEmp, tipo: mapearCodigoAutoParaTipoWo(rb.cod, rb.desc) });
+              }
+            });
+          });
+        }
+      }
+      // 2. Complementar com WOs já indexadas no auto salvo do mês (S.autoAjustes)
+      const ajSaved = S.autoAjustes && S.autoAjustes[ym + '|' + nifBrigada];
+      if (ajSaved && Array.isArray(ajSaved.servicosDet)) {
+        ajSaved.servicosDet.forEach(sv => {
+          (sv.wos || []).forEach(wid => {
+            const ck = woCoreKey(wid);
+            if (!empWosMap.has(ck)) {
+              empWosMap.set(ck, { woId: wid, cod: sv.cod, desc: sv.desc, valEmp: sv.empTotal ? round2(sv.empTotal / Math.max(1, sv.qtd)) : 0, tipo: mapearCodigoAutoParaTipoWo(sv.cod, sv.desc) });
+            }
+          });
+        });
+      }
+
+      if (empWosMap.size > 0) {
+        const eqCores = new Set();
+        let iguais = 0, divServico = [], soNaEquipa = [], soNaEmpreiteira = [];
+        res.prontas.forEach(w => {
+          const ck = woCoreKey(w.id);
+          eqCores.add(ck);
+          const empItem = empWosMap.get(ck);
+          if (!empItem) {
+            soNaEquipa.push(w);
+          } else if (empItem.tipo && w.tipo && empItem.tipo !== w.tipo) {
+            divServico.push({ w, empItem });
+          } else {
+            iguais++;
+          }
+        });
+        empWosMap.forEach((v, ck) => {
+          if (!eqCores.has(ck)) soNaEmpreiteira.push(v);
+        });
+
+        compHtml = '<div class="cfg-box" style="margin-top:12px;border-color:var(--info)">' +
+          '<div class="row" style="justify-content:space-between"><strong>Comparação Automática · Auto da Equipa vs. Auto da Empreiteira (' + esc(eqCurto(nifBrigada)) + ')</strong>' +
+          pill('info', empWosMap.size + ' WOs no Auto Empreiteira') + '</div>' +
+          '<div class="row" style="gap:10px;flex-wrap:wrap">' +
+          pill('ok', iguais + ' WOs 100% Compatíveis') +
+          pill(divServico.length ? 'warn' : 'mut', divServico.length + ' Divergência(s) de Serviço') +
+          pill(soNaEquipa.length ? 'bad' : 'mut', soNaEquipa.length + ' Só no Excel da Equipa') +
+          pill(soNaEmpreiteira.length ? 'info' : 'mut', soNaEmpreiteira.length + ' Só no Auto da Empreiteira') +
+          '</div>' +
+          (divServico.length ? '<div class="small"><strong>Divergências de serviço:</strong> ' + divServico.slice(0, 8).map(d => '<span class="mono">' + esc(d.w.id) + '</span> (Equipa: ' + esc((TIPOS[d.w.tipo] || TIPOS.inst_padrao).nome) + ' vs Empreiteira: ' + esc(d.empItem.cod + ' · ' + d.empItem.desc) + ')').join('; ') + '</div>' : '') +
+          (soNaEquipa.length ? '<div class="small" style="color:var(--bad)"><strong>No Excel da Equipa mas NÃO pagas pela Empreiteira:</strong> ' + soNaEquipa.slice(0, 12).map(w => '<span class="mono">' + esc(w.id) + '</span>').join(', ') + (soNaEquipa.length > 12 ? '…' : '') + '</div>' : '') +
+          (soNaEmpreiteira.length ? '<div class="small"><strong>Pagas pela Empreiteira mas ausentes no Excel da Equipa:</strong> ' + soNaEmpreiteira.slice(0, 12).map(x => '<span class="mono">' + esc(x.woId) + '</span> (' + esc(x.cod) + ')').join(', ') + (soNaEmpreiteira.length > 12 ? '…' : '') + '</div>' : '') +
+          '</div>';
+      }
+    }
+
+    h += compHtml + '<div class="row" style="justify-content:space-between;margin-top:8px">' +
       '<div>' + pill('ok', res.prontas.length + ' WOs prontas') + ' ' +
       '<span class="small muted">Total: <strong>' + fmtPts(totPtsBrigadas) + ' pts</strong>' +
       (totEurBrigadas > 0 ? ' · <strong>' + fmtEur(totEurBrigadas) + '</strong>' : '') + '</span></div>' +
@@ -5304,6 +5434,7 @@
           '<div class="field"><label>Troca de Drop (€)</label><input id="te-vd-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + cfg.valores.troca_drop + '"></div>' +
           '<div class="field"><label>Instalação 1P (€)</label><input id="te-v1-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + cfg.valores.inst_1p + '"></div>' +
           '<div class="field"><label>Suporte / Adicional (€)</label><input id="te-vs-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + cfg.valores.sup_add + '"></div>' +
+          '<div class="field"><label>Desloc. Improdutiva (€)</label><input id="te-vimp-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + (cfg.valores.improdutiva || 0) + '" placeholder="0 ou 5"></div>' +
           '</div>' +
           '<label class="row small" style="cursor:pointer;color:var(--fg)"><input id="te-acrescimo-hora-' + esc(u.nif) + '" type="checkbox" style="min-height:18px;width:18px"' + (cfg.acrescimoHorario ? ' checked' : '') + '> Contabilizar acréscimos de horário (Pós-Horário +25% e Sábado +50%)</label>' +
           '</div>' +
@@ -7302,6 +7433,14 @@
     if (act === 'toggle-tec-serv') { S.tecOpenServ = S.tecOpenServ === el.dataset.skey ? null : el.dataset.skey; renderIncentivoTecnico(); renderRelatorioTecnico(); return; }
     if (act === 'min-tipo-filtro') { S.minTipoFiltro = (S.minTipoFiltro === el.dataset.tipo || !el.dataset.tipo) ? '' : el.dataset.tipo; return renderMinhas(); }
     if (act === 'toggle-conf-rub') { S.confOpenRub = S.confOpenRub === el.dataset.rid ? null : el.dataset.rid; return renderAutoEmpreiteiraUI(); }
+    if (act === 'resolver-incomp-conf') {
+      const rkey = el.dataset.rkey, dec = el.dataset.dec;
+      if (rkey && (dec === 'aceitar_auto' || dec === 'manter_equipa')) {
+        S.confIncompDecision[rkey] = dec;
+        return renderAutoEmpreiteiraUI();
+      }
+      return;
+    }
     if (act === 'reabrir-pay-month' && S.confRaw) {
       return abrirModalMesPagamento(S.confRaw.ymProducao, S.confRaw.isCme, S.confRaw.origemNome);
     }
@@ -7711,7 +7850,8 @@
           inst_padrao: parseFloat($('#te-vi-' + nif).value) || 0,
           troca_drop: parseFloat($('#te-vd-' + nif).value) || 0,
           inst_1p: parseFloat($('#te-v1-' + nif).value) || 0,
-          sup_add: parseFloat($('#te-vs-' + nif).value) || 0
+          sup_add: parseFloat($('#te-vs-' + nif).value) || 0,
+          improdutiva: parseFloat($('#te-vimp-' + nif) ? $('#te-vimp-' + nif).value : '0') || 0
         },
         acrescimoHorario: $('#te-acrescimo-hora-' + nif) ? Boolean($('#te-acrescimo-hora-' + nif).checked) : false,
         pctAtivo: $('#te-pct-ativo-' + nif) ? Boolean($('#te-pct-ativo-' + nif).checked) : true,
@@ -7888,11 +8028,32 @@
       const justEl = $('#just-txt-' + w.id), fileEl = $('#just-file-' + w.id), msgEl = $('#just-msg-' + w.id);
       const textoJust = (justEl ? justEl.value : '').trim(), file = fileEl && fileEl.files && fileEl.files[0];
       if (!textoJust && !file && !w.anexoNome) return msgTxt(msgEl, 'bad', 'Escreva a justificativa ou anexe o comprovativo.');
-      el.disabled = true; msgTxt(msgEl, 'info', 'A enviar…');
-      if (file) w.anexoNome = file.name + ' (' + Math.max(1, Math.round(file.size / 1024)) + ' KB)';
+      el.disabled = true; msgTxt(msgEl, 'info', 'A preparar e enviar comprovativo para o Notion…');
+      let anexoDataUrl = '';
+      if (file) {
+        w.anexoNome = file.name + ' (' + Math.max(1, Math.round(file.size / 1024)) + ' KB)';
+        try {
+          if (file.type && file.type.startsWith('image/')) {
+            anexoDataUrl = await compressEvidenciaFile(file);
+          } else {
+            anexoDataUrl = await new Promise((res, rej) => {
+              const rd = new FileReader();
+              rd.onload = () => res(String(rd.result || ''));
+              rd.onerror = rej;
+              rd.readAsDataURL(file);
+            });
+          }
+          if (anexoDataUrl) {
+            await saveEvidenciasWo(w.id, [{ id: w.id + '_just', name: file.name, ts: agoraTs(), dataUrl: anexoDataUrl }]);
+          }
+        } catch (e) {}
+      }
       w.justificativa = textoJust; w.pendencia = true;
-      try { await apiCall('saveWo', { wo: w }); msgTxt(msgEl, 'ok', 'Enviado com sucesso!'); renderAll(); }
-      catch (err) { el.disabled = false; msgTxt(msgEl, 'bad', err.message); }
+      try {
+        await apiCall('saveWo', { wo: Object.assign({}, w, { anexoDataUrl: anexoDataUrl.slice(0, 75000) }) });
+        msgTxt(msgEl, 'ok', 'Justificativa e comprovativo enviados para o Administrador!');
+        renderAll();
+      } catch (err) { el.disabled = false; msgTxt(msgEl, 'bad', err.message); }
       return;
     }
 
