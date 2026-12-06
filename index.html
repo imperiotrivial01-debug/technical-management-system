@@ -7023,12 +7023,8 @@
       const keyRel = S.mes + '|' + nifRel;
       const nextRel = !Boolean(S.autosLiberados && S.autosLiberados[keyRel]);
       const msgConfirm = nextRel
-        ? ('Validar e ENVIAR o auto de ' + mesLabel(S.mes) + ' para a equipa "' + uRel.nome + '"?
-
-A equipa passará a ver o auto validado (sem valores da empreiteira nem dados internos da empresa).')
-        : ('Revogar o envio do auto de ' + mesLabel(S.mes) + ' para a equipa "' + uRel.nome + '"?
-
-A equipa voltará a ver apenas as WOs lançadas por ela.');
+        ? ('Validar e ENVIAR o auto de ' + mesLabel(S.mes) + ' para a equipa "' + uRel.nome + '"?\n\nA equipa passará a ver o auto validado (sem valores da empreiteira nem dados internos da empresa).')
+        : ('Revogar o envio do auto de ' + mesLabel(S.mes) + ' para a equipa "' + uRel.nome + '"?\n\nA equipa voltará a ver apenas as WOs lançadas por ela.');
       if (!confirm(msgConfirm)) return;
       el.disabled = true;
       setSyncMsg(nextRel ? ('A enviar auto para ' + uRel.nome + '…') : ('A revogar acesso ao auto de ' + uRel.nome + '…'));
