@@ -2362,7 +2362,7 @@
         '<div class="kpi-g-top"><span class="kpi-g-lbl">Total a Receber (Empreiteira)</span>' +
         '<span class="kpi-g-ico blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span></div>' +
         '<div class="kpi-g-val">' + fmtEur(fin.totalEmp) + '</div>' +
-        '<div class="kpi-g-foot">' + diffPill(fin.totalEmp, finPrev.totalEmp, fin.totalWos + ' WOs no auto') + '<span>Ver detalhe ▼</span></div>' +
+        '<div class="kpi-g-foot">' + (fin.totalEmp > 0 ? diffPill(fin.totalEmp, finPrev.totalEmp, fin.totalWos + ' WOs no auto') : pill('warn', fin.totalWos + ' WOs · 0 € no auto')) + '<span>Ver detalhe ▼</span></div>' +
       '</div>' +
 
       '<div class="kpi-glass orange clickable' + (kd === 'equipas' ? ' active' : '') + '" data-act="toggle-kpi-drill" data-k="equipas" title="Clique para ver detalhe dos pagamentos e despesas das equipas">' +
