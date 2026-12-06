@@ -407,6 +407,9 @@ module.exports = async function handler(req, res) {
     if (!/^\d{9}$/.test(cleanNif)) return null;
     let pages = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: cleanNif } });
     if (!pages.length) {
+      pages = await queryAll(DB_USERS, { property: 'NIF', rich_text: { contains: cleanNif } });
+    }
+    if (!pages.length) {
       const allUsers = await queryAll(DB_USERS);
       pages = allUsers.filter(pg => {
         const prNif = getTxt(pg.properties?.NIF) || getTitle(pg.properties?.Nome);
