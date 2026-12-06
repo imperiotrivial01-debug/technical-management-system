@@ -12,9 +12,12 @@ const DEFAULT_GLOBAL_CFG = {
     inst_padrao: 45.0,
     troca_drop: 30.0,
     inst_1p: 28.0,
-    sup_add: 15.0
+    sup_add: 15.0,
+    improdutiva: 0
   },
   bonusHorarioEmValor: false,
+  custosMensais: {},
+  despesasEquipas: {},
   metas: {
     adminPontosMes: 1500,
     adminValorMes: 12000,
@@ -38,14 +41,57 @@ function normalizeGlobalCfg(raw) {
     const n = Number(v);
     return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : def;
   };
+  const custosMensais = {};
+  if (r.custosMensais && typeof r.custosMensais === 'object') {
+    Object.keys(r.custosMensais).slice(0, 60).forEach(ym => {
+      if (!/^\d{4}-\d{2}$/.test(ym)) return;
+      const c = r.custosMensais[ym] || {};
+      custosMensais[ym] = {
+        combustivel: numOr(c.combustivel, 0),
+        frota: numOr(c.frota, 0),
+        renda: numOr(c.renda, 0),
+        outros: numOr(c.outros, 0),
+        nota: String(c.nota || '').slice(0, 140)
+      };
+    });
+  }
+  const despesasEquipas = {};
+  if (r.despesasEquipas && typeof r.despesasEquipas === 'object') {
+    Object.keys(r.despesasEquipas).slice(0, 60).forEach(ym => {
+      if (!/^\d{4}-\d{2}$/.test(ym)) return;
+      const byNif = r.despesasEquipas[ym];
+      if (!byNif || typeof byNif !== 'object') return;
+      despesasEquipas[ym] = {};
+      Object.keys(byNif).slice(0, 80).forEach(nif => {
+        const d = byNif[nif] || {};
+        const extras = Array.isArray(d.extras)
+          ? d.extras.slice(0, 25).map(ex => ({
+              desc: String((ex && ex.desc) || 'Despesa').trim().slice(0, 60),
+              valor: numOr(ex && ex.valor, 0),
+              descontaEquipa: Boolean(ex && ex.descontaEquipa)
+            })).filter(ex => ex.valor > 0)
+          : [];
+        despesasEquipas[ym][nif] = {
+          combustivel: numOr(d.combustivel, 0),
+          segSocial: numOr(d.segSocial, 0),
+          vales: numOr(d.vales, 0),
+          extras,
+          nota: String(d.nota || '').slice(0, 140)
+        };
+      });
+    });
+  }
   return {
     valoresPadrao: {
       inst_padrao: numOr(vp.inst_padrao, DEFAULT_GLOBAL_CFG.valoresPadrao.inst_padrao),
       troca_drop: numOr(vp.troca_drop, DEFAULT_GLOBAL_CFG.valoresPadrao.troca_drop),
       inst_1p: numOr(vp.inst_1p, DEFAULT_GLOBAL_CFG.valoresPadrao.inst_1p),
-      sup_add: numOr(vp.sup_add, DEFAULT_GLOBAL_CFG.valoresPadrao.sup_add)
+      sup_add: numOr(vp.sup_add, DEFAULT_GLOBAL_CFG.valoresPadrao.sup_add),
+      improdutiva: numOr(vp.improdutiva, 0)
     },
     bonusHorarioEmValor: Boolean(r.bonusHorarioEmValor),
+    custosMensais,
+    despesasEquipas,
     metas: {
       adminPontosMes: numOr(m.adminPontosMes, DEFAULT_GLOBAL_CFG.metas.adminPontosMes),
       adminValorMes: numOr(m.adminValorMes, DEFAULT_GLOBAL_CFG.metas.adminValorMes),
@@ -76,7 +122,7 @@ function normalizeTeamCfg(raw, globalCfg) {
     : [];
   const codigosRegras = {};
   if (r.codigosRegras && typeof r.codigosRegras === 'object') {
-    Object.keys(r.codigosRegras).slice(0, 45).forEach(k => {
+    Object.keys(r.codigosRegras).slice(0, 80).forEach(k => {
       const val = r.codigosRegras[k];
       if (Array.isArray(val) && val.length >= 2) {
         const mode = val[0] === 'F' || val[0] === 'E' || val[0] === 'I' ? val[0] : 'F';
@@ -103,7 +149,8 @@ function normalizeTeamCfg(raw, globalCfg) {
       inst_padrao: numOr(v.inst_padrao, g.valoresPadrao.inst_padrao),
       troca_drop: numOr(v.troca_drop, g.valoresPadrao.troca_drop),
       inst_1p: numOr(v.inst_1p, g.valoresPadrao.inst_1p),
-      sup_add: numOr(v.sup_add, g.valoresPadrao.sup_add)
+      sup_add: numOr(v.sup_add, g.valoresPadrao.sup_add),
+      improdutiva: numOr(v.improdutiva, (g.valoresPadrao && g.valoresPadrao.improdutiva) || 0)
     },
     acrescimoHorario: Boolean(r.acrescimoHorario !== undefined ? r.acrescimoHorario : false),
     pctAtivo: r.pctAtivo !== undefined ? Boolean(r.pctAtivo) : true,
@@ -287,7 +334,7 @@ module.exports = async function handler(req, res) {
     for (let i = 0; i < str.length; i += 1800) {
       chunks.push({ text: { content: str.slice(i, i + 1800) } });
     }
-    return { rich_text: chunks.slice(0, 50) };
+    return { rich_text: chunks.slice(0, 95) };
   };
   const title = s => ({ title: [{ text: { content: String(s || '') } }] });
   const sel = s => (s ? { select: { name: String(s) } } : { select: null });
@@ -553,6 +600,112 @@ module.exports = async function handler(req, res) {
 
     const isAdmin = currentUser.papel === 'escritorio';
 
+    /* ---------- Helpers Atómicos para CFG-GLOBAL (Nunca perde autos, libertações ou despesas) ---------- */
+    function sanitizeAutoEntry(it) {
+      const nif = String((it && it.nif) || '').replace(/\D/g, '');
+      if (!nif) return null;
+      const servicosDet = Array.isArray(it.servicosDet) ? it.servicosDet.map(sv => ({
+        cod: String(sv.cod || ''),
+        desc: String(sv.desc || ''),
+        qtd: Number(sv.qtd || 0),
+        unit: Number(sv.unit || 0),
+        total: Number(sv.total || 0),
+        empTotal: Number(sv.empTotal || 0),
+        wos: Array.isArray(sv.wos) ? sv.wos.slice(0, 35) : []
+      })) : [];
+      const bonificacoes = Array.isArray(it.bonificacoes) ? it.bonificacoes.map(b => ({
+        cod: String(b.cod || ''),
+        desc: String(b.desc || ''),
+        valorOrig: Number(b.valorOrig != null ? b.valorOrig : b.valor || 0),
+        valor: Number(b.valor || 0)
+      })) : [];
+      const penalizacoes = Array.isArray(it.penalizacoes) ? it.penalizacoes.map(p => ({
+        cod: String(p.cod || ''),
+        desc: String(p.desc || ''),
+        valorOrig: Number(p.valorOrig != null ? p.valorOrig : p.valor || 0),
+        valor: Number(p.valor || 0)
+      })) : [];
+      const totalServicos = Math.round(servicosDet.reduce((s, x) => s + Number(x.total || 0), 0) * 100) / 100;
+      const totalBonif = Math.round(bonificacoes.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0) * 100) / 100;
+      const totalPenal = Math.round(penalizacoes.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0) * 100) / 100;
+      const totalEmp = Number(it.totalEmp) > 0
+        ? Math.round(Number(it.totalEmp) * 100) / 100
+        : Math.round(servicosDet.reduce((s, x) => s + Number(x.empTotal || 0), 0) * 100) / 100;
+      return {
+        nif,
+        empreiteira: String(it.empreiteira || ''),
+        wosUnicas: Number(it.wosUnicas || 0),
+        totalEmp,
+        salarioBaseMes: it.salarioBaseMes != null && Number.isFinite(Number(it.salarioBaseMes))
+          ? Math.round(Number(it.salarioBaseMes) * 100) / 100
+          : null,
+        servicosDet,
+        bonificacoes,
+        penalizacoes,
+        totalServicos,
+        totalBonif,
+        totalPenal
+      };
+    }
+
+    async function loadCfgGlobalStore() {
+      const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: 'CFG-GLOBAL' } });
+      if (!existing.length) return { pageId: null, rawCfg: {} };
+      let chosen = existing[0];
+      for (const p of existing) {
+        const parsedP = parseSaltAndCfg(getTxt(p.properties.Salt));
+        if (parsedP.cfg && Object.keys(parsedP.cfg).length) {
+          chosen = p;
+          break;
+        }
+      }
+      const parsed = parseSaltAndCfg(getTxt(chosen.properties.Salt));
+      return { pageId: chosen.id, rawCfg: (parsed.cfg && typeof parsed.cfg === 'object') ? parsed.cfg : {} };
+    }
+
+    async function saveCfgGlobalStore(pageId, baseGlobalCfg, extraInternal) {
+      const cleanGlobal = normalizeGlobalCfg(baseGlobalCfg);
+      const nextObj = Object.assign({}, cleanGlobal);
+      if (extraInternal._autoAjustes && Object.keys(extraInternal._autoAjustes).length) {
+        nextObj._autoAjustes = extraInternal._autoAjustes;
+      }
+      if (extraInternal._autosLiberados && Object.keys(extraInternal._autosLiberados).length) {
+        nextObj._autosLiberados = extraInternal._autosLiberados;
+      }
+      if (extraInternal._finEmpresa && Object.keys(extraInternal._finEmpresa).length) {
+        nextObj._finEmpresa = extraInternal._finEmpresa;
+      }
+      const packed = packSaltAndCfg('', nextObj);
+      if (pageId) {
+        const r = await notionFetch(`https://api.notion.com/v1/pages/${pageId}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message || 'Erro ao guardar CFG-GLOBAL no Notion.');
+        return cleanGlobal;
+      }
+      const r = await notionFetch('https://api.notion.com/v1/pages', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          parent: { database_id: DB_USERS },
+          properties: {
+            Nome: title('Configuracao Global Sistema'),
+            NIF: txt('CFG-GLOBAL'),
+            Perfil: sel('escritorio'),
+            Ativo: chk(false),
+            Salt: txt(packed),
+            Hash: txt('')
+          }
+        })
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.message || 'Erro ao criar CFG-GLOBAL no Notion.');
+      return cleanGlobal;
+    }
+
     /* ---------- 3. AÇÕES AUTENTICADAS ---------- */
     if (action === 'bootstrap') {
       const [uPages, wPages, ePages, fechados] = await Promise.all([
@@ -562,7 +715,7 @@ module.exports = async function handler(req, res) {
         getClosedAutosMap().catch(() => ({}))
       ]);
 
-      let globalCfg = normalizeGlobalCfg(null);
+      let rawCfgObj = {};
       const realUserPages = [];
       uPages.forEach(p => {
         const pr = p.properties;
@@ -570,13 +723,29 @@ module.exports = async function handler(req, res) {
         const perfilVal = getSel(pr.Perfil);
         if (nifVal === 'CFG-GLOBAL') {
           const parsedG = parseSaltAndCfg(getTxt(pr.Salt));
-          if (parsedG.cfg) globalCfg = normalizeGlobalCfg(parsedG.cfg);
+          if (parsedG.cfg && typeof parsedG.cfg === 'object' && Object.keys(parsedG.cfg).length >= Object.keys(rawCfgObj).length) {
+            rawCfgObj = parsedG.cfg;
+          }
           return;
         }
         if (perfilVal === 'config_auto') return;
         if (!/^\d{9}$/.test(nifVal)) return;
         realUserPages.push(p);
       });
+
+      const globalCfg = normalizeGlobalCfg(rawCfgObj);
+      const rawAutoAjustes = (rawCfgObj._autoAjustes && typeof rawCfgObj._autoAjustes === 'object') ? rawCfgObj._autoAjustes : {};
+      const rawAutosLiberados = (rawCfgObj._autosLiberados && typeof rawCfgObj._autosLiberados === 'object') ? rawCfgObj._autosLiberados : {};
+      const rawFinEmpresa = (rawCfgObj._finEmpresa && typeof rawCfgObj._finEmpresa === 'object') ? rawCfgObj._finEmpresa : {};
+
+      const sanitizeUserForRole = (u) => {
+        const s = sanitizeUser(u, globalCfg);
+        if (!isAdmin && s.teamCfg && Array.isArray(s.teamCfg.despesasPct)) {
+          // Ocultar encargos internos da empresa/empreiteira do perfil enviado ao técnico
+          s.teamCfg.despesasPct = s.teamCfg.despesasPct.filter(d => d.impact === 'equipa' && d.base === 'equipa');
+        }
+        return s;
+      };
 
       const users = isAdmin
         ? realUserPages.map(p => {
@@ -594,7 +763,7 @@ module.exports = async function handler(req, res) {
               hash: getTxt(pr.Hash)
             }, globalCfg);
           })
-        : [sanitizeUser(currentUser, globalCfg)];
+        : [sanitizeUserForRole(currentUser)];
 
       const allowedWoIds = new Set(wPages.map(p => getTitle(p.properties.ID)));
       const equipMap = {};
@@ -641,25 +810,22 @@ module.exports = async function handler(req, res) {
         };
       });
 
-      const rawAutoAjustes = (globalCfg && globalCfg._autoAjustes && typeof globalCfg._autoAjustes === 'object')
-        ? globalCfg._autoAjustes
-        : {};
-      const rawAutosLiberados = (globalCfg && globalCfg._autosLiberados && typeof globalCfg._autosLiberados === 'object')
-        ? globalCfg._autosLiberados
-        : {};
-      const rawFinEmpresa = (globalCfg && globalCfg._finEmpresa && typeof globalCfg._finEmpresa === 'object')
-        ? globalCfg._finEmpresa
-        : {};
-      if (globalCfg && globalCfg._autoAjustes) delete globalCfg._autoAjustes;
-      if (globalCfg && globalCfg._autosLiberados) delete globalCfg._autosLiberados;
-      if (globalCfg && globalCfg._finEmpresa) delete globalCfg._finEmpresa;
-
       let autoAjustesForClient = {};
+      let autosLiberadosForClient = {};
+      let globalCfgForClient = globalCfg;
+
       if (isAdmin) {
         autoAjustesForClient = rawAutoAjustes;
+        autosLiberadosForClient = rawAutosLiberados;
       } else {
+        Object.keys(rawAutosLiberados).forEach(k => {
+          const [, nif] = k.split('|');
+          if (nif === currentUser.nif && rawAutosLiberados[k]) {
+            autosLiberadosForClient[k] = true;
+          }
+        });
         Object.keys(rawAutoAjustes).forEach(k => {
-          const [ym, nif] = k.split('|');
+          const [, nif] = k.split('|');
           if (nif === currentUser.nif && rawAutosLiberados[k]) {
             const src = rawAutoAjustes[k] || {};
             autoAjustesForClient[k] = {
@@ -681,61 +847,52 @@ module.exports = async function handler(req, res) {
             };
           }
         });
+        // Enviar ao técnico apenas vales/adiantamentos da sua própria equipa nos meses já liberados (zero custos internos da empresa)
+        const despTecOnly = {};
+        if (globalCfg.despesasEquipas && typeof globalCfg.despesasEquipas === 'object') {
+          Object.keys(globalCfg.despesasEquipas).forEach(ym => {
+            if (!autosLiberadosForClient[`${ym}|${currentUser.nif}`]) return;
+            const d = globalCfg.despesasEquipas[ym] && globalCfg.despesasEquipas[ym][currentUser.nif];
+            if (d) {
+              despTecOnly[ym] = {
+                [currentUser.nif]: {
+                  combustivel: 0,
+                  segSocial: 0,
+                  vales: Number(d.vales || 0),
+                  extras: Array.isArray(d.extras) ? d.extras.filter(x => x.descontaEquipa) : [],
+                  nota: ''
+                }
+              };
+            }
+          });
+        }
+        globalCfgForClient = Object.assign({}, globalCfg, {
+          custosMensais: {},
+          despesasEquipas: despTecOnly
+        });
       }
 
       return res.status(200).json({
         ok: true,
-        me: sanitizeUser(currentUser, globalCfg),
+        me: sanitizeUserForRole(currentUser),
         users,
         wos,
         fechados,
         autoAjustes: autoAjustesForClient,
-        autosLiberados: isAdmin ? rawAutosLiberados : {},
+        autosLiberados: autosLiberadosForClient,
         finEmpresa: isAdmin ? rawFinEmpresa : {},
-        globalCfg
+        globalCfg: globalCfgForClient
       });
     }
 
     if (action === 'saveGlobalConfig') {
       if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem alterar parâmetros globais.' });
-      const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: 'CFG-GLOBAL' } });
-      let prevAutoMap = null;
-      if (existing.length) {
-        const parsedPrev = parseSaltAndCfg(getTxt(existing[0].properties.Salt));
-        if (parsedPrev.cfg && parsedPrev.cfg._autoAjustes && typeof parsedPrev.cfg._autoAjustes === 'object') {
-          prevAutoMap = parsedPrev.cfg._autoAjustes;
-        }
-      }
-      const cleanGlobal = normalizeGlobalCfg(body.globalCfg);
-      const toPack = prevAutoMap ? Object.assign({}, cleanGlobal, { _autoAjustes: prevAutoMap }) : cleanGlobal;
-      const packed = packSaltAndCfg('', toPack);
-      if (existing.length) {
-        const r = await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
-          method: 'PATCH',
-          headers,
-          body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
-        });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.message);
-      } else {
-        const r = await notionFetch('https://api.notion.com/v1/pages', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            parent: { database_id: DB_USERS },
-            properties: {
-              Nome: title('Configuracao Global Sistema'),
-              NIF: txt('CFG-GLOBAL'),
-              Perfil: sel('escritorio'),
-              Ativo: chk(false),
-              Salt: txt(packed),
-              Hash: txt('')
-            }
-          })
-        });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.message);
-      }
+      const { pageId, rawCfg } = await loadCfgGlobalStore();
+      const cleanGlobal = await saveCfgGlobalStore(pageId, body.globalCfg, {
+        _autoAjustes: rawCfg._autoAjustes,
+        _autosLiberados: rawCfg._autosLiberados,
+        _finEmpresa: rawCfg._finEmpresa
+      });
       return res.status(200).json({ ok: true, globalCfg: cleanGlobal });
     }
 
@@ -746,93 +903,23 @@ module.exports = async function handler(req, res) {
       if (!/^\d{4}-\d{2}$/.test(ym)) {
         return res.status(400).json({ error: 'Mês inválido.' });
       }
-      const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: 'CFG-GLOBAL' } });
-      let curRawCfg = {};
-      if (existing.length) {
-        const parsedG = parseSaltAndCfg(getTxt(existing[0].properties.Salt));
-        if (parsedG.cfg && typeof parsedG.cfg === 'object') curRawCfg = parsedG.cfg;
-      }
-      const autoMap = (curRawCfg._autoAjustes && typeof curRawCfg._autoAjustes === 'object')
-        ? Object.assign({}, curRawCfg._autoAjustes)
+      const { pageId, rawCfg } = await loadCfgGlobalStore();
+      const autoMap = (rawCfg._autoAjustes && typeof rawCfg._autoAjustes === 'object')
+        ? Object.assign({}, rawCfg._autoAjustes)
         : {};
       const savedMap = {};
       items.forEach(it => {
-        const nif = String((it && it.nif) || '').replace(/\D/g, '');
-        if (!nif) return;
-        const servicosDet = Array.isArray(it.servicosDet) ? it.servicosDet.map(sv => ({
-          cod: String(sv.cod || ''),
-          desc: String(sv.desc || ''),
-          qtd: Number(sv.qtd || 0),
-          unit: Number(sv.unit || 0),
-          total: Number(sv.total || 0),
-          empTotal: Number(sv.empTotal || 0),
-          wos: Array.isArray(sv.wos) ? sv.wos.slice(0, 35) : []
-        })) : [];
-        const bonificacoes = Array.isArray(it.bonificacoes) ? it.bonificacoes.map(b => ({
-          cod: String(b.cod || ''),
-          desc: String(b.desc || ''),
-          valorOrig: Number(b.valorOrig != null ? b.valorOrig : b.valor || 0),
-          valor: Number(b.valor || 0)
-        })) : [];
-        const penalizacoes = Array.isArray(it.penalizacoes) ? it.penalizacoes.map(p => ({
-          cod: String(p.cod || ''),
-          desc: String(p.desc || ''),
-          valorOrig: Number(p.valorOrig != null ? p.valorOrig : p.valor || 0),
-          valor: Number(p.valor || 0)
-        })) : [];
-        const totalServicos = Math.round(servicosDet.reduce((s, x) => s + Number(x.total || 0), 0) * 100) / 100;
-        const totalBonif = Math.round(bonificacoes.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0) * 100) / 100;
-        const totalPenal = Math.round(penalizacoes.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0) * 100) / 100;
-        const totalEmp = Number(it.totalEmp) > 0
-          ? Math.round(Number(it.totalEmp) * 100) / 100
-          : Math.round(servicosDet.reduce((s, x) => s + Number(x.empTotal || 0), 0) * 100) / 100;
-        const entry = {
-          nif,
-          empreiteira: String(it.empreiteira || ''),
-          wosUnicas: Number(it.wosUnicas || 0),
-          totalEmp,
-          salarioBaseMes: it.salarioBaseMes != null && Number.isFinite(Number(it.salarioBaseMes))
-            ? Math.round(Number(it.salarioBaseMes) * 100) / 100
-            : null,
-          servicosDet,
-          bonificacoes,
-          penalizacoes,
-          totalServicos,
-          totalBonif,
-          totalPenal
-        };
-        const k = `${ym}|${nif}`;
+        const entry = sanitizeAutoEntry(it);
+        if (!entry) return;
+        const k = `${ym}|${entry.nif}`;
         autoMap[k] = entry;
         savedMap[k] = entry;
       });
-
-      const nextCfgObj = Object.assign({}, normalizeGlobalCfg(curRawCfg), { _autoAjustes: autoMap });
-      if (curRawCfg._autosLiberados) nextCfgObj._autosLiberados = curRawCfg._autosLiberados;
-      if (curRawCfg._finEmpresa) nextCfgObj._finEmpresa = curRawCfg._finEmpresa;
-      const packed = packSaltAndCfg('', nextCfgObj);
-      if (existing.length) {
-        const r = await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
-          method: 'PATCH', headers, body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
-        });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.message);
-      } else {
-        const r = await notionFetch('https://api.notion.com/v1/pages', {
-          method: 'POST', headers, body: JSON.stringify({
-            parent: { database_id: DB_USERS },
-            properties: {
-              Nome: title('Configuracao Global Sistema'),
-              NIF: txt('CFG-GLOBAL'),
-              Perfil: sel('escritorio'),
-              Ativo: chk(false),
-              Salt: txt(packed),
-              Hash: txt('')
-            }
-          })
-        });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.message);
-      }
+      await saveCfgGlobalStore(pageId, rawCfg, {
+        _autoAjustes: autoMap,
+        _autosLiberados: rawCfg._autosLiberados,
+        _finEmpresa: rawCfg._finEmpresa
+      });
       return res.status(200).json({ ok: true, savedMap });
     }
 
@@ -844,29 +931,31 @@ module.exports = async function handler(req, res) {
       if (!/^\d{4}-\d{2}$/.test(ym) || !/^\d{9}$/.test(nif)) {
         return res.status(400).json({ error: 'Mês ou NIF inválidos.' });
       }
-      const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: 'CFG-GLOBAL' } });
-      let curRawCfg = {};
-      if (existing.length) {
-        const parsedG = parseSaltAndCfg(getTxt(existing[0].properties.Salt));
-        if (parsedG.cfg && typeof parsedG.cfg === 'object') curRawCfg = parsedG.cfg;
-      }
-      const libMap = (curRawCfg._autosLiberados && typeof curRawCfg._autosLiberados === 'object')
-        ? Object.assign({}, curRawCfg._autosLiberados)
+      const { pageId, rawCfg } = await loadCfgGlobalStore();
+      const autoMap = (rawCfg._autoAjustes && typeof rawCfg._autoAjustes === 'object')
+        ? Object.assign({}, rawCfg._autoAjustes)
+        : {};
+      const libMap = (rawCfg._autosLiberados && typeof rawCfg._autosLiberados === 'object')
+        ? Object.assign({}, rawCfg._autosLiberados)
         : {};
       const key = `${ym}|${nif}`;
+      let savedEntry = null;
+      if (body.autoItem && typeof body.autoItem === 'object') {
+        const entry = sanitizeAutoEntry(Object.assign({}, body.autoItem, { nif }));
+        if (entry) {
+          autoMap[key] = entry;
+          savedEntry = entry;
+        }
+      }
       if (released) libMap[key] = true;
       else delete libMap[key];
 
-      const nextCfgObj = Object.assign({}, normalizeGlobalCfg(curRawCfg), { _autosLiberados: libMap });
-      if (curRawCfg._autoAjustes) nextCfgObj._autoAjustes = curRawCfg._autoAjustes;
-      if (curRawCfg._finEmpresa) nextCfgObj._finEmpresa = curRawCfg._finEmpresa;
-      const packed = packSaltAndCfg('', nextCfgObj);
-      if (existing.length) {
-        await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
-          method: 'PATCH', headers, body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
-        });
-      }
-      return res.status(200).json({ ok: true, key, released, autosLiberados: libMap });
+      await saveCfgGlobalStore(pageId, rawCfg, {
+        _autoAjustes: autoMap,
+        _autosLiberados: libMap,
+        _finEmpresa: rawCfg._finEmpresa
+      });
+      return res.status(200).json({ ok: true, key, released, autosLiberados: libMap, savedEntry });
     }
 
     if (action === 'saveFinEmpresa') {
@@ -874,14 +963,9 @@ module.exports = async function handler(req, res) {
       const ym = String(body.ym || '').trim();
       const items = Array.isArray(body.items) ? body.items : [];
       if (!/^\d{4}-\d{2}$/.test(ym)) return res.status(400).json({ error: 'Mês inválido.' });
-      const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: 'CFG-GLOBAL' } });
-      let curRawCfg = {};
-      if (existing.length) {
-        const parsedG = parseSaltAndCfg(getTxt(existing[0].properties.Salt));
-        if (parsedG.cfg && typeof parsedG.cfg === 'object') curRawCfg = parsedG.cfg;
-      }
-      const finMap = (curRawCfg._finEmpresa && typeof curRawCfg._finEmpresa === 'object')
-        ? Object.assign({}, curRawCfg._finEmpresa)
+      const { pageId, rawCfg } = await loadCfgGlobalStore();
+      const finMap = (rawCfg._finEmpresa && typeof rawCfg._finEmpresa === 'object')
+        ? Object.assign({}, rawCfg._finEmpresa)
         : {};
       finMap[ym] = items.map(it => ({
         id: String(it.id || ('F' + Date.now())),
@@ -891,15 +975,11 @@ module.exports = async function handler(req, res) {
         valor: Math.round(Number(it.valor || 0) * 100) / 100,
         recorrente: Boolean(it.recorrente)
       }));
-      const nextCfgObj = Object.assign({}, normalizeGlobalCfg(curRawCfg), { _finEmpresa: finMap });
-      if (curRawCfg._autoAjustes) nextCfgObj._autoAjustes = curRawCfg._autoAjustes;
-      if (curRawCfg._autosLiberados) nextCfgObj._autosLiberados = curRawCfg._autosLiberados;
-      const packed = packSaltAndCfg('', nextCfgObj);
-      if (existing.length) {
-        await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
-          method: 'PATCH', headers, body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
-        });
-      }
+      await saveCfgGlobalStore(pageId, rawCfg, {
+        _autoAjustes: rawCfg._autoAjustes,
+        _autosLiberados: rawCfg._autosLiberados,
+        _finEmpresa: finMap
+      });
       return res.status(200).json({ ok: true, items: finMap[ym] });
     }
 
@@ -937,26 +1017,19 @@ module.exports = async function handler(req, res) {
 
       let clearedAjuste = false;
       if (clearAjuste) {
-        const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: 'CFG-GLOBAL' } });
-        if (existing.length) {
-          const parsedG = parseSaltAndCfg(getTxt(existing[0].properties.Salt));
-          if (parsedG.cfg && typeof parsedG.cfg === 'object') {
-            const autoMap = Object.assign({}, parsedG.cfg._autoAjustes || {});
-            const libMap = Object.assign({}, parsedG.cfg._autosLiberados || {});
-            const k = `${ym}|${nif}`;
-            delete autoMap[k];
-            delete libMap[k];
-            const nextCfgObj = Object.assign({}, normalizeGlobalCfg(parsedG.cfg), {
-              _autoAjustes: autoMap,
-              _autosLiberados: libMap
-            });
-            if (parsedG.cfg._finEmpresa) nextCfgObj._finEmpresa = parsedG.cfg._finEmpresa;
-            const packed = packSaltAndCfg('', nextCfgObj);
-            await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
-              method: 'PATCH', headers, body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
-            });
-            clearedAjuste = true;
-          }
+        const { pageId, rawCfg } = await loadCfgGlobalStore();
+        if (pageId) {
+          const autoMap = Object.assign({}, rawCfg._autoAjustes || {});
+          const libMap = Object.assign({}, rawCfg._autosLiberados || {});
+          const k = `${ym}|${nif}`;
+          delete autoMap[k];
+          delete libMap[k];
+          await saveCfgGlobalStore(pageId, rawCfg, {
+            _autoAjustes: autoMap,
+            _autosLiberados: libMap,
+            _finEmpresa: rawCfg._finEmpresa
+          });
+          clearedAjuste = true;
         }
       }
 
