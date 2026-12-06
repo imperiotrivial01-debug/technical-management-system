@@ -6732,7 +6732,8 @@
       setAuthToken(res.token); $('#l-senha').value = ''; out.innerHTML = '';
       entrar(res.user);
       try { await sincronizarNotion(true); } catch (syncErr) {
-        setSyncMsg('Sessão iniciada, mas falhou ao sincronizar dados: ' + (syncErr && syncErr.message ? syncErr.message : ''), 'warn');
+        setSyncMsg('Sessão iniciada · Aviso na sincronização inicial: ' + (syncErr && syncErr.message ? syncErr.message : ''), 'warn');
+        renderAll();
       }
     } catch (err) {
       const msgStr = String(err && err.message || 'Falha ao iniciar sessão.');
