@@ -1471,6 +1471,11 @@
   <div class="modal-card" id="desp-content"></div>
 </div>
 
+<!-- MODAL: ESCOLHER MÊS DE PAGAMENTO DO AUTO DA EMPREITEIRA -->
+<div id="pay-month-modal" class="modal-bg" hidden role="dialog" aria-modal="true" aria-labelledby="pm-title">
+  <div class="modal-card" id="pm-content" style="max-width:480px"></div>
+</div>
+
 <script>
 (function () {
   'use strict';
@@ -1671,6 +1676,38 @@
   const fmtUnid = (n, modo) => modo === 'valor' ? fmtEur(n) : (fmtPts(n) + ' pts');
   const fmtUnidCurto = (n, modo) => modo === 'valor' ? (Number(n || 0).toLocaleString('pt-PT', { minimumFractionDigits: 0, maximumFractionDigits: 1 }) + '€') : fmtPts(n);
 
+  /* Códigos de Produção Padrão alinhados (Wondercom + CME) que seguem diretamente a tabela da brigada */
+  const CODIGOS_PADRAO_INST = ['PF0', 'PF1', 'PFN4', 'RC01', 'RE01', 'RC28'];
+  const CODIGOS_PADRAO_DROP = ['PF4', 'PW1', 'RC10'];
+  const CODIGOS_PADRAO_1P   = ['PW5'];
+  const CODIGOS_PADRAO_SUP  = ['PF2', 'PO2', 'RC04', 'RE04', 'RC06', 'RC12', 'RC02', 'RC16'];
+  const CODIGOS_PADRAO_SUP2 = ['PFN2'];
+  const CODIGOS_PADRAO_ADD_EQ = ['RC07', 'RC13', 'RC14', 'RC18', 'RC31', 'RE07'];
+  const CODIGOS_FORA_PARAMETROS = ['RC42', 'PD0', 'PDN0', 'RC09', 'PCFA0', 'PCFA2', 'RC11'];
+
+  function isRubricaForaParametros(rb) {
+    const cod = String(rb.cod || rb.rubKey || '').trim().toUpperCase();
+    const rubKey = String(rb.rubKey || '').trim().toUpperCase();
+    const descNorm = stripAccents(rb.desc || '');
+    if (rb.isVerba || CODIGOS_FORA_PARAMETROS.includes(cod)) return true;
+    if (rubKey.startsWith('ACERTO') || rubKey.startsWith('COMISSAO') || rubKey.startsWith('RETENCAO')) return true;
+    if (descNorm.includes('improdutiv') || descNorm.includes('adicional intervenc') || descNorm.includes('compensacao adicional')) return true;
+    if (rb.cat === 'bonif' || rb.cat === 'penal' || rb.cat === 'outro') return true;
+    const isConhecido = CODIGOS_PADRAO_INST.includes(cod) || CODIGOS_PADRAO_DROP.includes(cod) ||
+      CODIGOS_PADRAO_1P.includes(cod) || CODIGOS_PADRAO_SUP.includes(cod) ||
+      CODIGOS_PADRAO_SUP2.includes(cod) || CODIGOS_PADRAO_ADD_EQ.includes(cod);
+    return !isConhecido;
+  }
+
+  function mapearCodigoAutoParaTipoWo(cod, desc) {
+    const c = String(cod || '').trim().toUpperCase();
+    if (CODIGOS_PADRAO_INST.includes(c)) return 'inst_padrao';
+    if (CODIGOS_PADRAO_DROP.includes(c)) return 'troca_drop';
+    if (CODIGOS_PADRAO_1P.includes(c)) return 'inst_1p';
+    if (CODIGOS_PADRAO_SUP.includes(c) || CODIGOS_PADRAO_SUP2.includes(c) || CODIGOS_PADRAO_ADD_EQ.includes(c)) return 'sup_add';
+    return mapearTipoServicoExcel(desc || c, 'inst_padrao');
+  }
+
   /* Sugere automaticamente a regra/preço de cada rubrica com base no perfil cadastrado da própria brigada */
   function sugerirRegraPorPerfilBrigada(rb, cfg) {
     const c = cfg || normalizeTeamCfgClient(null);
@@ -1680,32 +1717,36 @@
     const rubKey = String(rb.rubKey || '').trim().toUpperCase();
     const descNorm = stripAccents(rb.desc || '');
 
-    // 1. Improdutivas e acertos contabilísticos -> por defeito não entram
+    // 1. Improdutivas (PD0 / PDN0 / RC09) e acertos contabilísticos -> por defeito Retidos na Empresa (0 € equipa)
     if (cod === 'PD0' || cod === 'PDN0' || cod === 'RC09' || rubKey.startsWith('ACERTO CONT.:NAO') || rubKey === 'ACERTO CONT.' || descNorm.includes('improdutiv')) {
       return ['I', 0];
     }
-    // 2. Avenças / Verbas CME (ex.: RC42 Adicional Intervenção = 2750 €) -> seguem 100% do Excel (nunca multiplicar por preço fixo!)
-    if (cod === 'RC42' || rb.isVerba) {
-      return ['E', 100];
+    // 2. Verbas / Adicional Intervenção CME (ex.: RC42) -> NUNCA passar automaticamente para a equipa (sugere Reter na Empresa 0 €)
+    if (cod === 'RC42' || rb.isVerba || descNorm.includes('adicional intervenc')) {
+      return ['I', 0];
     }
-    // 3. Penalizações -> seguem o parâmetro de penalizações da brigada (% do valor do Excel, nunca €/un por engano!)
+    // 3. Compensações Adicionais (PCFA0 / PCFA2) -> sugerem Reter na Empresa (0 €) até decisão explícita do Admin
+    if (cod === 'PCFA0' || cod === 'PCFA2' || descNorm.includes('compensacao adicional')) {
+      return ['I', 0];
+    }
+    // 4. Penalizações -> seguem o parâmetro de penalizações da brigada (% do valor do Excel)
     if (rb.cat === 'penal') {
-      return ap.incluirPenalizacoes ? ['E', Number.isFinite(Number(ap.pctPenalizacao)) ? Number(ap.pctPenalizacao) : 100] : ['I', 0];
+      return ap.incluirPenalizacoes ? ['E', ap.pctPenalizacao || 100] : ['I', 0];
     }
-    // 4. Bonificações / Compensações / Retenções -> seguem o parâmetro de bonificações da brigada
+    // 5. Bonificações -> seguem o parâmetro de bonificações da brigada
     if (rb.cat === 'bonif') {
-      return ap.incluirBonificacoes ? ['E', Number.isFinite(Number(ap.pctBonificacao)) ? Number(ap.pctBonificacao) : 100] : ['I', 0];
+      return ap.incluirBonificacoes ? ['E', ap.pctBonificacao || 100] : ['I', 0];
     }
-    // 5. Adicionais CME de equipamento/tomada -> usam o valor cadastrado de suporte/adicional da brigada
-    if (['RC07', 'RC13', 'RC14', 'RC18', 'RC31', 'RE07'].includes(cod)) {
+    // 6. Adicionais CME de equipamento/tomada -> usam o valor cadastrado de suporte/adicional da brigada
+    if (CODIGOS_PADRAO_ADD_EQ.includes(cod)) {
       return ['F', round2(v.sup_add)];
     }
-    // 6. Serviços de Produção (Wondercom + CME) -> usam os valores (€) cadastrados no perfil desta brigada
-    if (['PF0', 'PF1', 'PFN4', 'RC01', 'RE01', 'RC28'].includes(cod)) return ['F', round2(v.inst_padrao)];
-    if (['PF4', 'PW1', 'RC10'].includes(cod)) return ['F', round2(v.troca_drop)];
-    if (cod === 'PW5') return ['F', round2(v.inst_1p)];
-    if (['PF2', 'PO2', 'RC04', 'RE04', 'RC06', 'RC11', 'RC12', 'RC02', 'RC16'].includes(cod)) return ['F', round2(v.sup_add)];
-    if (cod === 'PFN2') return ['F', round2(v.sup_add * 2)];
+    // 7. Serviços de Produção Padrão (Wondercom + CME) -> usam os valores (€) cadastrados no perfil desta brigada
+    if (CODIGOS_PADRAO_INST.includes(cod)) return ['F', round2(v.inst_padrao)];
+    if (CODIGOS_PADRAO_DROP.includes(cod)) return ['F', round2(v.troca_drop)];
+    if (CODIGOS_PADRAO_1P.includes(cod)) return ['F', round2(v.inst_1p)];
+    if (CODIGOS_PADRAO_SUP.includes(cod)) return ['F', round2(v.sup_add)];
+    if (CODIGOS_PADRAO_SUP2.includes(cod)) return ['F', round2(v.sup_add * 2)];
 
     const tipoFallback = mapearTipoServicoExcel(rb.desc || rb.cod, 'inst_padrao');
     return ['F', round2(v[tipoFallback] != null ? v[tipoFallback] : v.inst_padrao)];
@@ -1798,18 +1839,12 @@
     const servicosDet = Array.isArray(a.servicosDet)
       ? a.servicosDet.map(sv => isAdm ? sv : Object.assign({}, sv, { empTotal: 0 }))
       : [];
-    const bonifRaw = Array.isArray(a.bonificacoes) ? a.bonificacoes : [];
-    const penalRaw = Array.isArray(a.penalizacoes) ? a.penalizacoes : [];
-    // Valores de origem da empreiteira são exclusivos do escritório.
-    const bonif = isAdm ? bonifRaw : bonifRaw.map(({ valorOrig, ...item }) => item);
-    const penal = isAdm ? penalRaw : penalRaw.map(({ valorOrig, ...item }) => item);
+    const bonif = Array.isArray(a.bonificacoes) ? a.bonificacoes : [];
+    const penal = Array.isArray(a.penalizacoes) ? a.penalizacoes : [];
     const totalServicos = a.totalServicos != null ? Number(a.totalServicos) : round2(servicosDet.reduce((s, x) => s + Number(x.total || 0), 0));
     const totalBonif = a.totalBonif != null ? Number(a.totalBonif) : round2(bonif.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0));
     const totalPenal = a.totalPenal != null ? Number(a.totalPenal) : round2(penal.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0));
-    const totalEmpDerivado = servicosDet.reduce((s, x) => s + Number(x.empTotal || 0), 0)
-      + bonifRaw.reduce((s, x) => s + Math.abs(Number(x.valorOrig != null ? x.valorOrig : x.valor || 0)), 0)
-      - penalRaw.reduce((s, x) => s + Math.abs(Number(x.valorOrig != null ? x.valorOrig : x.valor || 0)), 0);
-    const totalEmp = !isAdm ? 0 : (a.totalEmp != null ? Number(a.totalEmp) : round2(totalEmpDerivado));
+    const totalEmp = !isAdm ? 0 : (a.totalEmp != null ? Number(a.totalEmp) : round2(servicosDet.reduce((s, x) => s + Number(x.empTotal || 0), 0)));
     const wosUnicas = Number(a.wosUnicas || 0);
     const salarioBaseMes = a.salarioBaseMes != null && Number.isFinite(Number(a.salarioBaseMes)) ? round2(Number(a.salarioBaseMes)) : null;
     return { wosUnicas, totalEmp: round2(totalEmp), salarioBaseMes, servicosDet, bonificacoes: bonif, penalizacoes: penal, totalServicos: round2(totalServicos), totalBonif: round2(totalBonif), totalPenal: round2(totalPenal) };
@@ -1947,8 +1982,12 @@
     minTipoFiltro: '',
     woSort: 'data',
     confTransfers: {},
+    confRemovedLines: {},
+    confOutOfParamDecisions: {},
+    confPendenciasSend: {},
     confFixedOverride: {},
     confOpenRub: null,
+    payMonthDraft: null,
     despModal: null,
     kpiDrill: null,
     chartDrill: null,
@@ -2150,11 +2189,7 @@
 
   function calcularResumoFinanceiroMes(ym, filEmp, filTec) {
     const listaBase = S.wos.filter(w => (w.data || '').startsWith(ym) && (!filEmp || woEmpreiteira(w) === filEmp));
-    const nifsComAuto = new Set(Object.keys(S.autoAjustes || {})
-      .filter(k => k.startsWith(ym + '|'))
-      .map(k => k.slice((ym + '|').length)));
-    const eqs = (S.users || []).filter(e => e.papel === 'tecnico' && (e.ativo || nifsComAuto.has(e.nif)))
-      .filter(e => (!filEmp || e.empreiteira === filEmp) && (!filTec || e.nif === filTec));
+    const eqs = equipasAtivas().filter(e => (!filEmp || e.empreiteira === filEmp) && (!filTec || e.nif === filTec));
 
     const equipas = eqs.map(e => {
       const ws = listaBase.filter(w => w.equipa === e.nif);
@@ -2187,7 +2222,20 @@
       return { e, s, m, cfg, aj, desp, pctCalc, usaAuto, isFixo, wosQtd, pagoEmp, servicosEq, bonif, penal, valesDesconto, aPagar, encargosEq, despesasEmpresaEq, custoTotalEquipa, lucroBruto, margemPct, ratioCustoFat, ratioCombFat };
     });
 
-    const totalEmp = round2(equipas.reduce((acc, x) => acc + x.pagoEmp, 0));
+    const nifsContados = new Set(equipas.map(x => x.e.nif));
+    let extraEmpNaoListadas = 0;
+    if (!filTec) {
+      Object.keys(S.autoAjustes || {}).forEach(k => {
+        if (!k.startsWith(ym + '|')) return;
+        const nifK = k.split('|')[1];
+        if (nifsContados.has(nifK)) return;
+        const ajK = S.autoAjustes[k];
+        if (!ajK) return;
+        if (filEmp && ajK.empreiteira && ajK.empreiteira !== filEmp) return;
+        extraEmpNaoListadas = round2(extraEmpNaoListadas + Number(ajK.totalEmp || 0));
+      });
+    }
+    const totalEmp = round2(equipas.reduce((acc, x) => acc + x.pagoEmp, 0) + extraEmpNaoListadas);
     const totalServEq = round2(equipas.reduce((acc, x) => acc + x.servicosEq, 0));
     const totalBonif = round2(equipas.reduce((acc, x) => acc + x.bonif, 0));
     const totalPenal = round2(equipas.reduce((acc, x) => acc + x.penal, 0));
@@ -3458,33 +3506,57 @@
     return best ? best[0] : '';
   }
 
+  function abrirModalMesPagamento(ymProd, isCme, origemNome) {
+    const sugOffset = isCme ? 1 : 2;
+    const ymSugerido = /^\d{4}-\d{2}$/.test(ymProd) ? shiftMonthIso(ymProd, sugOffset) : S.mes;
+    S.payMonthDraft = {
+      ymProd: ymProd || '',
+      ymSugerido,
+      isCme: Boolean(isCme),
+      origemNome: origemNome || 'Auto Empreiteira'
+    };
+    const modal = $('#pay-month-modal');
+    const content = $('#pm-content');
+    if (!modal || !content) return;
+    const empNome = isCme ? 'CME (recebimento habitual +1 mês)' : 'Wondercom (recebimento habitual +2 meses)';
+    content.innerHTML =
+      '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
+      '<div><h2 id="pm-title">Para qual mês vai pagar este Auto?</h2>' +
+      '<div class="small muted" style="margin-top:3px">Ficheiro: <strong>' + esc(origemNome) + '</strong></div></div>' +
+      '<button type="button" class="btn sm" data-act="fechar-pay-month">Fechar</button></div>' +
+      '<div class="rule-callout">' +
+      (ymProd ? ('<strong>Mês de Produção detetado no Excel:</strong> ' + esc(mesLabel(ymProd)) + '<br>') : '') +
+      '<strong>Empreiteira detetada:</strong> ' + esc(empNome) + '<br>' +
+      'Indique livremente abaixo o <strong>Mês de Pagamento / Caixa</strong> onde este auto será lançado no Painel Financeiro e no Auto das Equipas:</div>' +
+      '<div class="grid-form">' +
+      '<div class="field"><label for="pm-mes-input">Mês de Pagamento (Escolha livre) *</label>' +
+      '<input id="pm-mes-input" type="month" value="' + esc(ymSugerido) + '"></div>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap">' +
+      (ymProd ? '<button type="button" class="btn sm" data-act="set-pm-mes" data-ym="' + esc(shiftMonthIso(ymProd, 1)) + '">+1 Mês (' + esc(mesLabel(shiftMonthIso(ymProd, 1))) + ')</button>' : '') +
+      (ymProd ? '<button type="button" class="btn sm" data-act="set-pm-mes" data-ym="' + esc(shiftMonthIso(ymProd, 2)) + '">+2 Meses (' + esc(mesLabel(shiftMonthIso(ymProd, 2))) + ')</button>' : '') +
+      (ymProd ? '<button type="button" class="btn sm" data-act="set-pm-mes" data-ym="' + esc(ymProd) + '">Mês Produção (' + esc(mesLabel(ymProd)) + ')</button>' : '') +
+      '</div></div>' +
+      '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:6px">' +
+      '<button type="button" class="btn pri" data-act="confirmar-pay-month">Confirmar Mês de Pagamento</button>' +
+      '</div>';
+    modal.hidden = false;
+  }
+
   function prepararConferenciaEmpreiteira(wbObj, origemNome) {
     const firstSheet = wbObj.sheetNames[0] || '';
     const det = detetarCabecalhoEColunas(wbObj.sheets[firstSheet] || []);
     const ymDetetado = detetarMesDominanteExcel(det);
-    if (ymDetetado) {
-      const ymPagamento = shiftMonthIso(ymDetetado, 1);
-      const usarPagamento = confirm(
-        'As datas deste Excel são de ' + mesLabel(ymDetetado) + ' (Mês de Produção).\n\n' +
-        'Em que mês deseja lançar este Auto no Financeiro?\n' +
-        '• OK = ' + mesLabel(ymPagamento) + ' (Mês de Pagamento / Caixa — alinha com despesas e faturas da empresa)\n' +
-        '• Cancelar = ' + mesLabel(ymDetetado) + ' (Mês de Produção do Excel)'
-      );
-      const ymDestino = usarPagamento ? ymPagamento : ymDetetado;
-      if (ymDestino !== S.mes) {
-        S.mes = ymDestino;
-        if ($('#a-mes-livre')) $('#a-mes-livre').value = ymDestino;
-        if ($('#imp-eq-mes')) $('#imp-eq-mes').value = ymDestino;
-        popularSelects();
-      }
-      setSyncMsg('Auto de produção de ' + mesLabel(ymDetetado) + ' pronto para lançar em ' + mesLabel(ymDestino) + (usarPagamento ? ' (Mês de Pagamento).' : ' (Mês de Produção).'), 'info');
+    const isCmeFile = Boolean(det.isCme || /52000|imperio\.trivial|cme/i.test(String(origemNome || '')));
+
+    if ($('#a-emp')) {
+      if (isCmeFile && S.empreiteiras.includes('CME')) $('#a-emp').value = 'CME';
+      else if (!isCmeFile && S.empreiteiras.includes('Wondercom')) $('#a-emp').value = 'Wondercom';
     }
-    if (det.isCme && $('#a-emp') && S.empreiteiras.includes('CME')) {
-      $('#a-emp').value = 'CME';
-    }
+
     S.confRaw = {
       origemNome: origemNome || 'Auto Empreiteira',
       ymProducao: ymDetetado || S.mes,
+      isCme: isCmeFile,
       sheetNames: wbObj.sheetNames,
       sheets: wbObj.sheets,
       selSheet: wbObj.sheetNames.length > 1 ? '__ALL__' : firstSheet,
@@ -3508,20 +3580,30 @@
     S.confDupDecision = {};
     S.confSemRegDecision = {};
     S.confTransfers = {};
+    S.confRemovedLines = {};
+    S.confOutOfParamDecisions = {};
+    S.confPendenciasSend = {};
     S.confOpenRub = null;
     S.conferencia = null;
     S.confOpenTeam = null;
-    $('#btn-limpar-conf').hidden = false;
+    const btnLimpar = $('#btn-limpar-conf');
+    if (btnLimpar) btnLimpar.hidden = false;
+
     renderAutoEmpreiteiraUI();
+    abrirModalMesPagamento(ymDetetado, isCmeFile, origemNome);
   }
 
   function extrairAutoEmpreiteiraPorEquipa() {
     const cr = S.confRaw;
-    if (!cr) return { equipas: [], naoCadastradas: [] };
+    if (!cr) return { equipas: [], naoCadastradas: [], totalExcelGeral: 0 };
 
-    const emp = $('#a-emp').value;
+    const emp = $('#a-emp') ? $('#a-emp').value : '';
     const ymProd = (cr && cr.ymProducao) ? cr.ymProducao : shiftMonthIso(S.mes, -1);
-    const listaMes = S.wos.filter(w => ((w.data || '').startsWith(S.mes) || (w.data || '').startsWith(ymProd)) && (!emp || woEmpreiteira(w) === emp));
+    const ymPrev2 = shiftMonthIso(S.mes, -2);
+    const listaMes = S.wos.filter(w =>
+      ((w.data || '').startsWith(S.mes) || (w.data || '').startsWith(ymProd) || (w.data || '').startsWith(ymPrev2)) &&
+      (!emp || woEmpreiteira(w) === emp)
+    );
     const mapExact = new Map(), mapCore = new Map();
     listaMes.forEach(w => {
       const up = w.id.toUpperCase();
@@ -3529,10 +3611,15 @@
       const core = woCoreKey(up);
       if (core && !mapCore.has(core)) mapCore.set(core, w);
     });
-    const findInternalWo = extId => mapExact.get(extId) || mapCore.get(woCoreKey(extId)) || null;
+    const findInternalWo = extId => {
+      const up = String(extId || '').toUpperCase();
+      const noC = up.replace(/^C_/, '');
+      return mapExact.get(up) || mapExact.get(noC) || mapCore.get(woCoreKey(noC)) || null;
+    };
 
     const targetSheets = cr.selSheet === '__ALL__' ? cr.sheetNames : [cr.selSheet];
     const groups = new Map();
+    let totalExcelGeral = 0;
 
     const getOrCreateGroup = (rawLabel, matchedUser) => {
       const key = matchedUser ? ('NIF:' + matchedUser.nif) : ('RAW:' + stripAccents(rawLabel || 'Sem Equipa'));
@@ -3544,10 +3631,11 @@
           rubricasMap: new Map(),
           seenExactLines: new Map(),
           duplicadas: [],
+          retiradasCount: 0,
           wosUnicasSet: new Set(),
           wosPagasMap: new Map(),
           wosNaoPagas: [],
-          wosDivergentes: [],
+          wosIncompativeis: [],
           wosSemRegisto: new Set(),
           wosSemRegistoDet: new Map(),
           seenWoIds: new Set()
@@ -3585,7 +3673,7 @@
         const vUnitCol = cUnit >= 0 ? parseNumeroFlex(r[cUnit]) : NaN;
         const isVerba = rawCod.toUpperCase() === 'RC42' || (!isNaN(vUnitCol) && Math.abs(vUnitCol - 1) < 0.01 && rawQtd >= 50);
         const effQtd = isVerba ? 1 : rawQtd;
-        const dataLinha = cData >= 0 && r[cData] ? parseDataExcel(r[cData], S.mes) : '';
+        const dataLinha = cData >= 0 && r[cData] ? parseDataExcel(r[cData], ymProd || S.mes) : '';
 
         // Ignorar linhas vazias ou de total geral
         const linhaNorm = stripAccents(rawItem + ' ' + rawEq + ' ' + rawDesc + ' ' + String(rawWoCell || ''));
@@ -3595,7 +3683,7 @@
         let woId = normWoId(rawWoCell);
         if (!woId) {
           for (const c of r) {
-            const m = String(c || '').toUpperCase().match(/\bWO-[A-Z0-9._-]{3,28}\b/);
+            const m = String(c || '').toUpperCase().match(/(?:C_)?WO-[A-Z0-9._-]{3,28}/);
             if (m) { woId = m[0]; break; }
           }
         }
@@ -3613,13 +3701,18 @@
         const teamLabelFinal = matchedUser ? matchedUser.nome : (labelEq || 'Equipa não identificada');
         const g = getOrCreateGroup(teamLabelFinal, matchedUser);
 
-        // Agrupar TODAS as linhas por Cód. Faturação + Descrição Detalhada (sem perder nenhuma linha da mesma WO!)
+        // Verificar se esta linha/WO foi retirada manualmente pelo Administrador
+        if (S.confRemovedLines && S.confRemovedLines[lineId]) {
+          g.retiradasCount++;
+          return;
+        }
+
         const rubKey = buildRubricaKey(rawItem, rawCod, rawDesc, valEmp);
         const descFinal = rawDesc || (rawCod ? (rawItem ? (rawItem + ' · ' + rawCod) : rawCod) : (rawItem || 'Serviço'));
         const cat = classificarCategoriaRubrica(rawItem, rawCod, descFinal, valEmp);
         if (woId) g.wosUnicasSet.add(woId);
 
-        // Deteção de duplicação EXATA (ignora Bonificações, onde a Wondercom pode repetir WOs)
+        // Deteção de duplicação EXATA (ignora Bonificações, onde a empreiteira pode repetir WOs)
         if (woId && cat !== 'bonif') {
           const exactSig = woId + '|' + stripAccents(rawItem) + '|' + rubKey + '|' + valEmp.toFixed(2);
           const prevCount = g.seenExactLines.get(exactSig) || 0;
@@ -3636,14 +3729,18 @@
               valEmp,
               decision
             });
-            if (decision === 'remover') return; // Exclui a linha duplicada dos cálculos
+            if (decision === 'remover') return;
           }
         }
 
-        // Verificar se a WO foi paga pela empreiteira mas não consta no registo da equipa
+        totalExcelGeral = round2(totalExcelGeral + valEmp);
+
+        // Verificar se a WO foi paga pela empreiteira mas não consta no registo diário da equipa
         const stInfoLinha = avaliarLinhaEmpreiteiraPaga(cPago >= 0 ? r[cPago] : '', cPago);
-        let retidaEmpresa = false;
-        if (woId && g.user && !internalWo && stInfoLinha.paga && valEmp > 0 && cat !== 'penal') {
+        const linhaRetidaManual = Boolean(S.confSemRegDecision && S.confSemRegDecision['LINE::' + lineId] === 'reter');
+        let retidaEmpresa = linhaRetidaManual;
+
+        if (woId && g.user && !internalWo && stInfoLinha.paga && valEmp > 0 && cat !== 'penal' && !isVerba && !['PD0', 'PDN0', 'RC09'].includes(String(rawCod).toUpperCase())) {
           const srKey = g.key + '::' + woId;
           const srDec = S.confSemRegDecision[srKey] || 'pendente';
           if (!g.wosSemRegistoDet.has(woId)) {
@@ -3706,15 +3803,58 @@
           transferred: Boolean(transferTargetNif)
         });
 
-        // Registar também estado da WO para validação cruzada no Notion
+        // Cruzamento com as WOs lançadas diariamente pela equipa (compatibilidade de serviço e estado)
         if (woId && !g.seenWoIds.has(woId)) {
           g.seenWoIds.add(woId);
-          if (stInfoLinha.paga && valEmp >= 0) {
-            if (!internalWo) g.wosSemRegisto.add(woId);
-            else if (internalWo.estado === 'concluida') g.wosPagasMap.set(woId, { w: internalWo, desc: descFinal });
-            else g.wosDivergentes.push({ w: internalWo, desc: descFinal });
-          } else if (!stInfoLinha.paga) {
-            g.wosNaoPagas.push({ id: woId, w: internalWo, desc: descFinal, detalhe: stInfoLinha.detalhe });
+          const codUp = String(rawCod || '').trim().toUpperCase();
+          const isImprod = ['PD0', 'PDN0', 'RC09'].includes(codUp) || stripAccents(descFinal).includes('improdutiv');
+
+          if (stInfoLinha.paga && valEmp >= 0 && !isImprod) {
+            if (!internalWo) {
+              g.wosSemRegisto.add(woId);
+            } else if (internalWo.estado !== 'concluida') {
+              g.wosIncompativeis.push({
+                woId,
+                w: internalWo,
+                motivoAuto: 'Equipa registou como "' + (ESTADOS[internalWo.estado]?.nome || internalWo.estado) + '", mas veio paga no auto (' + codUp + ' · ' + descFinal + ').',
+                codAuto: codUp,
+                descAuto: descFinal,
+                valEmp
+              });
+            } else {
+              // Verificar se o tipo de serviço lançado pela equipa é compatível com o código do auto!
+              const tipoEsperado = mapearCodigoAutoParaTipoWo(codUp, descFinal);
+              const isServicoPrincipal = cat === 'servico' && !isVerba && !CODIGOS_PADRAO_ADD_EQ.includes(codUp) && !['PCFA0', 'PCFA2'].includes(codUp);
+              if (isServicoPrincipal && internalWo.tipo && internalWo.tipo !== tipoEsperado) {
+                const nomeLancado = (TIPOS[internalWo.tipo] || TIPOS.inst_padrao).nome;
+                const nomeAuto = (TIPOS[tipoEsperado] || TIPOS.inst_padrao).nome;
+                g.wosIncompativeis.push({
+                  woId,
+                  w: internalWo,
+                  motivoAuto: 'Divergência de serviço: Equipa lançou "' + nomeLancado + '", mas no auto da empreiteira veio "' + codUp + ' · ' + descFinal + '" (' + nomeAuto + ').',
+                  codAuto: codUp,
+                  descAuto: descFinal,
+                  valEmp
+                });
+              } else {
+                g.wosPagasMap.set(woId, { w: internalWo, desc: descFinal });
+              }
+            }
+          } else {
+            // Não paga ou improdutiva no auto da empreiteira
+            if (internalWo && internalWo.estado === 'concluida') {
+              g.wosIncompativeis.push({
+                woId,
+                w: internalWo,
+                motivoAuto: isImprod
+                  ? ('Equipa lançou como Concluída, mas no auto da empreiteira veio Improdutiva (' + codUp + ' · ' + descFinal + ').')
+                  : ('Equipa lançou como Concluída, mas não foi paga pela empreiteira (' + stInfoLinha.detalhe + ').'),
+                codAuto: codUp,
+                descAuto: descFinal,
+                valEmp
+              });
+            }
+            g.wosNaoPagas.push({ id: woId, w: internalWo, desc: descFinal, detalhe: isImprod ? 'Improdutiva (' + codUp + ')' : stInfoLinha.detalhe });
           }
         }
       });
@@ -3733,7 +3873,17 @@
         listaMes.filter(w => w.equipa === g.user.nif && w.estado === 'concluida' && (w.data || '').startsWith(ymProd)).forEach(w => {
           const core = woCoreKey(w.id);
           const apareceu = g.seenWoIds.has(w.id.toUpperCase()) || Array.from(g.seenWoIds).some(x => woCoreKey(x) === core);
-          if (!apareceu) wosAusentes.push(w);
+          if (!apareceu) {
+            wosAusentes.push(w);
+            g.wosIncompativeis.push({
+              woId: w.id,
+              w,
+              motivoAuto: 'WO lançada pela equipa em ' + fmtData(w.data) + ' (' + ((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + ') mas AUSENTE no auto da empreiteira.',
+              codAuto: 'AUSENTE',
+              descAuto: 'Não consta no auto da empreiteira',
+              valEmp: 0
+            });
+          }
         });
       }
 
@@ -3748,24 +3898,34 @@
 
       const rubricas = [];
       const semPreco = [];
+      const foraParametrosPendentes = [];
       const servicosDet = [];
       const bonificacoes = [];
       const penalizacoes = [];
       const ignorados = [];
 
       g.rubricasMap.forEach(rb => {
-        // Bonificações e penalizações obedecem sempre aos parâmetros gerais da equipa.
-        // Uma regra antiga por código não pode anular uma alteração posterior destes parâmetros.
-        const regraParametrizada = (rb.cat === 'bonif' || rb.cat === 'penal')
-          ? sugerirRegraPorPerfilBrigada(rb, t.cfg)
-          : null;
-        const regra = regraParametrizada || regrasEfetivas[rb.rubKey] || (isFixo ? ['I', 0] : null);
-        const calc = isFixo && !regraParametrizada && !regrasEfetivas[rb.rubKey]
+        const foraParam = isRubricaForaParametros(rb);
+        const decKey = g.key + '||' + rb.rubKey;
+        const temDecisaoExplicita = Boolean(regrasTemp[rb.rubKey] || S.confOutOfParamDecisions[decKey]);
+
+        // Se for fora dos parâmetros (ex: RC42, PD0, RC09, PCFA0, acertos, códigos novos) e ainda não foi confirmado nesta conferência,
+        // mantém como pendente de pergunta obrigatória ao Administrador!
+        let regra = regrasEfetivas[rb.rubKey] || (isFixo ? ['I', 0] : null);
+        if (foraParam && !temDecisaoExplicita && !isFixo) {
+          // Se já havia regra guardada no Notion para este código, usa-a, mas se não havia, obriga a perguntar!
+          if (!regrasGuardadas[rb.rubKey]) {
+            regra = null;
+          }
+        }
+
+        const calc = isFixo && !regrasEfetivas[rb.rubKey]
           ? { definida: true, unit: 0, total: 0, label: 'Incluído no Salário Fixo' }
           : aplicarRegraRubrica(regra, rb.somaEmpEquipa, rb.qtdEquipa);
         const totalEquipaDisplay = (rb.cat === 'penal' && calc.definida && calc.total > 0) ? -Math.abs(calc.total) : calc.total;
         const itemObj = Object.assign({}, rb, {
           regra,
+          foraParam,
           definida: calc.definida,
           regraLabel: calc.label,
           unitEquipa: calc.unit,
@@ -3775,6 +3935,7 @@
 
         if (!calc.definida) {
           semPreco.push(itemObj);
+          if (foraParam) foraParametrosPendentes.push(itemObj);
         } else if (isFixo && !regrasEfetivas[rb.rubKey]) {
           servicosDet.push({ cod: rb.cod, desc: rb.desc, qtd: rb.qtd, unit: 0, total: 0, empTotal: rb.somaEmp, wos: Array.from(rb.wos) });
         } else if (regra[0] === 'I') {
@@ -3821,8 +3982,10 @@
         ignorada,
         rubricas,
         duplicadas: g.duplicadas,
+        retiradasCount: g.retiradasCount,
         wosUnicasCount: g.wosUnicasSet.size,
         semPreco,
+        foraParametrosPendentes,
         servicosDet,
         bonificacoes,
         penalizacoes,
@@ -3834,7 +3997,7 @@
         totalEmp,
         wosPagas: Array.from(g.wosPagasMap.values()),
         wosNaoPagas: g.wosNaoPagas,
-        wosDivergentes: g.wosDivergentes,
+        wosIncompativeis: g.wosIncompativeis,
         wosSemRegisto: Array.from(g.wosSemRegisto),
         wosSemRegistoDet: Array.from(g.wosSemRegistoDet.values()).map(x => Object.assign({}, x, { codsTxt: Array.from(x.cods).join(', ') })),
         wosAusentes,
@@ -3850,7 +4013,7 @@
       return a.displayNome.localeCompare(b.displayNome, 'pt');
     });
 
-    return { equipas, naoCadastradas };
+    return { equipas, naoCadastradas, totalExcelGeral };
   }
 
   function renderAutoEmpreiteiraUI() {
@@ -3874,17 +4037,19 @@
       return out;
     };
 
-    // 1. Mapeador de Colunas (dando destaque às colunas detalhadas: ITEM, Cód. faturação, Descrição código)
     let mh = '<div class="cfg-box">' +
       '<div class="row" style="justify-content:space-between">' +
-      '<strong>Colunas Detetadas · ' + esc(cr.origemNome) + '</strong>' +
+      '<div><strong>Colunas Detetadas · ' + esc(cr.origemNome) + '</strong>' +
+      (cr.ymProducao ? (' <span class="small muted">· Produção: <strong>' + esc(mesLabel(cr.ymProducao)) + '</strong> → Pagamento: <strong>' + esc(mesLabel(S.mes)) + '</strong></span>') : '') + '</div>' +
+      '<div class="row" style="gap:8px">' +
+      '<button type="button" class="btn sm" data-act="reabrir-pay-month">Alterar Mês Pagamento (' + esc(mesLabel(S.mes)) + ')</button>' +
       (cr.sheetNames.length > 1
-        ? '<div class="row"><label for="conf-sheet">Folha:</label><select id="conf-sheet">' +
+        ? '<label for="conf-sheet">Folha:</label><select id="conf-sheet">' +
           '<option value="__ALL__"' + (cr.selSheet === '__ALL__' ? ' selected' : '') + '>Todas as folhas (' + cr.sheetNames.length + ')</option>' +
           cr.sheetNames.map(s => '<option value="' + esc(s) + '"' + (cr.selSheet === s ? ' selected' : '') + '>' + esc(s) + '</option>').join('') +
-          '</select></div>'
+          '</select>'
         : '<span class="small muted">Folha: ' + esc(cr.sheetNames[0] || '') + '</span>') +
-      '</div>';
+      '</div></div>';
 
     if (cr.selSheet !== '__ALL__') {
       mh += '<div class="grid-form">' +
@@ -3921,11 +4086,10 @@
 
     const { equipas, naoCadastradas } = extrairAutoEmpreiteiraPorEquipa();
 
-    // 2. Banner de Equipas Não Cadastradas
     if (naoCadastradas.length) {
       unregEl.innerHTML = '<div class="unreg-banner">' +
         '<div><strong>' + naoCadastradas.length + ' equipa(s) encontrada(s) no auto ainda não estão cadastradas</strong>' +
-        '<div class="small" style="margin-top:2px">Deseja cadastrar estas equipas (ou associar a uma existente) e definir os parâmetros a seguir nos próximos meses?</div></div>' +
+        '<div class="small" style="margin-top:2px">Cadastre ou associe estas equipas (os valores da empreiteira continuam somados no Painel Financeiro mesmo antes de associar).</div></div>' +
         naoCadastradas.map(t =>
           '<div class="unreg-item">' +
           '<div><strong>' + esc(t.displayNome) + '</strong> ' +
@@ -3946,6 +4110,8 @@
     }
 
     const totalSemPreco = ativasNoAuto.reduce((s, t) => s + t.semPreco.length, 0);
+    const totalForaParam = ativasNoAuto.reduce((s, t) => s + (t.foraParametrosPendentes ? t.foraParametrosPendentes.length : 0), 0);
+    const totalIncompAll = ativasNoAuto.reduce((s, t) => s + (t.wosIncompativeis ? t.wosIncompativeis.length : 0), 0);
     const totalEmpAll = round2(ativasNoAuto.reduce((s, t) => s + t.totalEmp, 0));
     const totalLiquidoAll = round2(ativasNoAuto.reduce((s, t) => s + t.totalLiquido, 0));
     const totalBonifAll = round2(ativasNoAuto.reduce((s, t) => s + t.totalBonif, 0));
@@ -3954,35 +4120,61 @@
 
     let eh = '<div class="panel">' +
       '<div class="row" style="justify-content:space-between;align-items:center;gap:14px">' +
-      '<div><h3>Auto Separado (' + esc(mesLabel(S.mes)) + '): ' + ativasNoAuto.length + ' Equipa(s)</h3>' +
+      '<div><h3>Auto Separado (Pagamento em ' + esc(mesLabel(S.mes)) + '): ' + ativasNoAuto.length + ' Equipa(s)</h3>' +
       '<div class="small muted" style="margin-top:4px">' +
-      'Pago Empreiteira: <strong>' + fmtEur(totalEmpAll) + '</strong> · ' +
+      'Total a Receber (Empreiteira): <strong>' + fmtEur(totalEmpAll) + '</strong> · ' +
       'A Pagar Equipas: <strong>' + fmtEur(totalLiquidoAll) + '</strong> · ' +
       'Saldo Empresa: <strong style="color:' + (margemAll >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + fmtEur(margemAll) + '</strong> · ' +
       'Bonif.: <strong style="color:var(--ok)">+' + fmtEur(totalBonifAll) + '</strong> · ' +
       'Penal.: <strong style="color:var(--bad)">-' + fmtEur(totalPenalAll) + '</strong>' +
-      (totalSemPreco > 0 ? ' · <strong style="color:var(--warn)">' + totalSemPreco + ' rubrica(s) sem preço</strong>' : '') +
+      (totalSemPreco > 0 ? ' · <strong style="color:var(--warn)">' + totalSemPreco + ' rubrica(s) fora dos parâmetros / por definir</strong>' : '') +
+      (totalIncompAll > 0 ? ' · <strong style="color:var(--bad)">' + totalIncompAll + ' WO(s) incompatível(is)</strong>' : '') +
       '</div></div>' +
       '<div class="row">' +
-      (totalSemPreco > 0 ? '<button type="button" class="btn" data-act="aplicar-padrao-todas">Aplicar Padrão a Todas (' + totalSemPreco + ')</button>' : '') +
+      (totalSemPreco > totalForaParam ? '<button type="button" class="btn" data-act="aplicar-padrao-todas">Aplicar Tabela Padrão (' + (totalSemPreco - totalForaParam) + ')</button>' : '') +
       '<label class="row small" style="cursor:pointer;color:var(--fg)"><input id="conf-strict" type="checkbox" checked style="min-height:18px;width:18px"> Retirar validação a WOs não pagas</label>' +
-      '<button type="button" class="btn pri" data-act="executar-conferencia">Guardar Autos das Equipas no Notion</button>' +
-      '</div></div></div>';
+      '<button type="button" class="btn pri" data-act="executar-conferencia">Guardar Conferência no Notion</button>' +
+      '</div></div>' +
+      '<div class="small muted" style="margin-top:8px">Nota: Guardar a conferência atualiza o Financeiro e prepara os autos internos, mas <strong>não envia automaticamente para a equipa</strong>. Use <strong>Ver p/ Equipa</strong> e <strong>Validar / Enviar Auto</strong> quando quiser libertar para o técnico.</div>' +
+      '</div>';
 
     eh += ativasNoAuto.map(t => {
       const srPendentes = (t.wosSemRegistoDet || []).filter(x => x.decision === 'pendente');
-      const isOpen = S.confOpenTeam === t.key || ativasNoAuto.length <= 2 || t.semPreco.length > 0 || (t.duplicadas || []).some(d => d.decision === 'pendente') || srPendentes.length > 0;
+      const isOpen = S.confOpenTeam === t.key || ativasNoAuto.length <= 2 || t.semPreco.length > 0 || (t.duplicadas || []).some(d => d.decision === 'pendente') || srPendentes.length > 0 || (t.wosIncompativeis || []).length > 0;
       const paramBadge = !t.user
         ? pill('warn', 'Não Cadastrada')
         : t.semPreco.length > 0
-          ? pill('warn', t.semPreco.length + ' rubrica(s) sem preço')
-          : pill('ok', 'Preços Configurados');
+          ? pill('warn', t.semPreco.length + ' por confirmar')
+          : pill('ok', 'Parâmetros OK');
+
+      const isLib = t.user ? Boolean(S.autosLiberados && S.autosLiberados[S.mes + '|' + t.user.nif]) : false;
 
       let body = '';
       if (isOpen) {
-        // 0. Alerta de Duplicações Exatas (mesma WO + mesmo ITEM + mesmo código + mesmo valor)
+        // 0. Alerta de WOs Diárias Incompatíveis com o Auto da Empreiteira -> Enviar para Pendências da Equipa
+        let incompHtml = '';
+        if ((t.wosIncompativeis || []).length > 0 && t.user) {
+          incompHtml = '<div class="dup-banner">' +
+            '<div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px">' +
+            '<div><strong style="color:var(--bad)">Atenção · ' + t.wosIncompativeis.length + ' WO(s) lançada(s) pela equipa incompatível(is) com o auto da empreiteira</strong>' +
+            '<div class="small" style="margin-top:2px">Confirme abaixo para enviar estas WOs diretamente para as <strong>Pendências / Correções</strong> da equipa justificar ou corrigir:</div></div>' +
+            '<button type="button" class="btn sm pri" data-act="enviar-todas-pendencias-eq" data-key="' + esc(t.key) + '">Enviar Todas p/ Pendências da Equipa</button>' +
+            '</div>' +
+            t.wosIncompativeis.map(inc => {
+              const pKey = t.user.nif + '::' + inc.woId;
+              const jaEnviada = Boolean(inc.w && inc.w.pendencia) || Boolean(S.confPendenciasSend && S.confPendenciasSend[pKey]);
+              return '<div class="unreg-item" style="gap:10px">' +
+                '<div style="flex:1 1 300px"><strong class="mono">' + esc(inc.woId) + '</strong> · ' + esc(inc.motivoAuto) + ' ' +
+                (jaEnviada ? pill('bad', 'Em Pendências da Equipa') : pill('warn', 'Requer confirmação')) + '</div>' +
+                '<div class="row" style="gap:6px">' +
+                '<button type="button" class="btn sm' + (jaEnviada ? '' : ' danger') + '" data-act="enviar-wo-pendencia" data-wid="' + esc(inc.woId) + '" data-nif="' + esc(t.user.nif) + '" data-motivo="' + esc(inc.motivoAuto) + '">' +
+                (jaEnviada ? 'Enviada p/ Pendências ✓' : 'Confirmar & Enviar p/ Pendências') + '</button>' +
+                '</div></div>';
+            }).join('') + '</div>';
+        }
+
+        // 1. Alerta de Duplicações Exatas
         let dupHtml = '';
-        const dupsPendentes = (t.duplicadas || []).filter(d => d.decision !== 'manter');
         if ((t.duplicadas || []).length > 0) {
           dupHtml = '<div class="dup-banner">' +
             '<div><strong style="color:var(--bad)">Atenção · ' + t.duplicadas.length + ' linha(s) duplicada(s) detetada(s)</strong>' +
@@ -3998,90 +4190,93 @@
             ).join('') + '</div>';
         }
 
-        // A. Alerta para rubricas/serviços sem preço definido (pergunta ao utilizador!)
+        // 2. Pergunta Obrigatória para Rubricas Fora dos Parâmetros ou Sem Preço Definido
         let missingHtml = '';
         if (t.semPreco.length > 0) {
-          const btnPadraoLbl = t.user
-            ? ('Aplicar Padrão Cadastrado de ' + esc(t.user.nome))
-            : 'Aplicar Padrão Sugerido';
+          const padraoCount = t.semPreco.filter(rb => !rb.foraParam).length;
           missingHtml = '<div class="unreg-banner" style="padding:14px 16px">' +
             '<div class="row" style="justify-content:space-between">' +
-            '<div><strong>' + t.semPreco.length + ' serviço(s) / rubrica(s) sem preço memorizado para ' + esc(t.displayNome) + '</strong>' +
-            '<div class="small" style="margin-top:2px">Sugestões pré-preenchidas com o perfil cadastrado desta brigada. Ajuste se necessário e clique em Memorizar para os meses seguintes.</div></div>' +
-            '<button type="button" class="btn sm pri" data-act="aplicar-padrao-brigada" data-key="' + esc(t.key) + '">' + btnPadraoLbl + '</button>' +
+            '<div><strong>' + t.semPreco.length + ' item(ns) fora dos parâmetros ou sem regra definida para ' + esc(t.displayNome) + '</strong>' +
+            '<div class="small" style="margin-top:2px">Confirme se deseja <strong>Reter na Empresa (0 € equipa)</strong> ou <strong>Repassar à Equipa</strong> (com preço fixo ou %) antes de avançar:</div></div>' +
+            (padraoCount > 0 ? '<button type="button" class="btn sm pri" data-act="aplicar-padrao-brigada" data-key="' + esc(t.key) + '">Aplicar Tabela Padrão (' + padraoCount + ')</button>' : '') +
             '</div>' +
             t.semPreco.map(rb => {
               const rId = esc(t.key + '||' + rb.rubKey);
               const sug = sugerirRegraPorPerfilBrigada(rb, t.cfg);
               const sugMode = sug[0], sugVal = sug[1];
               return '<div class="unreg-item" style="gap:10px">' +
-                '<div style="flex:1 1 280px"><strong class="mono">' + esc(rb.cod) + '</strong> · <strong>' + esc(rb.desc) + '</strong>' +
+                '<div style="flex:1 1 280px">' + (rb.foraParam ? pill('warn', 'Fora dos parâmetros') + ' ' : '') +
+                '<strong class="mono">' + esc(rb.cod) + '</strong> · <strong>' + esc(rb.desc) + '</strong>' +
                 '<div class="small muted">' + esc(rb.item) + ' · ' + rb.qtd + 'x · Valor Empreiteira: ' + fmtEur(rb.somaEmp) + (rb.qtd > 1 ? ' (' + fmtEur(rb.minEmp) + '/un)' : '') + '</div></div>' +
                 '<div class="row" style="gap:6px">' +
                 '<select class="small" data-r-mode="' + rId + '" style="min-height:32px;padding:4px 8px">' +
-                '<option value="F"' + (sugMode === 'F' ? ' selected' : '') + '>Preço Fixo (€/un)</option>' +
-                '<option value="E"' + (sugMode === 'E' ? ' selected' : '') + '>Valor do Excel (%)</option>' +
-                '<option value="I"' + (sugMode === 'I' ? ' selected' : '') + '>Não entra (0 €)</option>' +
+                '<option value="I"' + (sugMode === 'I' ? ' selected' : '') + '>Reter na Empresa (0 € equipa)</option>' +
+                '<option value="F"' + (sugMode === 'F' ? ' selected' : '') + '>Repassar Preço Fixo (€/un)</option>' +
+                '<option value="E"' + (sugMode === 'E' ? ' selected' : '') + '>Repassar % do Excel</option>' +
                 '</select>' +
                 '<input type="number" step="0.5" data-r-val="' + rId + '" placeholder="€ ou %" value="' + (sugMode === 'I' ? 0 : sugVal) + '" style="width:92px;min-height:32px;padding:4px 8px">' +
-                '<button type="button" class="btn sm pri" data-act="definir-regra-rubrica" data-key="' + esc(t.key) + '" data-rub="' + esc(rb.rubKey) + '">Aplicar</button>' +
+                '<button type="button" class="btn sm pri" data-act="definir-regra-rubrica" data-key="' + esc(t.key) + '" data-rub="' + esc(rb.rubKey) + '">Confirmar</button>' +
                 '</div></div>';
             }).join('') +
             '</div>';
         }
 
-        // B. Tabela Detalhada de TODAS as Rubricas (com Cód. + Descrição Detalhada)
+        // 3. Tabela Detalhada de TODAS as Rubricas (com Editar €, Reter na Empresa, e Expandir WOs para Retirar WO)
         const catBadge = c => c === 'servico' ? pill('info', 'Serviço') : c === 'bonif' ? pill('ok', 'Bonificação') : c === 'penal' ? pill('bad', 'Penalização') : pill('mut', 'Outro');
         const rubTable = '<div><div class="row" style="justify-content:space-between;margin-bottom:10px">' +
-          '<h3>Detalhe por Código &amp; Descrição do Serviço (' + t.rubricas.length + ' rubricas)</h3>' +
+          '<h3>Detalhe por Código &amp; Descrição (' + t.rubricas.length + ' rubricas' + (t.retiradasCount ? (' · ' + t.retiradasCount + ' linha(s) retirada(s)') : '') + ')</h3>' +
           '<div class="row">' +
+          (t.retiradasCount > 0 ? '<button type="button" class="btn sm" data-act="restaurar-linhas-retiradas" data-key="' + esc(t.key) + '">Restaurar WOs Retiradas (' + t.retiradasCount + ')</button>' : '') +
           (t.temTempRegras && t.user ? '<button type="button" class="btn sm pri" data-act="memorizar-regras-equipa" data-key="' + esc(t.key) + '">Memorizar Regras no Notion (Próximos Meses)</button>' : '') +
-          '<button type="button" class="btn sm" data-act="aplicar-padrao-brigada" data-key="' + esc(t.key) + '">Sugerir pelo Perfil da Brigada</button>' +
+          '<button type="button" class="btn sm" data-act="aplicar-padrao-brigada" data-key="' + esc(t.key) + '">Aplicar Tabela Padrão</button>' +
           '</div></div>' +
-          '<div class="tw"><table><thead><tr><th>Tipo</th><th>Cód.</th><th>Descrição Detalhada</th><th class="n">Qtd</th><th class="n">Empreiteira</th><th>Regra Equipa</th><th class="n">Total Equipa (€)</th><th></th></tr></thead><tbody>' +
+          '<div class="tw"><table><thead><tr><th>Tipo</th><th>Cód.</th><th>Descrição Detalhada</th><th class="n">Qtd</th><th class="n">Empreiteira</th><th>Regra Equipa</th><th class="n">Total Equipa (€)</th><th>Ações</th></tr></thead><tbody>' +
           t.rubricas.map(rb => {
             const isIgn = rb.regra && rb.regra[0] === 'I';
             const rubOpenId = t.key + '||' + rb.rubKey;
             const isRubOpen = S.confOpenRub === rubOpenId;
             const totStyle = !rb.definida ? 'color:var(--warn)' : isIgn ? 'color:var(--muted)' : (rb.totalEquipa < 0 ? 'color:var(--bad)' : (rb.cat === 'bonif' ? 'color:var(--ok)' : ''));
             const transOpts = equipasAtivas().map(u => '<option value="' + esc(u.nif) + '"' + (t.user && t.user.nif === u.nif ? ' selected' : '') + '>' + esc(u.nome) + '</option>').join('');
-            let trHtml = '<tr class="serv-click" style="' + (isIgn ? 'opacity:0.65' : '') + '">' +
+            let trHtml = '<tr class="serv-click" style="' + (isIgn ? 'opacity:0.72' : '') + '">' +
               '<td data-act="toggle-conf-rub" data-rid="' + esc(rubOpenId) + '">' + catBadge(rb.cat) + '</td>' +
               '<td class="mono" data-act="toggle-conf-rub" data-rid="' + esc(rubOpenId) + '"><strong>' + esc(rb.cod) + '</strong></td>' +
-              '<td data-act="toggle-conf-rub" data-rid="' + esc(rubOpenId) + '">' + esc(rb.desc) + (rb.isVerba ? ' ' + pill('info', 'Avença / Verba') : '') + (rb.item && stripAccents(rb.item) !== 'producao' ? ' <span class="small muted">(' + esc(rb.item) + ')</span>' : '') + '</td>' +
-              '<td class="n" data-act="toggle-conf-rub" data-rid="' + esc(rubOpenId) + '"><strong>' + rb.qtd + '</strong></td>' +
+              '<td data-act="toggle-conf-rub" data-rid="' + esc(rubOpenId) + '">' + esc(rb.desc) + (rb.isVerba ? ' ' + pill('info', 'Verba') : '') + (rb.item && stripAccents(rb.item) !== 'producao' ? ' <span class="small muted">(' + esc(rb.item) + ')</span>' : '') + '</td>' +
+              '<td class="n" data-act="toggle-conf-rub" data-rid="' + esc(rubOpenId) + '"><strong>' + rb.qtdEquipa + '</strong>' + (rb.qtdEquipa !== rb.qtd ? ' <span class="small muted">/ ' + rb.qtd + '</span>' : '') + '</td>' +
               '<td class="n muted" data-act="toggle-conf-rub" data-rid="' + esc(rubOpenId) + '">' + fmtEur(rb.somaEmp) + '</td>' +
-              '<td>' + (rb.definida ? pill(isIgn ? 'mut' : 'ok', rb.regraLabel) : pill('warn', 'Por definir')) + '</td>' +
+              '<td>' + (rb.definida ? pill(isIgn ? 'mut' : 'ok', isIgn ? 'Retido Empresa (0 €)' : rb.regraLabel) : pill('warn', 'Por confirmar')) + '</td>' +
               '<td class="n" style="' + totStyle + '"><strong>' + (rb.definida ? fmtEur(rb.totalEquipa) : '—') + '</strong></td>' +
-              '<td class="n"><div class="row" style="justify-content:flex-end;gap:6px">' +
-              '<button type="button" class="btn sm" data-act="toggle-conf-rub" data-rid="' + esc(rubOpenId) + '">' + (isRubOpen ? 'Fechar WOs' : ('WOs (' + (rb.lines ? rb.lines.length : 0) + ')')) + '</button>' +
-              '<button type="button" class="btn sm" data-act="editar-regra-inline" data-key="' + esc(t.key) + '" data-rub="' + esc(rb.rubKey) + '" title="Alterar preço">Alterar</button>' +
+              '<td class="n"><div class="row" style="justify-content:flex-end;gap:5px;flex-wrap:nowrap">' +
+              '<button type="button" class="btn sm" data-act="toggle-conf-rub" data-rid="' + esc(rubOpenId) + '">' + (isRubOpen ? 'Fechar' : ('WOs (' + (rb.lines ? rb.lines.length : 0) + ')')) + '</button>' +
+              '<button type="button" class="btn sm" data-act="editar-regra-inline" data-key="' + esc(t.key) + '" data-rub="' + esc(rb.rubKey) + '" title="Alterar valor pago à equipa">Editar €</button>' +
+              (!isIgn ? '<button type="button" class="btn sm" data-act="reter-rubrica-empresa" data-key="' + esc(t.key) + '" data-rub="' + esc(rb.rubKey) + '" title="Reter 100% na empresa sem repassar à equipa">Reter Empresa</button>' : '') +
               '</div></td></tr>';
             if (isRubOpen && rb.lines && rb.lines.length) {
               trHtml += '<tr><td colspan="8" style="background:var(--surface-2);padding:12px 16px">' +
                 '<div class="row" style="justify-content:space-between;margin-bottom:8px">' +
                 '<strong class="small">WOs de ' + esc(rb.cod) + ' · ' + esc(rb.desc) + ' (' + rb.lines.length + ' registo(s))</strong>' +
-                '<span class="small muted">Se o auto veio com a equipa errada, transfira a WO abaixo para a equipa correta:</span></div>' +
-                '<div style="display:grid;gap:6px;max-height:280px;overflow-y:auto">' +
+                '<span class="small muted">Pode transferir para outra equipa, reter só na empresa ou retirar uma WO da conferência:</span></div>' +
+                '<div style="display:grid;gap:6px;max-height:300px;overflow-y:auto">' +
                 rb.lines.map(ln =>
                   '<div class="wo-transfer-row">' +
                   '<div><strong class="mono">' + esc(ln.woId) + '</strong>' +
                   (ln.data ? ' <span class="muted">· ' + esc(fmtData(ln.data)) + '</span>' : '') +
                   ' · <strong>' + fmtEur(ln.valEmp) + '</strong>' +
                   (ln.qtd !== 1 ? ' <span class="muted">(' + ln.qtd + ' un)</span>' : '') +
-                  (ln.retidaEmpresa ? ' ' + pill('warn', 'Retida p/ Empresa') : '') + (ln.transferred ? ' ' + pill('info', 'Transferida de ' + ln.origTeam) : '') + '</div>' +
+                  (ln.retidaEmpresa ? ' ' + pill('warn', 'Retida na Empresa (0 € Equipa)') : '') +
+                  (ln.transferred ? ' ' + pill('info', 'Transferida de ' + ln.origTeam) : '') + '</div>' +
                   '<div class="row" style="gap:6px">' +
                   '<select class="small" data-transfer-line="' + esc(ln.lineId) + '" style="min-height:30px;padding:3px 8px;font-size:12px">' +
-                  '<option value="">— Transferir para equipa —</option>' + transOpts +
+                  '<option value="">— Transferir equipa —</option>' + transOpts +
                   '</select>' +
                   (ln.transferred ? '<button type="button" class="btn sm" data-act="desfazer-transfer" data-lid="' + esc(ln.lineId) + '">Desfazer</button>' : '') +
+                  '<button type="button" class="btn sm" data-act="reter-linha-empresa" data-lid="' + esc(ln.lineId) + '">' + (ln.retidaEmpresa ? 'Repassar Equipa' : 'Reter Empresa') + '</button>' +
+                  '<button type="button" class="btn sm danger" data-act="retirar-linha-auto" data-lid="' + esc(ln.lineId) + '" title="Retirar esta WO da conferência">Retirar WO</button>' +
                   '</div></div>'
                 ).join('') + '</div></td></tr>';
             }
             return trHtml;
           }).join('') + '</tbody></table></div></div>';
 
-        // C. Resumo Financeiro da Equipa (Serviços + Bonificações - Penalizações + Ajustes Manuais)
         const bpBox = '<div class="bp-grid">' +
           '<div class="bonus-box">' +
           '<div class="row" style="justify-content:space-between"><strong style="color:var(--ok)">Bonificações &amp; Retenções (+ ' + fmtEur(t.totalBonif) + ')</strong></div>' +
@@ -4100,14 +4295,15 @@
             '<div class="row" style="gap:8px"><label class="small">Salário este mês (€):</label>' +
             '<input type="number" step="50" min="0" data-fixo-override="' + esc(t.key) + '" value="' + t.salarioBaseMes + '" style="width:110px;min-height:32px;padding:4px 8px"></div></div>'
           : '';
-                let semRegHtml = '';
+
+        let semRegHtml = '';
         if ((t.wosSemRegistoDet || []).length > 0 && !t.isFixo) {
           const totSrEmp = round2(t.wosSemRegistoDet.reduce((s, x) => s + x.valEmp, 0));
           const retCount = t.wosSemRegistoDet.filter(x => x.decision === 'reter').length;
           const repCount = t.wosSemRegistoDet.filter(x => x.decision === 'repassar').length;
           semRegHtml = '<div class="unreg-banner" style="padding:14px 16px">' +
             '<div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px">' +
-            '<div><strong>' + t.wosSemRegistoDet.length + ' WO(s) paga(s) pela empreiteira que não constam no registo do técnico (' + fmtEur(totSrEmp) + ')</strong>' +
+            '<div><strong>' + t.wosSemRegistoDet.length + ' WO(s) paga(s) pela empreiteira que não constam no registo diário do técnico (' + fmtEur(totSrEmp) + ')</strong>' +
             '<div class="small" style="margin-top:2px">Deseja repassar estas WOs para a equipa ou reter o valor apenas para a empresa?' +
             (repCount || retCount ? (' <span class="muted">(' + repCount + ' repassada(s) · ' + retCount + ' retida(s))</span>') : '') + '</div></div>' +
             '<div class="row" style="gap:6px">' +
@@ -4127,13 +4323,14 @@
               '</div></div>'
             ).join('') + '</div></div>';
         }
-        body = '<div class="team-auto-body">' + fixoBanner + semRegHtml + dupHtml + missingHtml + rubTable + bpBox + '</div>';
+        body = '<div class="team-auto-body">' + fixoBanner + incompHtml + semRegHtml + dupHtml + missingHtml + rubTable + bpBox + '</div>';
       }
 
       return '<div class="team-auto-card' + (!t.user ? ' unreg' : '') + '">' +
         '<div class="team-auto-head">' +
         '<div>' +
-        '<div class="row" style="gap:8px"><strong>' + esc(t.displayNome) + '</strong> ' + paramBadge + '</div>' +
+        '<div class="row" style="gap:8px"><strong>' + esc(t.displayNome) + '</strong> ' + paramBadge +
+        (t.user ? (isLib ? pill('ok', 'Enviado à Equipa ✓') : pill('mut', 'Não enviado à equipa')) : '') + '</div>' +
         '<div class="small muted" style="margin-top:4px">' +
         '<strong>' + t.wosUnicasCount + '</strong> WOs · ' +
         'Empreiteira: <strong>' + fmtEur(t.totalEmp) + '</strong> · ' +
@@ -4143,6 +4340,8 @@
         'A Pagar: <strong>' + fmtEur(t.totalLiquido) + '</strong>' +
         '</div></div>' +
         '<div class="row">' +
+        (t.user ? '<button type="button" class="btn sm" data-act="preview-auto-equipa" data-nif="' + esc(t.user.nif) + '" title="Ver exatamente como vai aparecer para o técnico">Ver p/ Equipa</button>' : '') +
+        (t.user ? '<button type="button" class="btn sm ' + (isLib ? '' : 'pri') + '" data-act="toggle-release-equipa" data-nif="' + esc(t.user.nif) + '">' + (isLib ? 'Enviado ✓' : 'Validar / Enviar Auto') + '</button>' : '') +
         '<button type="button" class="btn sm' + (!t.user ? ' pri' : '') + '" data-act="abrir-wizard-equipa" data-key="' + esc(t.key) + '">' + (!t.user ? 'Cadastrar &amp; Parâmetros' : 'Parâmetros') + '</button>' +
         '<button type="button" class="btn sm" data-act="toggle-team-auto" data-key="' + esc(t.key) + '">' + (isOpen ? 'Recolher' : 'Ver Detalhe') + '</button>' +
         '</div></div>' + body + '</div>';
@@ -4352,10 +4551,24 @@
     let ativas = equipas.filter(t => !t.ignorada);
     if (!ativas.length) return;
 
+    // REGRA DE OURO: Se existir QUALQUER serviço/rubrica fora dos parâmetros sem confirmação explícita do Administrador,
+    // BLOQUEIA o avanço e pede confirmação item a item!
+    const totalForaParam = ativas.reduce((s, t) => s + (t.foraParametrosPendentes ? t.foraParametrosPendentes.length : 0), 0);
+    if (totalForaParam > 0) {
+      const nomesEq = ativas.filter(t => (t.foraParametrosPendentes || []).length > 0).map(t => t.displayNome).join(', ');
+      alert(
+        'REGRA DE OURO · Confirmação Obrigatória:\n\n' +
+        'Existem ' + totalForaParam + ' item(ns) fora dos parâmetros padrão (ex.: RC42, PD0, RC09, PCFA0, bonificações ou códigos novos) em: ' + nomesEq + '.\n\n' +
+        'Por segurança, o sistema não passa estes itens automaticamente para o auto do técnico.\n' +
+        'Por favor, escolha "Reter na Empresa (0 €)" ou "Repassar" em cada item destacado a amarelo antes de guardar.'
+      );
+      return;
+    }
+
     const totalSemRegPend = ativas.reduce((s, t) => s + (t.isFixo ? 0 : (t.wosSemRegistoDet || []).filter(x => x.decision === 'pendente').length), 0);
     if (totalSemRegPend > 0) {
       const repassarTudo = confirm(
-        'Existem ' + totalSemRegPend + ' WO(s) pagas pela empreiteira que não constam no registo do técnico e ainda estão por decidir.\n\n' +
+        'Existem ' + totalSemRegPend + ' WO(s) pagas pela empreiteira que não constam no registo diário do técnico e ainda estão por decidir.\n\n' +
         '• OK = Repassar TODAS para a equipa\n' +
         '• Cancelar = Voltar ao ecrã para escolher uma a uma (Repassar à Equipa ou Reter só para a Empresa)'
       );
@@ -4372,9 +4585,9 @@
     const totalSemPreco = ativas.reduce((s, t) => s + t.semPreco.length, 0);
     if (totalSemPreco > 0) {
       const autoAplicar = confirm(
-        'Existem ' + totalSemPreco + ' rubrica(s) sem preço definido em ' +
+        'Existem ' + totalSemPreco + ' serviço(s) de produção padrão sem preço memorizado em ' +
         ativas.filter(t => t.semPreco.length > 0).map(t => t.displayNome).join(', ') +
-        '.\n\nClique em OK para aplicar automaticamente o padrão cadastrado de cada brigada antes de gravar, ou Cancelar para rever manualmente.'
+        '.\n\nClique em OK para aplicar a tabela cadastrada de cada brigada antes de gravar, ou Cancelar para rever manualmente.'
       );
       if (!autoAplicar) return;
       ativas.forEach(t => {
@@ -4391,7 +4604,7 @@
     const elRes = $('#conf-resultado');
     const itemsSync = [];
     const ajustesSync = [];
-    let valCount = 0, desvalCount = 0;
+    let valCount = 0, desvalCount = 0, pendCount = 0;
 
     ativas.forEach(t => {
       t.wosPagas.forEach(({ w }) => {
@@ -4400,6 +4613,27 @@
           valCount++;
         }
       });
+
+      // Enviar WOs incompatíveis confirmadas pelo Administrador para Pendências da equipa
+      (t.wosIncompativeis || []).forEach(inc => {
+        if (!inc.w || bloqueada(inc.w)) return;
+        const pKey = t.user ? (t.user.nif + '::' + inc.woId) : '';
+        const deveEnviarPend = Boolean(pKey && S.confPendenciasSend && S.confPendenciasSend[pKey]);
+        if (deveEnviarPend && !inc.w.pendencia) {
+          itemsSync.push({
+            id: inc.w.id,
+            pageId: inc.w.pageId,
+            data: inc.w.data,
+            empreiteira: woEmpreiteira(inc.w),
+            pontos: inc.w.pontos,
+            validate: false,
+            pendencia: true,
+            motivo: inc.motivoAuto
+          });
+          pendCount++;
+        }
+      });
+
       if (strict) {
         t.wosNaoPagas.forEach(item => {
           if (item.w && item.w.validada && !bloqueada(item.w)) {
@@ -4414,10 +4648,11 @@
           }
         });
       }
+
       if (t.user && (t.isFixo || t.servicosDet.length || t.bonificacoes.length || t.penalizacoes.length || t.totalEmp > 0 || S.autoAjustes[S.mes + '|' + t.user.nif])) {
         ajustesSync.push({
           nif: t.user.nif,
-          empreiteira: t.user.empreiteira || $('#a-emp').value || '',
+          empreiteira: t.user.empreiteira || ($('#a-emp') ? $('#a-emp').value : '') || '',
           wosUnicas: t.wosUnicasCount,
           totalEmp: t.totalEmp,
           salarioBaseMes: t.isFixo ? t.salarioBaseMes : null,
@@ -4442,6 +4677,15 @@
           t.wosPagas.forEach(({ w }) => {
             if (!bloqueada(w)) { w.validada = true; w.validados = w.pontos; w.pendencia = false; }
           });
+          (t.wosIncompativeis || []).forEach(inc => {
+            const pKey = t.user ? (t.user.nif + '::' + inc.woId) : '';
+            if (inc.w && pKey && S.confPendenciasSend && S.confPendenciasSend[pKey]) {
+              inc.w.validada = false;
+              inc.w.validados = 0;
+              inc.w.pendencia = true;
+              inc.w.motivo = inc.motivoAuto;
+            }
+          });
           if (strict) {
             t.wosNaoPagas.forEach(item => {
               if (item.w && !bloqueada(item.w) && item.w.validada) { item.w.validada = false; item.w.validados = 0; item.w.motivo = item.detalhe; }
@@ -4453,7 +4697,7 @@
         });
       }
 
-      // Memorizar automaticamente no Notion quaisquer regras de preços configuradas nesta conferência
+      // Memorizar automaticamente no Notion apenas regras de serviços padrão (nunca itens pontuais fora dos parâmetros)
       let backendDesatualizado = false;
       for (const t of ativas) {
         if (t.user && S.confTempRegras[t.key] && Object.keys(S.confTempRegras[t.key]).length) {
@@ -4475,12 +4719,11 @@
       }
 
       if (ajustesSync.length) {
-        elRes.innerHTML = '<div class="msg info">A guardar bonificações e penalizações das equipas no Notion…</div>';
+        elRes.innerHTML = '<div class="msg info">A guardar valores no Financeiro e autos internos no Notion…</div>';
         const rAj = await apiCall('saveAutoAjustes', { ym: S.mes, items: ajustesSync });
         if (rAj.savedMap) Object.assign(S.autoAjustes, rAj.savedMap);
       }
 
-      // Limpar automaticamente WOs duplicadas no mês conferido para ficar 1 único registo validado
       let dedupRemoved = 0;
       try {
         elRes.innerHTML = '<div class="msg info">A verificar e limpar WOs duplicadas no Notion…</div>';
@@ -4495,14 +4738,17 @@
       renderAll();
       renderAutoEmpreiteiraUI();
       const avisoApi = backendDesatualizado
-        ? '<div class="msg warn" style="margin-top:10px"><strong>Aviso:</strong> O ficheiro <code>/api/notion.js</code> na Vercel parece estar numa versão anterior. Os preços ficaram guardados neste navegador, mas atualize o <code>api/notion.js</code> na Vercel para ficarem guardados também na nuvem do Notion.</div>'
+        ? '<div class="msg warn" style="margin-top:10px"><strong>Aviso:</strong> Atualize o <code>api/notion.js</code> na Vercel para sincronizar todas as regras na nuvem.</div>'
         : '';
-      elRes.innerHTML = '<div class="msg ok"><strong>Auto da Empreiteira aplicado com sucesso!</strong> ' +
+      elRes.innerHTML = '<div class="msg ok"><strong>Conferência gravada em ' + esc(mesLabel(S.mes)) + '!</strong> ' +
         valCount + ' WO(s) validadas' +
-        (desvalCount ? ', ' + desvalCount + ' WO(s) desvalidadas' : '') +
-        (ajustesSync.length ? ' e bonificações/penalizações gravadas para ' + ajustesSync.length + ' equipa(s)' : '') + (dedupRemoved > 0 ? ' · ' + dedupRemoved + ' WO(s) duplicada(s) removida(s)' : '') +
-        '. <button type="button" class="btn sm" style="margin-left:10px" data-act="auto-sub" data-sub="resumo">Ver Autos das Equipas →</button></div>' + avisoApi;
-      setSyncMsg('Conferência, bonificações e penalizações gravadas no Notion.', 'ok');
+        (pendCount ? ', <strong>' + pendCount + ' WO(s) enviadas para Pendências da equipa</strong>' : '') +
+        (desvalCount ? ', ' + desvalCount + ' WO(s) não validadas' : '') +
+        (ajustesSync.length ? ' · Financeiro atualizado para ' + ajustesSync.length + ' equipa(s)' : '') +
+        (dedupRemoved > 0 ? ' · ' + dedupRemoved + ' duplicada(s) removida(s)' : '') +
+        '.<div class="small" style="margin-top:6px">Os autos <strong>ainda não foram enviados para as equipas</strong>. Use <strong>Ver p/ Equipa</strong> e <strong>Validar / Enviar Auto</strong> quando quiser libertar.</div>' +
+        '<div class="row" style="margin-top:8px"><button type="button" class="btn sm" data-act="auto-sub" data-sub="resumo">Ver Autos das Equipas →</button></div></div>' + avisoApi;
+      setSyncMsg('Conferência gravada em ' + mesLabel(S.mes) + '. Total a receber atualizado no Painel Financeiro.', 'ok');
     } catch (err) {
       elRes.innerHTML = '<div class="msg bad"><strong>Erro ao aplicar no Notion:</strong> ' + esc(err.message) + '</div>';
     }
@@ -4726,11 +4972,7 @@
       return { k, wos: ws.length, base: TIPOS[k].pts, pts, eurValBrigadas };
     });
 
-    const nifsComAuto = new Set(Object.keys(S.autoAjustes || {})
-      .filter(k => k.startsWith(S.mes + '|'))
-      .map(k => k.slice((S.mes + '|').length)));
-    const porEq = (S.users || []).filter(e => e.papel === 'tecnico' && (e.ativo || nifsComAuto.has(e.nif)))
-      .filter(e => !emp || e.empreiteira === emp).map(e => {
+    const porEq = equipasAtivas().filter(e => !emp || e.empreiteira === emp).map(e => {
       const cfg = getTeamCfg(e.nif);
       const ws = lista.filter(w => w.equipa === e.nif && faturavel(w));
       const p = round2(ws.reduce((a, w) => a + Number(w.validados || 0), 0));
@@ -5275,17 +5517,11 @@
       const qtd = Number(sv.qtd || 0);
       if (!isTecViewer) return { unit: Number(sv.unit || 0), total: round2(Number(sv.total || 0)) };
       if (cfg.contrato === 'fixo') return { unit: 0, total: 0 };
-      // Em contrato por valor, usar o valor de equipa já calculado com a regra do código.
-      // Nunca voltar a inferir o preço por uma descrição aproximada.
       if (cfg.contrato === 'valor') {
-        const unit = Number(sv.unit || 0);
-        const total = sv.total != null ? Number(sv.total) : unit * qtd;
-        return {
-          unit: round2(Number.isFinite(unit) ? unit : 0),
-          total: round2(Number.isFinite(total) ? total : 0)
-        };
+        const tipoKey = mapearTipoServicoExcel((sv.cod || '') + ' ' + (sv.desc || ''), 'inst_padrao');
+        const unitCad = (cfg.valores && cfg.valores[tipoKey] != null) ? round2(Number(cfg.valores[tipoKey])) : round2(Number(sv.unit || 0));
+        return { unit: unitCad, total: round2(unitCad * qtd) };
       }
-      // Contratos por pontos mantêm a unidade de pontos da tabela de serviços, sem expor euros.
       const tipoKey = mapearTipoServicoExcel((sv.cod || '') + ' ' + (sv.desc || ''), 'inst_padrao');
       const ptsUnit = (TIPOS[tipoKey] && TIPOS[tipoKey].pts != null) ? round2(Number(TIPOS[tipoKey].pts)) : 0;
       return { unit: ptsUnit, total: round2(ptsUnit * qtd) };
@@ -6098,14 +6334,14 @@
         '</div>';
     }
 
-    const listaContagemRel = (per === 'mensal' && isTecRole && !liberadoRelMes) ? wosVisiveisRel : wosPeriodo;
-    const concluidas = listaContagemRel.filter(w => w.estado === 'concluida');
-    const insucessos = listaContagemRel.filter(w => w.estado === 'insucesso');
     const isTecRole = Boolean(S.user && S.user.papel === 'tecnico');
     const liberadoRelMes = isAutoLiberadoEquipa(nif, S.relMes);
     const wosVisiveisRel = (isTecRole && !liberadoRelMes)
       ? wosPeriodo.filter(w => w.fonteHora !== 'Excel Admin')
       : wosPeriodo;
+    const listaContagemRel = (per === 'mensal' && isTecRole && !liberadoRelMes) ? wosVisiveisRel : wosPeriodo;
+    const concluidas = listaContagemRel.filter(w => w.estado === 'concluida');
+    const insucessos = listaContagemRel.filter(w => w.estado === 'insucesso');
     const resMesTop = per === 'mensal' ? resumirProducaoMensalTecnico(nif, S.relMes) : null;
     const usaAutoSalvo = Boolean(resMesTop && liberadoRelMes && resMesTop.aj && resMesTop.aj.servicosDet && resMesTop.aj.servicosDet.length);
     const prodEfetiva = usaAutoSalvo
@@ -7066,6 +7302,117 @@
     if (act === 'toggle-tec-serv') { S.tecOpenServ = S.tecOpenServ === el.dataset.skey ? null : el.dataset.skey; renderIncentivoTecnico(); renderRelatorioTecnico(); return; }
     if (act === 'min-tipo-filtro') { S.minTipoFiltro = (S.minTipoFiltro === el.dataset.tipo || !el.dataset.tipo) ? '' : el.dataset.tipo; return renderMinhas(); }
     if (act === 'toggle-conf-rub') { S.confOpenRub = S.confOpenRub === el.dataset.rid ? null : el.dataset.rid; return renderAutoEmpreiteiraUI(); }
+    if (act === 'reabrir-pay-month' && S.confRaw) {
+      return abrirModalMesPagamento(S.confRaw.ymProducao, S.confRaw.isCme, S.confRaw.origemNome);
+    }
+    if (act === 'fechar-pay-month') {
+      S.payMonthDraft = null;
+      const pm = $('#pay-month-modal'); if (pm) pm.hidden = true;
+      return;
+    }
+    if (act === 'set-pm-mes') {
+      const inp = $('#pm-mes-input');
+      if (inp && el.dataset.ym) inp.value = el.dataset.ym;
+      return;
+    }
+    if (act === 'confirmar-pay-month') {
+      const inp = $('#pm-mes-input');
+      const ymDest = inp ? inp.value : '';
+      if (!/^\d{4}-\d{2}$/.test(ymDest)) { alert('Selecione um mês de pagamento válido.'); return; }
+      S.mes = ymDest;
+      if ($('#a-mes-livre')) $('#a-mes-livre').value = ymDest;
+      if ($('#imp-eq-mes')) $('#imp-eq-mes').value = ymDest;
+      popularSelects();
+      const prodTxt = (S.payMonthDraft && S.payMonthDraft.ymProd) ? ('Auto de produção de ' + mesLabel(S.payMonthDraft.ymProd) + ' ') : 'Auto ';
+      S.payMonthDraft = null;
+      const pm = $('#pay-month-modal'); if (pm) pm.hidden = true;
+      renderAll();
+      renderAutoEmpreiteiraUI();
+      setSyncMsg(prodTxt + 'configurado para pagamento em ' + mesLabel(ymDest) + '.', 'info');
+      return;
+    }
+    if (act === 'reter-rubrica-empresa') {
+      const key = el.dataset.key, rub = el.dataset.rub;
+      if (!S.confTempRegras[key]) S.confTempRegras[key] = {};
+      S.confTempRegras[key][rub] = ['I', 0];
+      S.confOutOfParamDecisions[key + '||' + rub] = true;
+      return renderAutoEmpreiteiraUI();
+    }
+    if (act === 'reter-linha-empresa') {
+      const lid = el.dataset.lid;
+      if (!lid) return;
+      const k = 'LINE::' + lid;
+      if (S.confSemRegDecision[k] === 'reter') delete S.confSemRegDecision[k];
+      else S.confSemRegDecision[k] = 'reter';
+      return renderAutoEmpreiteiraUI();
+    }
+    if (act === 'retirar-linha-auto') {
+      const lid = el.dataset.lid;
+      if (!lid) return;
+      S.confRemovedLines[lid] = true;
+      return renderAutoEmpreiteiraUI();
+    }
+    if (act === 'restaurar-linhas-retiradas') {
+      S.confRemovedLines = {};
+      return renderAutoEmpreiteiraUI();
+    }
+    if (act === 'enviar-wo-pendencia') {
+      const wid = el.dataset.wid, nif = el.dataset.nif, mot = el.dataset.motivo || 'Divergência com o auto da empreiteira';
+      const wObj = byId(wid);
+      if (!wObj || !nif) return;
+      if (bloqueada(wObj)) { alert('O auto deste mês está fechado.'); return; }
+      el.disabled = true;
+      try {
+        const draft = Object.assign({}, wObj, { validada: false, validados: 0, pendencia: true, motivo: mot });
+        await apiCall('saveWo', { wo: draft });
+        Object.assign(wObj, draft);
+        S.confPendenciasSend[nif + '::' + wid] = true;
+        renderAll();
+        renderAutoEmpreiteiraUI();
+        setSyncMsg('WO ' + wid + ' enviada para Pendências / Correções da equipa!', 'warn');
+      } catch (err) {
+        el.disabled = false;
+        setSyncMsg('Erro ao enviar para pendências: ' + err.message, 'bad');
+      }
+      return;
+    }
+    if (act === 'enviar-todas-pendencias-eq') {
+      const key = el.dataset.key;
+      const { equipas } = extrairAutoEmpreiteiraPorEquipa();
+      const t = equipas.find(x => x.key === key);
+      if (!t || !t.user || !(t.wosIncompativeis || []).length) return;
+      if (!confirm('Confirmar e enviar ' + t.wosIncompativeis.length + ' WO(s) incompatível(is) de ' + t.user.nome + ' para as Pendências da equipa?')) return;
+      el.disabled = true;
+      try {
+        const items = t.wosIncompativeis.filter(inc => inc.w && !bloqueada(inc.w)).map(inc => ({
+          id: inc.w.id,
+          pageId: inc.w.pageId,
+          data: inc.w.data,
+          empreiteira: woEmpreiteira(inc.w),
+          pontos: inc.w.pontos,
+          validate: false,
+          pendencia: true,
+          motivo: inc.motivoAuto
+        }));
+        if (items.length) await apiCall('batchValidateWos', { items });
+        t.wosIncompativeis.forEach(inc => {
+          if (inc.w && !bloqueada(inc.w)) {
+            inc.w.validada = false;
+            inc.w.validados = 0;
+            inc.w.pendencia = true;
+            inc.w.motivo = inc.motivoAuto;
+            S.confPendenciasSend[t.user.nif + '::' + inc.woId] = true;
+          }
+        });
+        renderAll();
+        renderAutoEmpreiteiraUI();
+        setSyncMsg(items.length + ' WO(s) enviadas para Pendências de ' + t.user.nome + '!', 'warn');
+      } catch (err) {
+        el.disabled = false;
+        setSyncMsg('Erro ao enviar pendências: ' + err.message, 'bad');
+      }
+      return;
+    }
     if (act === 'desfazer-transfer') { delete S.confTransfers[el.dataset.lid]; return renderAutoEmpreiteiraUI(); }
     if (act === 'preview-auto-equipa') return abrirPreviewEquipa(el.dataset.nif || '');
     if (act === 'fechar-preview-equipa') { S.previewEquipa = null; $('#desp-equipa-modal').hidden = true; $('#desp-content').innerHTML = ''; return; }
@@ -7246,6 +7593,7 @@
       const val = mode === 'I' ? 0 : (parseFloat(valEl ? valEl.value : '0') || 0);
       if (!S.confTempRegras[key]) S.confTempRegras[key] = {};
       S.confTempRegras[key][rub] = [mode, round2(val)];
+      S.confOutOfParamDecisions[key + '||' + rub] = true;
       return renderAutoEmpreiteiraUI();
     }
     if (act === 'editar-regra-inline') {
@@ -7261,6 +7609,7 @@
         if (isNaN(n)) return;
         S.confTempRegras[key][rub] = ['F', round2(n)];
       }
+      S.confOutOfParamDecisions[key + '||' + rub] = true;
       return renderAutoEmpreiteiraUI();
     }
     if (act === 'aplicar-padrao-todas') {
