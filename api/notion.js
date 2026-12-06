@@ -766,7 +766,7 @@ module.exports = async function handler(req, res) {
           unit: Number(sv.unit || 0),
           total: Number(sv.total || 0),
           empTotal: Number(sv.empTotal || 0),
-          wos: Array.isArray(sv.wos) ? sv.wos.slice(0, 120) : []
+          wos: Array.isArray(sv.wos) ? sv.wos.slice(0, 35) : []
         })) : [];
         const bonificacoes = Array.isArray(it.bonificacoes) ? it.bonificacoes.map(b => ({
           cod: String(b.cod || ''),
@@ -1414,6 +1414,28 @@ module.exports = async function handler(req, res) {
         }
       }
 
+      if (pageId && typeof w.anexoDataUrl === 'string' && w.anexoDataUrl.startsWith('data:')) {
+        const rawDataUrl = w.anexoDataUrl.slice(0, 75000);
+        const chunks = [];
+        for (let i = 0; i < rawDataUrl.length; i += 1900) {
+          chunks.push({
+            object: 'block',
+            type: 'code',
+            code: {
+              language: 'plain text',
+              rich_text: [{ type: 'text', text: { content: rawDataUrl.slice(i, i + 1900) } }]
+            }
+          });
+        }
+        try {
+          await notionFetch(`https://api.notion.com/v1/blocks/${pageId}/children`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({ children: chunks.slice(0, 42) })
+          });
+        } catch {}
+      }
+
       return res.status(200).json({
         ok: true,
         pageId,
@@ -1587,7 +1609,8 @@ module.exports = async function handler(req, res) {
             ? {
                 Validada: chk(true),
                 Validados: num(pts),
-                Pendencia: chk(false)
+                Pendencia: chk(false),
+                ...(it.tipo && TIPOS_SERVER[it.tipo] ? { Tipo: sel(it.tipo) } : {})
               }
             : {
                 Validada: chk(false),
@@ -1611,6 +1634,25 @@ module.exports = async function handler(req, res) {
       }
 
       return res.status(200).json({ ok: true, updatedCount });
+    }
+
+    if (action === 'getWoAttachment') {
+      const pageId = String(body.pageId || req.query.pageId || '').trim();
+      if (!pageId) return res.status(400).json({ error: 'pageId em falta.' });
+      const rBlk = await notionFetch(`https://api.notion.com/v1/blocks/${pageId}/children?page_size=100`, {
+        method: 'GET',
+        headers
+      });
+      const jBlk = await rBlk.json();
+      if (!rBlk.ok) throw new Error(jBlk.message || 'Erro ao ler blocos do Notion');
+      let assembled = '';
+      (jBlk.results || []).forEach(b => {
+        if (b.type === 'code' && b.code && Array.isArray(b.code.rich_text)) {
+          const piece = b.code.rich_text.map(x => x.plain_text || '').join('');
+          if (assembled || piece.startsWith('data:')) assembled += piece;
+        }
+      });
+      return res.status(200).json({ ok: true, dataUrl: assembled || '' });
     }
 
     return res.status(400).json({ error: 'Ação inválida.' });
