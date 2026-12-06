@@ -669,6 +669,8 @@ module.exports = async function handler(req, res) {
               servicosDet: Array.isArray(src.servicosDet) ? src.servicosDet.map(sv => ({
                 cod: sv.cod, desc: sv.desc, qtd: sv.qtd, unit: sv.unit, total: sv.total, wos: sv.wos || []
               })) : [],
+              // Perfil de equipa recebe apenas o valor calculado pelos seus parâmetros.
+              // Nunca enviar valorOrig (valor bruto da empreiteira) nem totalEmp/empTotal.
               bonificacoes: Array.isArray(src.bonificacoes) ? src.bonificacoes.map(b => ({
                 cod: b.cod, desc: b.desc, valor: b.valor
               })) : [],
@@ -699,15 +701,18 @@ module.exports = async function handler(req, res) {
     if (action === 'saveGlobalConfig') {
       if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem alterar parâmetros globais.' });
       const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: 'CFG-GLOBAL' } });
-      let prevAutoMap = null;
+      // As estruturas financeiras e de libertação são metadados privados do servidor.
+      // Nunca podem ser apagadas quando o escritório guarda apenas os parâmetros globais.
+      let prevPrivate = {};
       if (existing.length) {
         const parsedPrev = parseSaltAndCfg(getTxt(existing[0].properties.Salt));
-        if (parsedPrev.cfg && parsedPrev.cfg._autoAjustes && typeof parsedPrev.cfg._autoAjustes === 'object') {
-          prevAutoMap = parsedPrev.cfg._autoAjustes;
-        }
+        const prev = parsedPrev && parsedPrev.cfg && typeof parsedPrev.cfg === 'object' ? parsedPrev.cfg : {};
+        ['_autoAjustes', '_autosLiberados', '_finEmpresa'].forEach(key => {
+          if (prev[key] && typeof prev[key] === 'object') prevPrivate[key] = prev[key];
+        });
       }
       const cleanGlobal = normalizeGlobalCfg(body.globalCfg);
-      const toPack = prevAutoMap ? Object.assign({}, cleanGlobal, { _autoAjustes: prevAutoMap }) : cleanGlobal;
+      const toPack = Object.assign({}, cleanGlobal, prevPrivate);
       const packed = packSaltAndCfg('', toPack);
       if (existing.length) {
         const r = await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
@@ -783,9 +788,13 @@ module.exports = async function handler(req, res) {
         const totalServicos = Math.round(servicosDet.reduce((s, x) => s + Number(x.total || 0), 0) * 100) / 100;
         const totalBonif = Math.round(bonificacoes.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0) * 100) / 100;
         const totalPenal = Math.round(penalizacoes.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0) * 100) / 100;
-        const totalEmp = Number(it.totalEmp) > 0
-          ? Math.round(Number(it.totalEmp) * 100) / 100
-          : Math.round(servicosDet.reduce((s, x) => s + Number(x.empTotal || 0), 0) * 100) / 100;
+        const totalEmpInput = Number(it.totalEmp);
+        const totalEmpDerivado = servicosDet.reduce((s, x) => s + Number(x.empTotal || 0), 0)
+          + bonificacoes.reduce((s, x) => s + Math.abs(Number(x.valorOrig != null ? x.valorOrig : x.valor || 0)), 0)
+          - penalizacoes.reduce((s, x) => s + Math.abs(Number(x.valorOrig != null ? x.valorOrig : x.valor || 0)), 0);
+        const totalEmp = Number.isFinite(totalEmpInput)
+          ? Math.round(totalEmpInput * 100) / 100
+          : Math.round(totalEmpDerivado * 100) / 100;
         const entry = {
           nif,
           empreiteira: String(it.empreiteira || ''),
