@@ -1778,6 +1778,14 @@
     return cfg;
   }
 
+  function isAutoLiberadoEquipa(nif, ym) {
+    if (S.previewEquipa && S.previewEquipa.nif === nif && S.previewEquipa.ym === ym) {
+      return Boolean(S.previewEquipa.liberado);
+    }
+    if (!S.user || S.user.papel === 'escritorio') return true;
+    return Boolean(S.autosLiberados && S.autosLiberados[ym + '|' + nif]);
+  }
+
   function getAutoAjusteEquipa(ym, nif) {
     const a = S.autoAjustes && S.autoAjustes[ym + '|' + nif];
     if (!a) return { wosUnicas: 0, totalEmp: 0, salarioBaseMes: null, servicosDet: [], bonificacoes: [], penalizacoes: [], totalServicos: 0, totalBonif: 0, totalPenal: 0 };
@@ -1899,7 +1907,7 @@
   const S = {
     empreiteiras: EMPREITEIRAS_BASE.slice(),
     globalCfg: cloneObj(DEFAULT_GLOBAL_CFG),
-    wos: [], users: [], fechados: {}, autoAjustes: {}, finEmpresa: {},
+    wos: [], users: [], fechados: {}, autoAjustes: {}, autosLiberados: {}, finEmpresa: {}, previewEquipa: null,
     mes: agoraTs().slice(0, 7), relMes: agoraTs().slice(0, 7),
     relPeriodo: 'diario', relDiaSel: agoraTs().slice(0, 10),
     incFechado: false, cfgOpenNif: null,
@@ -2006,6 +2014,9 @@
       }
       if (res.autoAjustes && typeof res.autoAjustes === 'object') {
         S.autoAjustes = res.autoAjustes;
+      }
+      if (res.autosLiberados && typeof res.autosLiberados === 'object') {
+        S.autosLiberados = res.autosLiberados;
       }
       if (res.finEmpresa && typeof res.finEmpresa === 'object') {
         S.finEmpresa = res.finEmpresa;
@@ -2679,6 +2690,45 @@
   }
 
   /* ---------- Modal: Despesas das Equipas (Combustível, Segurança Social, Vales Extras + Adicionar Novo) ---------- */
+  function abrirPreviewEquipa(nif) {
+    const u = getEquipaByNif(nif);
+    if (!u) return;
+    const isLib = Boolean(S.autosLiberados && S.autosLiberados[S.mes + '|' + nif]);
+    S.previewEquipa = { nif, ym: S.mes, liberado: isLib };
+    renderPreviewEquipaModal();
+    $('#desp-equipa-modal').hidden = false;
+  }
+
+  function renderPreviewEquipaModal() {
+    const pv = S.previewEquipa;
+    if (!pv) return;
+    const u = getEquipaByNif(pv.nif);
+    if (!u) return;
+    const res = resumirProducaoMensalTecnico(pv.nif, pv.ym);
+    const wosEq = S.wos.filter(w => {
+      const p = (w.equipa === pv.nif || w.registadoPor === pv.nif) && (w.data || '').startsWith(pv.ym);
+      if (!p) return false;
+      if (!pv.liberado && w.fonteHora === 'Excel Admin') return false;
+      return true;
+    });
+
+    $('#desp-content').innerHTML =
+      '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
+      '<div><h2 id="desp-title">Pré-visualização para a Equipa · ' + esc(u.nome) + '</h2>' +
+      '<div class="small muted">' + esc(mesLabel(pv.ym)) + ' · ' + (pv.liberado ? pill('ok', 'Visível para a Equipa') : pill('warn', 'Bloqueado (Ainda não enviado à Equipa)')) + '</div></div>' +
+      '<button type="button" class="btn sm" data-act="fechar-preview-equipa">Fechar</button></div>' +
+      '<div class="rule-callout"><strong>Confidencialidade garantida:</strong> Esta pré-visualização mostra exatamente o que a equipa vê. Valores pagos pela empreiteira e lucros/custos da empresa nunca aparecem para a equipa.</div>' +
+      '<div class="kpis">' +
+      '<div class="kpi"><div class="l">WOs Visíveis</div><div class="v">' + wosEq.length + '</div><div class="s">' + res.conclQtd + ' sucesso · ' + res.insucQtd + ' insucesso</div></div>' +
+      '<div class="kpi"><div class="l">Total Líquido Equipa</div><div class="v">' + fmtUnid(res.totalLiquido, res.modoBase) + '</div><div class="s">' + (pv.liberado ? 'Auto conferido liberado' : 'Apenas WOs lançadas pela equipa') + '</div></div>' +
+      '</div>' +
+      renderBlocoResumoDinamicoEquipa(res) +
+      '<div class="row" style="justify-content:space-between;margin-top:6px">' +
+      '<button type="button" class="btn sm" data-act="fechar-preview-equipa">Fechar</button>' +
+      '<button type="button" class="btn sm pri" data-act="toggle-release-equipa" data-nif="' + esc(pv.nif) + '">' + (pv.liberado ? 'Revogar Envio à Equipa' : 'Validar e Enviar Auto para a Equipa') + '</button>' +
+      '</div>';
+  }
+
   function abrirModalDespesasEquipa(nifOpt) {
     const eqs = equipasAtivas();
     if (!eqs.length) { alert('Registe primeiro pelo menos uma equipa.'); return; }
@@ -2865,7 +2915,11 @@
     } else if (porValidar(w)) {
       out += ' ' + pill('warn', 'Por validar');
     } else if (w.validada && w.estado === 'concluida') {
-      out += ' ' + pill('ok', 'Validada');
+      if (S.user && S.user.papel === 'tecnico' && !isAutoLiberadoEquipa(w.equipa || S.user.nif, (w.data || '').slice(0, 7))) {
+        out += ' ' + pill('mut', 'Aguarda envio do auto');
+      } else {
+        out += ' ' + pill('ok', 'Validada');
+      }
     }
     if (bloqueada(w)) out += ' <span class="small muted">· bloqueada</span>';
     return out;
@@ -4731,6 +4785,12 @@
           '<td class="n"><strong>' + fmtEur(x.liquidoEur) + '</strong></td>' +
           '<td class="n" style="color:' + (x.saldoEmpresa == null ? 'var(--muted)' : (x.saldoEmpresa >= 0 ? 'var(--ok)' : 'var(--bad)')) + '">' + (x.saldoEmpresa == null ? '–' : ('<strong>' + fmtEur(x.saldoEmpresa) + '</strong>')) + '</td>' +
           '<td class="n"><div class="row" style="justify-content:flex-end;gap:6px">' +
+          (function() {
+            const isLib = Boolean(S.autosLiberados && S.autosLiberados[S.mes + '|' + x.e.nif]);
+            const prevBtn = '<button type="button" class="btn sm" data-act="preview-auto-equipa" data-nif="' + esc(x.e.nif) + '" title="Ver como vai aparecer para a equipa antes de enviar">Ver p/ Equipa</button>';
+            const relBtn = '<button type="button" class="btn sm ' + (isLib ? '' : 'pri') + '" data-act="toggle-release-equipa" data-nif="' + esc(x.e.nif) + '" title="' + (isLib ? 'Ocultar auto da equipa novamente' : 'Validar e enviar auto para a equipa ver') + '">' + (isLib ? 'Enviado ✓' : 'Validar / Enviar Auto') + '</button>';
+            return prevBtn + relBtn;
+          })() +
           (temAj ? '<button type="button" class="btn sm" data-act="toggle-auto-det" data-nif="' + esc(x.e.nif) + '">' + (isDet ? 'Ocultar' : 'Detalhe') + '</button>' : '') +
           ((x.wos > 0 || x.usaAuto) ? '<button type="button" class="btn sm danger" data-act="limpar-equipa-mes" data-nif="' + esc(x.e.nif) + '" title="Excluir/arquivar as WOs e o auto desta equipa neste mês">Excluir</button>' : '') +
           '</div></td></tr>';
@@ -5168,10 +5228,16 @@
   function resumirProducaoMensalTecnico(nif, ym) {
     const cfg = getTeamCfg(nif);
     const mt = getMetaEquipa(nif);
-    const minhasMes = S.wos.filter(w => (w.equipa === nif || w.registadoPor === nif) && (w.data || '').startsWith(ym));
+    const liberadoAuto = isAutoLiberadoEquipa(nif, ym);
+    const minhasMes = S.wos.filter(w => {
+      const pertence = (w.equipa === nif || w.registadoPor === nif) && (w.data || '').startsWith(ym);
+      if (!pertence) return false;
+      if (!liberadoAuto && S.user && S.user.papel === 'tecnico' && w.fonteHora === 'Excel Admin') return false;
+      return true;
+    });
     const concl = minhasMes.filter(w => w.estado === 'concluida');
     const insuc = minhasMes.filter(w => w.estado === 'insucesso');
-    const aj = getAutoAjusteEquipa(ym, nif);
+    const aj = liberadoAuto ? getAutoAjusteEquipa(ym, nif) : { wosUnicas: 0, totalEmp: 0, salarioBaseMes: null, servicosDet: [], bonificacoes: [], penalizacoes: [], totalServicos: 0, totalBonif: 0, totalPenal: 0 };
 
     let instQtd = 0, instVal = 0, supQtd = 0, supVal = 0, addQtd = 0, addVal = 0;
     const itensDetalhados = [];
@@ -5242,9 +5308,11 @@
     const isFixo = cfg.contrato === 'fixo';
     const temAutoFixo = aj.servicosDet.length > 0 || aj.totalEmp > 0 || aj.totalBonif > 0 || aj.totalPenal > 0 || aj.salarioBaseMes != null;
     const salBase = (isFixo && temAutoFixo) ? (aj.salarioBaseMes != null ? aj.salarioBaseMes : cfg.salarioFixo) : 0;
-    const modoBase = (isFixo || (aj.servicosDet && aj.servicosDet.length)) ? 'valor' : mt.modo;
-    const totalBruto = isFixo ? round2((cfg.mostrarSalarioTec ? salBase : 0) + addVal + bonifPure) : round2(instVal + supVal + addVal + bonifPure);
-    const totalLiquido = round2(totalBruto - penalVal);
+    const modoBase = (liberadoAuto && (isFixo || (aj.servicosDet && aj.servicosDet.length))) ? 'valor' : mt.modo;
+    const totalBruto = !liberadoAuto
+      ? round2(instVal + supVal)
+      : (isFixo ? round2((cfg.mostrarSalarioTec ? salBase : 0) + addVal + bonifPure) : round2(instVal + supVal + addVal + bonifPure));
+    const totalLiquido = !liberadoAuto ? totalBruto : round2(totalBruto - penalVal);
 
     // Rankings: serviço que mais rendeu & serviço mais feito
     const soServicos = itensDetalhados.filter(x => x.cat === 'inst' || x.cat === 'sup');
@@ -5877,7 +5945,7 @@
       const tsRef = w.enviadoEm || (w.data + 'T10:00');
       const regra = analisarRegrasHorario(tsRef);
       const met = calcWoUnidadeEquipa(w, S.user.nif);
-      const valMostrar = w.estado === 'concluida' ? (w.validada && !w.pendencia ? met.validado : met.previsto) : 0;
+      const valMostrar = w.estado === 'concluida' ? ((w.validada && !w.pendencia && isAutoLiberadoEquipa(S.user.nif, (w.data || '').slice(0, 7))) ? met.validado : met.previsto) : 0;
       const eqInfo = (w.equip && w.equip.length) ? '<div class="small muted">Equip.: ' + w.equip.map(e => esc(e.serial) + ' (' + (e.mov === 'instalado' ? 'Inst.' : 'Rec.') + ')').join(', ') + '</div>' : '';
       return '<div class="eqitem"><div class="info"><div class="mono">' + esc(w.id) + ' · <strong>' + fmtUnid(valMostrar, met.modo) + '</strong></div>' +
         '<div class="small muted">' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + ' · ' + esc(tsRef.replace('T', ' ')) + (met.modo === 'valor' ? ' · Valor fixo' : (' · ' + esc(regra.etiqueta))) + '</div>' + eqInfo + '<div data-evid-wo="' + esc(w.id) + '"></div></div>' + estadoPill(w) + '</div>';
@@ -6933,6 +7001,42 @@
     if (act === 'min-tipo-filtro') { S.minTipoFiltro = (S.minTipoFiltro === el.dataset.tipo || !el.dataset.tipo) ? '' : el.dataset.tipo; return renderMinhas(); }
     if (act === 'toggle-conf-rub') { S.confOpenRub = S.confOpenRub === el.dataset.rid ? null : el.dataset.rid; return renderAutoEmpreiteiraUI(); }
     if (act === 'desfazer-transfer') { delete S.confTransfers[el.dataset.lid]; return renderAutoEmpreiteiraUI(); }
+    if (act === 'preview-auto-equipa') return abrirPreviewEquipa(el.dataset.nif || '');
+    if (act === 'fechar-preview-equipa') { S.previewEquipa = null; $('#desp-equipa-modal').hidden = true; $('#desp-content').innerHTML = ''; return; }
+    if (act === 'toggle-release-equipa') {
+      const nifRel = el.dataset.nif || '';
+      const uRel = getEquipaByNif(nifRel);
+      if (!uRel) return;
+      const keyRel = S.mes + '|' + nifRel;
+      const nextRel = !Boolean(S.autosLiberados && S.autosLiberados[keyRel]);
+      const msgConfirm = nextRel
+        ? ('Validar e ENVIAR o auto de ' + mesLabel(S.mes) + ' para a equipa "' + uRel.nome + '"?
+
+A equipa passará a ver o auto validado (sem valores da empreiteira nem dados internos da empresa).')
+        : ('Revogar o envio do auto de ' + mesLabel(S.mes) + ' para a equipa "' + uRel.nome + '"?
+
+A equipa voltará a ver apenas as WOs lançadas por ela.');
+      if (!confirm(msgConfirm)) return;
+      el.disabled = true;
+      setSyncMsg(nextRel ? ('A enviar auto para ' + uRel.nome + '…') : ('A revogar acesso ao auto de ' + uRel.nome + '…'));
+      try {
+        const rRel = await apiCall('toggleAutoRelease', { ym: S.mes, nif: nifRel, released: nextRel });
+        if (rRel.autosLiberados) S.autosLiberados = rRel.autosLiberados;
+        else if (nextRel) S.autosLiberados[keyRel] = true;
+        else delete S.autosLiberados[keyRel];
+        if (S.previewEquipa && S.previewEquipa.nif === nifRel && S.previewEquipa.ym === S.mes) {
+          S.previewEquipa.liberado = nextRel;
+          renderPreviewEquipaModal();
+        }
+        renderAll();
+        setSyncMsg(nextRel ? ('Auto de ' + uRel.nome + ' validado e enviado para a equipa!') : ('Acesso ao auto de ' + uRel.nome + ' revogado.'), 'ok');
+      } catch (err) {
+        setSyncMsg('Erro ao atualizar envio do auto: ' + err.message, 'bad');
+      } finally {
+        el.disabled = false;
+      }
+      return;
+    }
     if (act === 'abrir-desp-equipas') return abrirModalDespesasEquipa(el.dataset.nif || '');
     if (act === 'fechar-desp') return fecharModalDespesasEquipa();
     if (act === 'salvar-desp-equipa') return salvarDespesasEquipaModal();
