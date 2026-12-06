@@ -630,12 +630,57 @@ module.exports = async function handler(req, res) {
         };
       });
 
+      const rawAutoAjustes = (globalCfg && globalCfg._autoAjustes && typeof globalCfg._autoAjustes === 'object')
+        ? globalCfg._autoAjustes
+        : {};
+      const rawAutosLiberados = (globalCfg && globalCfg._autosLiberados && typeof globalCfg._autosLiberados === 'object')
+        ? globalCfg._autosLiberados
+        : {};
+      const rawFinEmpresa = (globalCfg && globalCfg._finEmpresa && typeof globalCfg._finEmpresa === 'object')
+        ? globalCfg._finEmpresa
+        : {};
+      if (globalCfg && globalCfg._autoAjustes) delete globalCfg._autoAjustes;
+      if (globalCfg && globalCfg._autosLiberados) delete globalCfg._autosLiberados;
+      if (globalCfg && globalCfg._finEmpresa) delete globalCfg._finEmpresa;
+
+      let autoAjustesForClient = {};
+      if (isAdmin) {
+        autoAjustesForClient = rawAutoAjustes;
+      } else {
+        Object.keys(rawAutoAjustes).forEach(k => {
+          const [ym, nif] = k.split('|');
+          if (nif === currentUser.nif && rawAutosLiberados[k]) {
+            const src = rawAutoAjustes[k] || {};
+            autoAjustesForClient[k] = {
+              nif: src.nif,
+              wosUnicas: src.wosUnicas || 0,
+              salarioBaseMes: src.salarioBaseMes != null ? src.salarioBaseMes : null,
+              servicosDet: Array.isArray(src.servicosDet) ? src.servicosDet.map(sv => ({
+                cod: sv.cod, desc: sv.desc, qtd: sv.qtd, unit: sv.unit, total: sv.total, wos: sv.wos || []
+              })) : [],
+              bonificacoes: Array.isArray(src.bonificacoes) ? src.bonificacoes.map(b => ({
+                cod: b.cod, desc: b.desc, valor: b.valor
+              })) : [],
+              penalizacoes: Array.isArray(src.penalizacoes) ? src.penalizacoes.map(p => ({
+                cod: p.cod, desc: p.desc, valor: p.valor
+              })) : [],
+              totalServicos: src.totalServicos || 0,
+              totalBonif: src.totalBonif || 0,
+              totalPenal: src.totalPenal || 0
+            };
+          }
+        });
+      }
+
       return res.status(200).json({
         ok: true,
         me: sanitizeUser(currentUser, globalCfg),
         users,
         wos,
         fechados,
+        autoAjustes: autoAjustesForClient,
+        autosLiberados: isAdmin ? rawAutosLiberados : {},
+        finEmpresa: isAdmin ? rawFinEmpresa : {},
         globalCfg
       });
     }
@@ -681,6 +726,292 @@ module.exports = async function handler(req, res) {
         if (!r.ok) throw new Error(j.message);
       }
       return res.status(200).json({ ok: true, globalCfg: cleanGlobal });
+    }
+
+    if (action === 'saveAutoAjustes') {
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem guardar autos das equipas.' });
+      const ym = String(body.ym || '').trim();
+      const items = Array.isArray(body.items) ? body.items : [];
+      if (!/^\d{4}-\d{2}$/.test(ym)) {
+        return res.status(400).json({ error: 'Mês inválido.' });
+      }
+      const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: 'CFG-GLOBAL' } });
+      let curRawCfg = {};
+      if (existing.length) {
+        const parsedG = parseSaltAndCfg(getTxt(existing[0].properties.Salt));
+        if (parsedG.cfg && typeof parsedG.cfg === 'object') curRawCfg = parsedG.cfg;
+      }
+      const autoMap = (curRawCfg._autoAjustes && typeof curRawCfg._autoAjustes === 'object')
+        ? Object.assign({}, curRawCfg._autoAjustes)
+        : {};
+      const savedMap = {};
+      items.forEach(it => {
+        const nif = String((it && it.nif) || '').replace(/\D/g, '');
+        if (!nif) return;
+        const servicosDet = Array.isArray(it.servicosDet) ? it.servicosDet.map(sv => ({
+          cod: String(sv.cod || ''),
+          desc: String(sv.desc || ''),
+          qtd: Number(sv.qtd || 0),
+          unit: Number(sv.unit || 0),
+          total: Number(sv.total || 0),
+          empTotal: Number(sv.empTotal || 0),
+          wos: Array.isArray(sv.wos) ? sv.wos.slice(0, 120) : []
+        })) : [];
+        const bonificacoes = Array.isArray(it.bonificacoes) ? it.bonificacoes.map(b => ({
+          cod: String(b.cod || ''),
+          desc: String(b.desc || ''),
+          valorOrig: Number(b.valorOrig != null ? b.valorOrig : b.valor || 0),
+          valor: Number(b.valor || 0)
+        })) : [];
+        const penalizacoes = Array.isArray(it.penalizacoes) ? it.penalizacoes.map(p => ({
+          cod: String(p.cod || ''),
+          desc: String(p.desc || ''),
+          valorOrig: Number(p.valorOrig != null ? p.valorOrig : p.valor || 0),
+          valor: Number(p.valor || 0)
+        })) : [];
+        const totalServicos = Math.round(servicosDet.reduce((s, x) => s + Number(x.total || 0), 0) * 100) / 100;
+        const totalBonif = Math.round(bonificacoes.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0) * 100) / 100;
+        const totalPenal = Math.round(penalizacoes.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0) * 100) / 100;
+        const totalEmp = Number(it.totalEmp) > 0
+          ? Math.round(Number(it.totalEmp) * 100) / 100
+          : Math.round(servicosDet.reduce((s, x) => s + Number(x.empTotal || 0), 0) * 100) / 100;
+        const entry = {
+          nif,
+          empreiteira: String(it.empreiteira || ''),
+          wosUnicas: Number(it.wosUnicas || 0),
+          totalEmp,
+          salarioBaseMes: it.salarioBaseMes != null && Number.isFinite(Number(it.salarioBaseMes))
+            ? Math.round(Number(it.salarioBaseMes) * 100) / 100
+            : null,
+          servicosDet,
+          bonificacoes,
+          penalizacoes,
+          totalServicos,
+          totalBonif,
+          totalPenal
+        };
+        const k = `${ym}|${nif}`;
+        autoMap[k] = entry;
+        savedMap[k] = entry;
+      });
+
+      const nextCfgObj = Object.assign({}, normalizeGlobalCfg(curRawCfg), { _autoAjustes: autoMap });
+      if (curRawCfg._autosLiberados) nextCfgObj._autosLiberados = curRawCfg._autosLiberados;
+      if (curRawCfg._finEmpresa) nextCfgObj._finEmpresa = curRawCfg._finEmpresa;
+      const packed = packSaltAndCfg('', nextCfgObj);
+      if (existing.length) {
+        const r = await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+          method: 'PATCH', headers, body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message);
+      } else {
+        const r = await notionFetch('https://api.notion.com/v1/pages', {
+          method: 'POST', headers, body: JSON.stringify({
+            parent: { database_id: DB_USERS },
+            properties: {
+              Nome: title('Configuracao Global Sistema'),
+              NIF: txt('CFG-GLOBAL'),
+              Perfil: sel('escritorio'),
+              Ativo: chk(false),
+              Salt: txt(packed),
+              Hash: txt('')
+            }
+          })
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message);
+      }
+      return res.status(200).json({ ok: true, savedMap });
+    }
+
+    if (action === 'toggleAutoRelease') {
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem libertar autos para as equipas.' });
+      const ym = String(body.ym || '').trim();
+      const nif = String(body.nif || '').replace(/\D/g, '');
+      const released = Boolean(body.released);
+      if (!/^\d{4}-\d{2}$/.test(ym) || !/^\d{9}$/.test(nif)) {
+        return res.status(400).json({ error: 'Mês ou NIF inválidos.' });
+      }
+      const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: 'CFG-GLOBAL' } });
+      let curRawCfg = {};
+      if (existing.length) {
+        const parsedG = parseSaltAndCfg(getTxt(existing[0].properties.Salt));
+        if (parsedG.cfg && typeof parsedG.cfg === 'object') curRawCfg = parsedG.cfg;
+      }
+      const libMap = (curRawCfg._autosLiberados && typeof curRawCfg._autosLiberados === 'object')
+        ? Object.assign({}, curRawCfg._autosLiberados)
+        : {};
+      const key = `${ym}|${nif}`;
+      if (released) libMap[key] = true;
+      else delete libMap[key];
+
+      const nextCfgObj = Object.assign({}, normalizeGlobalCfg(curRawCfg), { _autosLiberados: libMap });
+      if (curRawCfg._autoAjustes) nextCfgObj._autoAjustes = curRawCfg._autoAjustes;
+      if (curRawCfg._finEmpresa) nextCfgObj._finEmpresa = curRawCfg._finEmpresa;
+      const packed = packSaltAndCfg('', nextCfgObj);
+      if (existing.length) {
+        await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+          method: 'PATCH', headers, body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
+        });
+      }
+      return res.status(200).json({ ok: true, key, released, autosLiberados: libMap });
+    }
+
+    if (action === 'saveFinEmpresa') {
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem gerir encargos da empresa.' });
+      const ym = String(body.ym || '').trim();
+      const items = Array.isArray(body.items) ? body.items : [];
+      if (!/^\d{4}-\d{2}$/.test(ym)) return res.status(400).json({ error: 'Mês inválido.' });
+      const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: 'CFG-GLOBAL' } });
+      let curRawCfg = {};
+      if (existing.length) {
+        const parsedG = parseSaltAndCfg(getTxt(existing[0].properties.Salt));
+        if (parsedG.cfg && typeof parsedG.cfg === 'object') curRawCfg = parsedG.cfg;
+      }
+      const finMap = (curRawCfg._finEmpresa && typeof curRawCfg._finEmpresa === 'object')
+        ? Object.assign({}, curRawCfg._finEmpresa)
+        : {};
+      finMap[ym] = items.map(it => ({
+        id: String(it.id || ('F' + Date.now())),
+        data: String(it.data || (ym + '-01')),
+        categoria: String(it.categoria || 'Despesas Aleatórias'),
+        desc: String(it.desc || ''),
+        valor: Math.round(Number(it.valor || 0) * 100) / 100,
+        recorrente: Boolean(it.recorrente)
+      }));
+      const nextCfgObj = Object.assign({}, normalizeGlobalCfg(curRawCfg), { _finEmpresa: finMap });
+      if (curRawCfg._autoAjustes) nextCfgObj._autoAjustes = curRawCfg._autoAjustes;
+      if (curRawCfg._autosLiberados) nextCfgObj._autosLiberados = curRawCfg._autosLiberados;
+      const packed = packSaltAndCfg('', nextCfgObj);
+      if (existing.length) {
+        await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+          method: 'PATCH', headers, body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
+        });
+      }
+      return res.status(200).json({ ok: true, items: finMap[ym] });
+    }
+
+    if (action === 'clearTeamMonth') {
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem excluir registos de equipas.' });
+      const ym = String(body.ym || '').trim();
+      const nif = String(body.nif || '').replace(/\D/g, '');
+      const emp = String(body.empreiteira || '').trim();
+      const clearAjuste = Boolean(body.clearAjuste);
+      if (!/^\d{4}-\d{2}$/.test(ym) || !/^\d{9}$/.test(nif)) {
+        return res.status(400).json({ error: 'Mês ou NIF inválidos.' });
+      }
+      if (emp && await isAutoClosed(ym, emp)) {
+        return res.status(403).json({ error: `O auto de ${ym} (${emp}) está fechado.` });
+      }
+
+      let archivedWos = 0;
+      const archivedPageIds = [];
+      let remainingWos = false;
+      if (body.clearWos !== false) {
+        const wPages = await queryAll(DB_WOS, { property: 'EquipaNIF', rich_text: { equals: nif } });
+        const targets = wPages.filter(p => getTxt(p.properties.Data).startsWith(ym));
+        const batch = targets.slice(0, 12);
+        remainingWos = targets.length > batch.length;
+        for (const p of batch) {
+          const r = await notionFetch(`https://api.notion.com/v1/pages/${p.id}`, {
+            method: 'PATCH', headers, body: JSON.stringify({ archived: true })
+          });
+          if (r.ok) {
+            archivedWos++;
+            archivedPageIds.push(p.id);
+          }
+        }
+      }
+
+      let clearedAjuste = false;
+      if (clearAjuste) {
+        const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: 'CFG-GLOBAL' } });
+        if (existing.length) {
+          const parsedG = parseSaltAndCfg(getTxt(existing[0].properties.Salt));
+          if (parsedG.cfg && typeof parsedG.cfg === 'object') {
+            const autoMap = Object.assign({}, parsedG.cfg._autoAjustes || {});
+            const libMap = Object.assign({}, parsedG.cfg._autosLiberados || {});
+            const k = `${ym}|${nif}`;
+            delete autoMap[k];
+            delete libMap[k];
+            const nextCfgObj = Object.assign({}, normalizeGlobalCfg(parsedG.cfg), {
+              _autoAjustes: autoMap,
+              _autosLiberados: libMap
+            });
+            if (parsedG.cfg._finEmpresa) nextCfgObj._finEmpresa = parsedG.cfg._finEmpresa;
+            const packed = packSaltAndCfg('', nextCfgObj);
+            await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+              method: 'PATCH', headers, body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
+            });
+            clearedAjuste = true;
+          }
+        }
+      }
+
+      return res.status(200).json({ ok: true, archivedWos, archivedPageIds, remainingWos, clearedAjuste });
+    }
+
+    if (action === 'dedupeWos') {
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem limpar duplicadas.' });
+      const ym = String(body.ym || '').trim();
+      const allPages = await queryAll(DB_WOS);
+      const byIdMap = new Map();
+      allPages.forEach(p => {
+        const dStr = getTxt(p.properties.Data);
+        if (ym && !dStr.startsWith(ym)) return;
+        const wid = getTitle(p.properties.ID).trim().toUpperCase();
+        if (!wid) return;
+        if (!byIdMap.has(wid)) byIdMap.set(wid, []);
+        byIdMap.get(wid).push(p);
+      });
+      const toArchive = [];
+      let remainingDuplicates = 0;
+      byIdMap.forEach(list => {
+        if (list.length <= 1) return;
+        list.sort((a, b) => {
+          const va = getChk(a.properties.Validada) ? 1 : 0;
+          const vb = getChk(b.properties.Validada) ? 1 : 0;
+          if (vb !== va) return vb - va;
+          return (b.last_edited_time || '').localeCompare(a.last_edited_time || '');
+        });
+        list.slice(1).forEach(dupPage => {
+          if (toArchive.length < 15) toArchive.push(dupPage);
+          else remainingDuplicates++;
+        });
+      });
+      const archivedPageIds = [];
+      for (const p of toArchive) {
+        const r = await notionFetch(`https://api.notion.com/v1/pages/${p.id}`, {
+          method: 'PATCH', headers, body: JSON.stringify({ archived: true })
+        });
+        if (r.ok) archivedPageIds.push(p.id);
+      }
+      return res.status(200).json({ ok: true, archivedCount: archivedPageIds.length, archivedPageIds, remainingDuplicates });
+    }
+
+    if (action === 'purgeOldWos') {
+      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem arquivar WOs antigas.' });
+      const months = Math.max(1, Math.min(24, Number(body.months || 5)));
+      const nowLisbonYm = getLisbonTimestamp().ts.slice(0, 7);
+      const [ny, nm] = nowLisbonYm.split('-').map(Number);
+      const cutDt = new Date(Date.UTC(ny, nm - 1 - months, 1));
+      const cutoffYm = `${cutDt.getUTCFullYear()}-${String(cutDt.getUTCMonth() + 1).padStart(2, '0')}`;
+      const allPages = await queryAll(DB_WOS);
+      const oldPages = allPages.filter(p => {
+        const dStr = getTxt(p.properties.Data);
+        return dStr && dStr.slice(0, 7) < cutoffYm;
+      });
+      const batch = oldPages.slice(0, 15);
+      const archivedPageIds = [];
+      for (const p of batch) {
+        const r = await notionFetch(`https://api.notion.com/v1/pages/${p.id}`, {
+          method: 'PATCH', headers, body: JSON.stringify({ archived: true })
+        });
+        if (r.ok) archivedPageIds.push(p.id);
+      }
+      const remainingOldCount = Math.max(0, oldPages.length - batch.length);
+      return res.status(200).json({ ok: true, cutoffYm, archivedCount: archivedPageIds.length, archivedPageIds, remainingOldCount });
     }
 
     if (action === 'saveTeamConfig') {
