@@ -755,6 +755,72 @@
   }
   .pl-row.total { background: var(--accent-soft); font-weight: 700; font-size: 14.5px; border: 1px solid var(--accent); }
 
+  /* Donut Estilo Leads-by-Channel Robusto · Produção das Equipas */
+  .prod-ref-card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+    padding: 20px 22px; box-shadow: var(--shadow-sm);
+    display: flex; flex-direction: column; justify-content: flex-start; gap: 18px;
+  }
+  .prod-ref-head {
+    display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: space-between;
+  }
+  .prod-ref-grid {
+    display: grid; gap: 18px; grid-template-columns: 190px minmax(0, 1fr); align-items: center;
+  }
+  @media (max-width: 720px) {
+    .prod-ref-grid { grid-template-columns: 1fr; justify-items: center; }
+  }
+  .prod-ref-legend {
+    display: grid; gap: 6px; align-content: center; width: 100%; max-height: 290px; overflow-y: auto;
+  }
+  .prod-ref-leg-item {
+    display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px;
+    background: transparent; border: 1px solid transparent; color: var(--muted);
+    font-size: 12px; cursor: pointer; text-align: left; width: 100%;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+  .prod-ref-leg-item:hover { background: var(--surface-2); color: var(--fg); }
+  .prod-ref-leg-item.active {
+    background: var(--accent-soft); border-color: var(--accent); color: var(--fg); font-weight: 700;
+  }
+  .prod-ref-leg-item.dimmed { opacity: 0.42; }
+  .prod-ref-dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
+  .prod-ref-donut-area {
+    display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap;
+    padding: 8px 0;
+  }
+  .prod-ref-svg-wrap { position: relative; width: 204px; height: 204px; flex-shrink: 0; }
+  .prod-ref-svg { width: 204px; height: 204px; overflow: visible; display: block; }
+  .prod-ref-slice {
+    cursor: pointer; transition: transform 0.22s ease, opacity 0.2s ease, filter 0.2s ease;
+    transform-origin: 102px 102px;
+  }
+  .prod-ref-slice:hover, .prod-ref-slice.active { filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35)); }
+  .prod-ref-slice.dimmed { opacity: 0.35; }
+  .prod-ref-center {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 102px; height: 102px; border-radius: 999px;
+    background: var(--surface-solid); border: 1px solid var(--line);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 8px; pointer-events: none;
+  }
+  .prod-ref-center .pr-lbl { font-size: 11px; color: var(--muted); font-weight: 600; line-height: 1.2; }
+  .prod-ref-center .pr-val { font: 700 17px/1.15 var(--font-head); color: var(--fg); font-variant-numeric: tabular-nums; margin-top: 3px; }
+  .prod-ref-center .pr-sub { font-size: 10.5px; color: var(--accent-ink); font-weight: 600; margin-top: 3px; max-width: 90px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prod-ref-callout {
+    display: flex; align-items: center; gap: 8px; min-width: 120px; max-width: 195px;
+  }
+  .prod-ref-callout-line {
+    display: flex; align-items: center; flex: 1; min-width: 26px;
+  }
+  .prod-ref-callout-line i {
+    width: 7px; height: 7px; border-radius: 999px; background: var(--accent); flex-shrink: 0;
+  }
+  .prod-ref-callout-line span {
+    flex: 1; height: 1px; border-top: 1px dashed var(--line-strong);
+  }
+  .rank-item.prod-selected { border-color: var(--accent); background: var(--accent-soft); }
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -1474,15 +1540,17 @@
     try { j = rawText ? JSON.parse(rawText) : {}; }
     catch (parseErr) { j = { error: rawText || ('Erro HTTP ' + r.status) }; }
     if (r.status === 401 && action !== 'login' && action !== 'firstAccess') {
-      if (action === 'bootstrap' && S.user) {
-        throw new Error(j.error || 'Sessão a aguardar validação.');
+      if (action === 'bootstrap') {
+        throw new Error((j.error || 'Sessão inválida ou expirada.') + ' [HTTP 401]');
       }
       sair();
-      throw new Error(j.error || 'Sessão expirada. Inicie sessão novamente.');
+      throw new Error((j.error || 'Sessão expirada. Inicie sessão novamente.') + ' [HTTP 401]');
     }
     if (!r.ok || !j.ok) {
-      const err = new Error(j.error || 'Erro de comunicação com o servidor.');
+      const baseMsg = j.error || ('Erro de comunicação com o servidor (HTTP ' + r.status + ').');
+      const err = new Error(j.error ? (baseMsg + ' [HTTP ' + r.status + ']') : baseMsg);
       err.code = j.code;
+      err.status = r.status;
       throw err;
     }
     return j;
@@ -1670,6 +1738,7 @@
         inst_1p: numOr(v.inst_1p, g.valoresPadrao.inst_1p),
         sup_add: numOr(v.sup_add, g.valoresPadrao.sup_add)
       },
+      acrescimoHorario: Boolean(r.acrescimoHorario !== undefined ? r.acrescimoHorario : false),
       bonusValor: false,
       metaCustom: Boolean(r.metaCustom),
       metaDia: numOr(r.metaDia, 0),
@@ -1767,8 +1836,8 @@
     if (!w || w.estado !== 'concluida') return { previsto: 0, validado: 0, efetivo: 0 };
     const cfg = cfgOverride || getTeamCfg(w.equipa);
     const base = (cfg.valores && cfg.valores[w.tipo] != null) ? Number(cfg.valores[w.tipo]) : (S.globalCfg.valoresPadrao[w.tipo] || 0);
-    // Equipas por valor fixo (€) não têm acréscimo de pós-horário nem de sábado
-    const previsto = round2(base);
+    const multHorario = cfg.acrescimoHorario ? analisarRegrasHorario(w.enviadoEm || (w.data + 'T10:00')).mult : 1;
+    const previsto = round2(base * multHorario);
     let validado = 0;
     if (faturavel(w)) {
       const fator = Number(w.pontos) > 0 ? (Number(w.validados || 0) / Number(w.pontos)) : 1;
@@ -1862,6 +1931,8 @@
     prodEmp: '',
     prodEq: '',
     prodDia: '',
+    prodDonutModo: 'producao',
+    prodSelNif: '',
     finHistMes: 'todos',
     finHistTipo: 'todos',
     cfgTempPct: {},
@@ -2828,7 +2899,7 @@
             }
             return '<strong>' + (faturavel(w) ? fmtPts(w.validados) : '–') + '</strong> / ' + fmtPts(w.pontos) + ' pts';
           })() + '</td>' +
-          '<td>' + (getTeamCfg(w.equipa).contrato === 'valor' ? '<span class="small muted">Valor fixo</span>' : (regra.bonusPct > 0 ? pill('info', regra.etiqueta) : '<span class="small muted">Normal</span>')) + '</td>' +
+          '<td>' + ((function(){ const _c = getTeamCfg(w.equipa); return _c.contrato === 'valor' && !_c.acrescimoHorario; })() ? '<span class="small muted">Valor fixo</span>' : (regra.bonusPct > 0 ? pill('info', regra.etiqueta) : '<span class="small muted">Normal</span>')) + '</td>' +
           '<td>' + estadoPill(w) + '</td></tr>';
       }).join('') + '</tbody></table>' +
       '<div class="row" style="justify-content:space-between;margin-top:14px"><span class="small muted">A mostrar ' + vis.length + ' de ' + f.length + ' WOs</span>' + (f.length > vis.length ? '<button type="button" class="btn sm" data-act="mais">Mostrar mais</button>' : '') + '</div>';
@@ -2852,7 +2923,7 @@
     let h = '<div class="panel" id="det-panel"><div class="panel-head"><h2><span class="mono">' + esc(w.id) + '</span> ' + estadoPill(w) + '</h2><button type="button" class="btn sm" data-act="fechar-det">Fechar</button></div>' +
       '<dl class="facts"><div><dt>Empreiteira</dt><dd>' + esc(woEmpreiteira(w)) + '</dd></div><div><dt>Serviço</dt><dd>' + esc((TIPOS[w.tipo] || TIPOS.inst_padrao).nome) + ' (' + fmtPts(calc.base) + ' pts)</dd></div><div><dt>Local</dt><dd>' + esc(w.local) + '</dd></div>' +
       '<div><dt>Data e Hora</dt><dd>' + esc(w.data.split('-').reverse().join('/')) + ' às ' + esc(tsRef.slice(11, 16)) + (w.fonteHora ? ' <span class="small muted">(' + esc(w.fonteHora) + ')</span>' : '') + '</dd></div>' +
-      '<div><dt>Regra Aplicada</dt><dd>' + (getTeamCfg(w.equipa).contrato === 'valor' ? pill('mut', 'Valor fixo (sem acréscimo horário)') : pill(calc.bonusPct > 0 ? 'info' : 'mut', calc.etiqueta)) + '</dd></div>' +
+      '<div><dt>Regra Aplicada</dt><dd>' + ((function(){ const _c = getTeamCfg(w.equipa); return _c.contrato === 'valor' && !_c.acrescimoHorario; })() ? pill('mut', 'Valor fixo (sem acréscimo horário)') : pill(calc.bonusPct > 0 ? 'info' : 'mut', calc.etiqueta)) + '</dd></div>' +
       '<div><dt>Equipa / Brigada</dt><dd>' + esc(eqNome(w.equipa)) + '</dd></div>' +
       '<div><dt>Valor na Brigada</dt><dd><strong>' + (function() {
         const mB = calcWoUnidadeEquipa(w, w.equipa);
@@ -4871,7 +4942,7 @@
           '<div class="field"><label>Instalação 1P (€)</label><input id="te-v1-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + cfg.valores.inst_1p + '"></div>' +
           '<div class="field"><label>Suporte / Adicional (€)</label><input id="te-vs-' + esc(u.nif) + '" type="number" step="0.5" min="0" value="' + cfg.valores.sup_add + '"></div>' +
           '</div>' +
-          '<div class="small muted">Contrato por Valor Fixo (€): sem acréscimo de Pós-Horário (+25%) nem de Sábado (+50%).</div>' +
+          '<label class="row small" style="cursor:pointer;color:var(--fg)"><input id="te-acrescimo-hora-' + esc(u.nif) + '" type="checkbox" style="min-height:18px;width:18px"' + (cfg.acrescimoHorario ? ' checked' : '') + '> Contabilizar acréscimos de horário (Pós-Horário +25% e Sábado +50%)</label>' +
           '</div>' +
 
           '<div class="cfg-box">' +
@@ -5530,7 +5601,7 @@
         : 'Pontuação prevista: <strong>' + fmtPts(ev.pontos) + ' pts</strong>';
       el.innerHTML = '<div class="panel" style="display:grid;gap:14px">' +
         '<div class="msg ok" role="status"><strong>WO ' + esc(ev.id) + ' gravada no Notion com sucesso.</strong>' +
-        '<div class="small" style="margin-top:8px">Hora registada: <strong>' + esc(ev.ts.replace('T', ' ')) + '</strong> (' + esc(ev.fonteHora) + ') · Regra: <strong>' + esc(ev.etiqueta) + '</strong></div>' +
+        '<div class="small" style="margin-top:8px">Hora registada: <strong>' + esc(ev.ts.replace('T', ' ')) + '</strong> (' + esc(ev.fonteHora) + ')' + (ev.etiqueta ? (' · Regra: <strong>' + esc(ev.etiqueta) + '</strong>') : '') + '</div>' +
         '<div class="small" style="margin-top:4px">' + metricaTxt + ' (validada após conferência com o auto).</div></div>' +
         '<button type="button" class="btn pri lg block" data-act="outra-wo">Registar outra WO</button></div>';
       return;
@@ -5634,7 +5705,8 @@
       q.push(itemOffline); setOfflineQueue(q);
       if (!byId(w.id)) S.wos.push(itemOffline);
       n.enviando = false;
-      n.enviada = { id: w.id, ts: tsLocal, fonteHora: 'Telemóvel (Fila Offline)', etiqueta: calc.etiqueta, pontos: w.pontos };
+      const _cfgOff = getTeamCfg(user.nif); const isPtsOff = _cfgOff.contrato === 'pontos' || (_cfgOff.contrato === 'valor' && _cfgOff.acrescimoHorario);
+      n.enviada = { id: w.id, ts: tsLocal, fonteHora: 'Telemóvel (Fila Offline)', etiqueta: isPtsOff ? calc.etiqueta : '', pontos: w.pontos };
       setSyncMsg('Sem internet: WO ' + w.id + ' guardada na fila offline.', 'warn');
       renderNova();
     };
@@ -5659,7 +5731,8 @@
       if (n.evidencias && n.evidencias.length) { await saveEvidenciasWo(w.id, n.evidencias); w.evidenciasCount = n.evidencias.length; }
       if (!byId(w.id)) S.wos.push(w);
       n.enviando = false;
-      n.enviada = { id: w.id, ts: finalTs, fonteHora: w.fonteHora, etiqueta: finalCalc.etiqueta, pontos: w.pontos };
+      const _cfgOn = getTeamCfg(user.nif); const isPtsOn = _cfgOn.contrato === 'pontos' || (_cfgOn.contrato === 'valor' && _cfgOn.acrescimoHorario);
+      n.enviada = { id: w.id, ts: finalTs, fonteHora: w.fonteHora, etiqueta: isPtsOn ? finalCalc.etiqueta : '', pontos: w.pontos };
       renderNova();
     } catch (err) {
       if (err.message && (err.message.includes('Failed to fetch') || err.message.includes('NetworkError'))) return guardarOffline();
@@ -6101,7 +6174,7 @@
         '<div class="kpi-glass green"><div class="kpi-g-top"><span class="kpi-g-lbl">Principal Motivo</span></div><div class="kpi-g-val" style="font-size:15px;line-height:1.25">' + esc(rankMot[0] ? rankMot[0].desc.slice(0, 48) : 'Nenhum') + '</div><div class="kpi-g-foot"><span>' + (rankMot[0] ? ('-' + fmtEur(rankMot[0].total)) : '—') + '</span></div></div>' +
       '</div>' +
 
-      '<div class="cols">' +
+      '<div class="cols" style="align-items:start">' +
         '<div class="panel"><div class="panel-head"><h2>Ranking · Equipas Mais Penalizadas</h2></div>' +
         (rankEq.length
           ? '<div class="stack" style="gap:14px">' + rankEq.map(g =>
@@ -6135,6 +6208,8 @@
     const per = S.prodPeriodo || 'diario';
     const empFil = S.prodEmp || '';
     const eqFil = S.prodEq || '';
+    const donutModo = S.prodDonutModo || 'producao';
+    const selNif = S.prodSelNif || '';
     const hojeIso = agoraTs().slice(0, 10);
     const ymAtual = S.mes || hojeIso.slice(0, 7);
     const diaRef = (S.prodDia && /^\d{4}-\d{2}-\d{2}$/.test(S.prodDia)) ? S.prodDia : hojeIso;
@@ -6180,88 +6255,163 @@
     const taxaGeral = (totalConclPer + totalInsucPer) > 0 ? ((totalConclPer / (totalConclPer + totalInsucPer)) * 100) : null;
     const perLbl = per === 'diario' ? ('Dia ' + diaRef.split('-').reverse().join('/')) : per === 'semanal' ? ('Semana (' + fmtData(segAtual) + ' a ' + fmtData(domAtual) + ')') : mesLabel(ymAtual);
 
-    // 1. Série temporal dinâmica (SVG com área + barras de WOs + pontos clicáveis)
-    const nifsAtivos = new Set(allEqs.map(u => u.nif));
-    const wosEscopo = S.wos.filter(w => nifsAtivos.has(w.equipa) || nifsAtivos.has(w.registadoPor));
+    // Gráfico Circular fiel ao estilo da imagem de referência (anel espesso, fatia destacada/afastada, legenda com % à esquerda, total no centro e chamada lateral)
+    const PALETTE = ['#8B7CF6', '#3FD6A0', '#F5A642', '#F25C7A', '#5AA2EE', '#E8772E', '#36CFC9', '#C084FC'];
+    const slicesSorted = linhas
+      .map((x, idx) => {
+        const val = donutModo === 'wos'
+          ? x.wosQtd
+          : donutModo === 'taxa'
+            ? Math.max(0, Number(x.taxaNum || 0))
+            : Math.max(0, Number(x.prodEfetiva || 0));
+        const color = x.alertaAcima16 ? '#F25C7A' : PALETTE[idx % PALETTE.length];
+        const metricTxt = donutModo === 'wos'
+          ? (x.wosQtd + ' WOs')
+          : donutModo === 'taxa'
+            ? (x.taxaNum != null ? (x.taxaNum.toFixed(1).replace('.', ',') + '%') : '—')
+            : fmtUnid(x.prodEfetiva, x.modo);
+        return {
+          nif: x.e.nif,
+          nome: x.e.nome,
+          emp: x.e.empreiteira || '–',
+          val,
+          metricTxt,
+          wosQtd: x.wosQtd,
+          concl: x.concl,
+          insuc: x.insuc,
+          pctMeta: x.pctMeta,
+          alertaAcima16: x.alertaAcima16,
+          color
+        };
+      })
+      .sort((a, b) => b.val - a.val || b.wosQtd - a.wosQtd);
 
-    let series = [];
-    if (per === 'diario') {
-      for (let i = 9; i >= 0; i--) {
-        const dIso = shiftDateIso(diaRef, -i);
-        const wd = wosEscopo.filter(w => w.data === dIso);
-        const okD = wd.filter(w => w.estado === 'concluida').length;
-        const nokD = wd.filter(w => w.estado === 'insucesso').length;
-        const valD = round2(wd.reduce((s, w) => s + calcWoUnidadeEquipa(w, w.equipa).efetivo, 0));
-        const txD = (okD + nokD) > 0 ? Math.round((okD / (okD + nokD)) * 100) : 0;
-        series.push({ key: dIso, lbl: dIso === hojeIso ? 'Hoje' : fmtData(dIso), wos: wd.length, ok: okD, nok: nokD, val: valD, tx: txD, active: dIso === diaRef, clickAct: 'prod-sel-dia' });
-      }
-    } else if (per === 'semanal') {
-      for (let i = 0; i < 7; i++) {
-        const dIso = shiftDateIso(segAtual, i);
-        const [y, m, d] = dIso.split('-').map(Number);
-        const wd = wosEscopo.filter(w => w.data === dIso);
-        const okD = wd.filter(w => w.estado === 'concluida').length;
-        const nokD = wd.filter(w => w.estado === 'insucesso').length;
-        const valD = round2(wd.reduce((s, w) => s + calcWoUnidadeEquipa(w, w.equipa).efetivo, 0));
-        const txD = (okD + nokD) > 0 ? Math.round((okD / (okD + nokD)) * 100) : 0;
-        series.push({ key: dIso, lbl: DIAS_CURTOS[new Date(y, m - 1, d).getDay()] + ' ' + dIso.slice(8, 10), wos: wd.length, ok: okD, nok: nokD, val: valD, tx: txD, active: dIso === diaRef, clickAct: 'prod-sel-dia' });
-      }
-    } else {
-      for (let i = 5; i >= 0; i--) {
-        const ym = shiftMonthIso(ymAtual, -i);
-        const wm = wosEscopo.filter(w => (w.data || '').startsWith(ym));
-        const okM = wm.filter(w => w.estado === 'concluida').length;
-        const nokM = wm.filter(w => w.estado === 'insucesso').length;
-        const valM = round2(wm.reduce((s, w) => s + calcWoUnidadeEquipa(w, w.equipa).efetivo, 0));
-        const txM = (okM + nokM) > 0 ? Math.round((okM / (okM + nokM)) * 100) : 0;
-        const lblM = MESES[Number(ym.slice(5, 7)) - 1].slice(0, 3) + '/' + ym.slice(2, 4);
-        series.push({ key: ym, lbl: lblM, wos: wm.length, ok: okM, nok: nokM, val: valM, tx: txM, active: ym === ymAtual, clickAct: 'sel-fin-mes' });
-      }
+    const activeSlices = slicesSorted.filter(s => s.val > 0);
+    const totalSliceVal = activeSlices.reduce((s, x) => s + x.val, 0);
+    const cx = 102, cy = 102, rOuter = 84, rInner = 46;
+
+    const polarPt = (radius, angleDeg) => {
+      const rad = ((angleDeg - 90) * Math.PI) / 180;
+      return [round2(cx + radius * Math.cos(rad)), round2(cy + radius * Math.sin(rad))];
+    };
+
+    const makeDonutWedge = (startDeg, endDeg) => {
+      const span = Math.min(359.99, Math.max(0.5, endDeg - startDeg));
+      const fEnd = startDeg + span;
+      const largeArc = span > 180 ? 1 : 0;
+      const [ox1, oy1] = polarPt(rOuter, startDeg);
+      const [ox2, oy2] = polarPt(rOuter, fEnd);
+      const [ix2, iy2] = polarPt(rInner, fEnd);
+      const [ix1, iy1] = polarPt(rInner, startDeg);
+      return 'M ' + ox1 + ' ' + oy1 +
+        ' A ' + rOuter + ' ' + rOuter + ' 0 ' + largeArc + ' 1 ' + ox2 + ' ' + oy2 +
+        ' L ' + ix2 + ' ' + iy2 +
+        ' A ' + rInner + ' ' + rInner + ' 0 ' + largeArc + ' 0 ' + ix1 + ' ' + iy1 + ' Z';
+    };
+
+    // Destaca a equipa selecionada ou, se nenhuma selecionada, a fatia mais pequena/destaque lateral ao estilo do exemplo
+    const highlightNif = selNif || (activeSlices.length > 1 ? activeSlices[activeSlices.length - 1].nif : (activeSlices[0] ? activeSlices[0].nif : ''));
+    const highlightedSlice = slicesSorted.find(s => s.nif === highlightNif) || activeSlices[0] || null;
+
+    let accDeg = 0;
+    let wedgesSvg = '<circle cx="' + cx + '" cy="' + cy + '" r="' + round2((rOuter + rInner) / 2) + '" fill="none" stroke="var(--surface-2)" stroke-width="' + (rOuter - rInner) + '"></circle>';
+
+    if (totalSliceVal > 0) {
+      activeSlices.forEach(sl => {
+        const pctShare = Math.round((sl.val / totalSliceVal) * 100);
+        sl.pctShare = pctShare;
+        const sweep = (sl.val / totalSliceVal) * 360;
+        const sDeg = accDeg + 1;
+        const eDeg = accDeg + sweep - 1;
+        const midRad = (((accDeg + sweep / 2) - 90) * Math.PI) / 180;
+        const isPopped = (selNif ? selNif === sl.nif : (highlightedSlice && highlightedSlice.nif === sl.nif && activeSlices.length > 1));
+        const shift = isPopped ? 9 : 0;
+        const dx = round2(Math.cos(midRad) * shift);
+        const dy = round2(Math.sin(midRad) * shift);
+        const isAct = selNif === sl.nif;
+        const isDim = Boolean(selNif && !isAct);
+        const dPath = eDeg > sDeg ? makeDonutWedge(sDeg, eDeg) : makeDonutWedge(accDeg, accDeg + Math.max(2, sweep));
+        wedgesSvg += '<path class="prod-ref-slice' + (isAct ? ' active' : '') + (isDim ? ' dimmed' : '') + '" ' +
+          'data-act="prod-toggle-eq" data-nif="' + esc(sl.nif) + '" ' +
+          'd="' + dPath + '" fill="' + sl.color + '" ' +
+          'transform="translate(' + dx + ',' + dy + ')">' +
+          '<title>' + esc(sl.nome + ' · ' + sl.metricTxt + ' (' + pctShare + '%)') + '</title></path>';
+        accDeg += sweep;
+      });
     }
 
-    const maxWosSer = Math.max(1, ...series.map(s => s.wos));
-    const svgW = 680, svgH = 190, padL = 34, padR = 16, padT = 20, padB = 28;
-    const plotW = svgW - padL - padR;
-    const plotH = svgH - padT - padB;
-    const stepX = series.length > 1 ? plotW / (series.length - 1) : plotW / 2;
-
-    const ptsCoords = series.map((s, idx) => {
-      const x = series.length > 1 ? round2(padL + idx * stepX) : round2(padL + plotW / 2);
-      const yWos = round2(padT + plotH - (s.wos / maxWosSer) * plotH);
-      const yTx = round2(padT + plotH - (Math.min(100, s.tx) / 100) * plotH);
-      return Object.assign({}, s, { x, yWos, yTx });
+    slicesSorted.forEach(sl => {
+      if (sl.pctShare == null) {
+        sl.pctShare = totalSliceVal > 0 ? Math.round((sl.val / totalSliceVal) * 100) : 0;
+      }
     });
 
-    const lineWosPath = ptsCoords.map((p, i) => (i === 0 ? 'M' : 'L') + p.x + ',' + p.yWos).join(' ');
-    const areaWosPath = ptsCoords.length
-      ? lineWosPath + ' L' + ptsCoords[ptsCoords.length - 1].x + ',' + (padT + plotH) + ' L' + ptsCoords[0].x + ',' + (padT + plotH) + ' Z'
+    const totalProdEur = round2(linhas.reduce((s, x) => s + Number(x.prodEfetiva || 0), 0));
+    const centerLabelTxt = selNif && highlightedSlice
+      ? highlightedSlice.nome
+      : (donutModo === 'wos' ? 'Total WOs' : donutModo === 'taxa' ? 'Taxa Geral' : 'Total');
+    const centerBigTxt = selNif && highlightedSlice
+      ? highlightedSlice.metricTxt
+      : (donutModo === 'wos'
+          ? String(totalWosPer)
+          : donutModo === 'taxa'
+            ? (taxaGeral != null ? (taxaGeral.toFixed(1).replace('.', ',') + '%') : '—')
+            : fmtEur(totalProdEur));
+    const centerSubTxt = selNif && highlightedSlice
+      ? (highlightedSlice.wosQtd + ' WOs · ' + highlightedSlice.pctMeta + '% meta')
+      : (totalWosPer + ' WOs · ' + linhas.length + ' equipas');
+
+    const legendHtml = slicesSorted.map(sl => {
+      const isAct = selNif === sl.nif;
+      const isDim = Boolean(selNif && !isAct);
+      return '<button type="button" class="prod-ref-leg-item' + (isAct ? ' active' : '') + (isDim ? ' dimmed' : '') + '" ' +
+        'data-act="prod-toggle-eq" data-nif="' + esc(sl.nif) + '" title="' + esc(sl.nome + ' · ' + sl.metricTxt) + '">' +
+        '<span class="prod-ref-dot" style="background:' + sl.color + '"></span>' +
+        '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(sl.nome) + ' <strong>(' + sl.pctShare + '%)</strong></span>' +
+        '</button>';
+    }).join('');
+
+    const calloutHtml = highlightedSlice
+      ? '<div class="prod-ref-callout">' +
+          '<div class="prod-ref-callout-line"><i style="background:' + highlightedSlice.color + '"></i><span></span></div>' +
+          '<div>' +
+            '<div style="font-weight:700;font-size:13px;line-height:1.25">' + esc(highlightedSlice.nome) + ' (' + highlightedSlice.pctShare + '%)</div>' +
+            '<div class="small muted">' + esc(highlightedSlice.metricTxt) + ' · ' + highlightedSlice.wosQtd + ' WOs</div>' +
+            (highlightedSlice.alertaAcima16 ? '<div style="margin-top:4px">' + pill('warn', 'Alerta > 16%') + '</div>' : '') +
+          '</div>' +
+        '</div>'
       : '';
-    const lineTxPath = ptsCoords.map((p, i) => (i === 0 ? 'M' : 'L') + p.x + ',' + p.yTx).join(' ');
-    const y16Line = round2(padT + plotH - (16 / 100) * plotH);
 
-    const svgTrendHtml =
-      '<div style="overflow-x:auto">' +
-      '<svg viewBox="0 0 ' + svgW + ' ' + svgH + '" style="width:100%;min-width:460px;height:auto;display:block" role="img" aria-label="Evolução de WOs e taxa de sucesso">' +
-      '<defs><linearGradient id="prodAreaGrad" x1="0" y1="0" x2="0" y2="1">' +
-      '<stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0.01"/>' +
-      '</linearGradient></defs>' +
-      '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (svgW - padR) + '" y2="' + (padT + plotH) + '" stroke="var(--line)" stroke-width="1"/>' +
-      '<line x1="' + padL + '" y1="' + y16Line + '" x2="' + (svgW - padR) + '" y2="' + y16Line + '" stroke="var(--warn)" stroke-width="1.2" stroke-dasharray="4,4"/>' +
-      '<text x="' + (svgW - padR - 4) + '" y="' + (y16Line - 4) + '" text-anchor="end" fill="var(--warn)" font-size="10" font-weight="700">Alerta 16%</text>' +
-      (areaWosPath ? '<path d="' + areaWosPath + '" fill="url(#prodAreaGrad)"/>' : '') +
-      (lineWosPath ? '<path d="' + lineWosPath + '" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' : '') +
-      (lineTxPath ? '<path d="' + lineTxPath + '" fill="none" stroke="var(--info)" stroke-width="2" stroke-dasharray="3,3" stroke-linecap="round"/>' : '') +
-      ptsCoords.map(p =>
-        '<g data-act="' + esc(p.clickAct) + '" data-dia="' + esc(p.key) + '" data-ym="' + esc(p.key) + '" style="cursor:pointer">' +
-        '<title>' + esc(p.lbl + ': ' + p.wos + ' WOs (' + p.ok + ' sucesso, ' + p.nok + ' insuc.) · Taxa ' + p.tx + '%') + '</title>' +
-        '<circle cx="' + p.x + '" cy="' + p.yWos + '" r="' + (p.active ? '6' : '4.5') + '" fill="' + (p.active ? 'var(--accent)' : 'var(--surface-solid)') + '" stroke="var(--accent)" stroke-width="2.2"/>' +
-        '<text x="' + p.x + '" y="' + Math.max(12, p.yWos - 8) + '" text-anchor="middle" fill="var(--fg)" font-size="10.5" font-weight="700">' + p.wos + '</text>' +
-        '<text x="' + p.x + '" y="' + (svgH - 8) + '" text-anchor="middle" fill="' + (p.active ? 'var(--accent-ink)' : 'var(--muted)') + '" font-size="10.5" font-weight="' + (p.active ? '700' : '600') + '">' + esc(p.lbl) + '</text>' +
-        '</g>'
-      ).join('') +
-      '</svg></div>';
+    const donutCardHtml =
+      '<div class="prod-ref-card">' +
+        '<div class="prod-ref-head">' +
+          '<div><h2>Produção por Equipa · Círculo</h2><span class="small muted">' + esc(perLbl) + ' · Clique numa fatia ou equipa para focar</span></div>' +
+          '<div class="row" style="gap:6px">' +
+            (selNif ? '<button type="button" class="btn sm" data-act="prod-clear-eq">Limpar foco</button>' : '') +
+            '<select id="prod-donut-modo-sel" aria-label="Métrica do gráfico circular" style="min-height:32px;padding:4px 10px;font-size:12.5px">' +
+              '<option value="producao"' + (donutModo === 'producao' ? ' selected' : '') + '>Produção (€ / pts)</option>' +
+              '<option value="wos"' + (donutModo === 'wos' ? ' selected' : '') + '>WOs Lançadas</option>' +
+              '<option value="taxa"' + (donutModo === 'taxa' ? ' selected' : '') + '>Taxa de Sucesso (%)</option>' +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        '<div class="prod-ref-grid">' +
+          '<div class="prod-ref-legend">' + (legendHtml || '<p class="empty">Sem equipas.</p>') + '</div>' +
+          '<div class="prod-ref-donut-area">' +
+            '<div class="prod-ref-svg-wrap">' +
+              '<svg class="prod-ref-svg" viewBox="0 0 204 204" role="img" aria-label="Gráfico circular da produção das equipas">' + wedgesSvg + '</svg>' +
+              '<div class="prod-ref-center">' +
+                '<span class="pr-lbl">' + esc(centerLabelTxt) + '</span>' +
+                '<strong class="pr-val">' + esc(centerBigTxt) + '</strong>' +
+                '<span class="pr-sub">' + esc(centerSubTxt) + '</span>' +
+              '</div>' +
+            '</div>' +
+            calloutHtml +
+          '</div>' +
+        '</div>' +
+      '</div>';
 
-    // 2. Gráfico comparativo rico por equipa (mostra barra segmentada Sucesso vs Insucesso + valor/pontos + alerta > 16%)
+    // Barras comparativas por equipa com Sucesso vs Insucesso e alerta > 16%
     const chartSorted = linhas.slice().sort((a, b) => b.prodEfetiva - a.prodEfetiva || b.wosQtd - a.wosQtd);
     const maxProd = Math.max(1, ...chartSorted.map(x => x.prodEfetiva));
 
@@ -6272,7 +6422,8 @@
           const okShare = totalC > 0 ? Math.round((x.concl / totalC) * 100) : 0;
           const nokShare = totalC > 0 ? (100 - okShare) : 0;
           const taxaTxt = x.taxaNum != null ? (x.taxaNum.toFixed(1).replace('.', ',') + '%') : '—';
-          return '<div class="rank-item' + (x.alertaAcima16 ? ' open' : '') + '">' +
+          const isSel = selNif === x.e.nif;
+          return '<div class="rank-item clickable' + (isSel ? ' prod-selected' : (x.alertaAcima16 ? ' open' : '')) + '" data-act="prod-toggle-eq" data-nif="' + esc(x.e.nif) + '" title="Clique para destacar no gráfico circular">' +
             '<div class="rank-head">' +
               '<span class="rank-name"><strong>' + esc(x.e.nome) + '</strong> <span class="muted small">· ' + esc(x.e.empreiteira || '–') + ' · ' + x.wosQtd + ' WOs (' + x.concl + ' ok / ' + x.insuc + ' insuc.)</span></span>' +
               '<span class="row" style="gap:8px">' +
@@ -6297,7 +6448,7 @@
     el.innerHTML =
       '<div class="panel" style="padding:16px 20px">' +
         '<div class="toolbar" style="justify-content:space-between;align-items:center">' +
-          '<div><h2>Produção das Equipas · ' + esc(perLbl) + '</h2><span class="small muted">Gráfico dinâmico diário, semanal e mensal com taxa de sucesso e alerta acima de 16%.</span></div>' +
+          '<div><h2>Produção das Equipas · ' + esc(perLbl) + '</h2><span class="small muted">Gráfico circular dinâmico diário, semanal e mensal com taxa de sucesso e alerta acima de 16%.</span></div>' +
           '<div class="row">' +
             '<div class="seg-tabs" role="tablist">' +
               '<button type="button" class="seg-btn' + (per === 'diario' ? ' on' : '') + '" data-act="prod-per" data-per="diario">Diário</button>' +
@@ -6332,19 +6483,17 @@
       '</div>' +
 
       '<div class="cols">' +
+        donutCardHtml +
         '<div class="panel"><div class="panel-head"><div><h2>Produção por Equipa</h2><span class="small muted">Sucesso vs Insucesso · ' + esc(perLbl) + '</span></div></div>' + eqChartHtml + '</div>' +
-        '<div class="panel"><div class="panel-head"><div><h2>Evolução &amp; Taxa de Sucesso</h2><span class="small muted">Clique num ponto para selecionar</span></div></div>' +
-          '<div class="gbar-legend"><span><i style="background:var(--accent)"></i>WOs lançadas</span><span><i style="background:var(--info)"></i>Taxa sucesso (%)</span><span><i style="background:var(--warn)"></i>Limiar 16%</span></div>' +
-          svgTrendHtml +
-        '</div>' +
       '</div>' +
 
       '<div class="panel"><div class="panel-head"><h2>Detalhe por Equipa · Produção &amp; Taxa de Sucesso</h2></div>' +
         '<div class="tw"><table><thead><tr><th>Equipa</th><th>Empreiteira</th><th class="n">WOs</th><th class="n">Sucesso / Insuc.</th><th class="n">Produção</th><th class="n">Taxa Sucesso</th><th>Alerta &gt; 16%</th></tr></thead><tbody>' +
         (linhas.length ? linhas.map(x => {
           const taxaFmt = x.taxaNum != null ? (x.taxaNum.toFixed(1).replace('.', ',') + '%') : '—';
-          return '<tr>' +
-            '<td><strong>' + esc(x.e.nome) + '</strong></td>' +
+          const isSel = selNif === x.e.nif;
+          return '<tr class="' + (isSel ? 'sel' : '') + '">' +
+            '<td><button type="button" class="linkbtn" data-act="prod-toggle-eq" data-nif="' + esc(x.e.nif) + '"><strong>' + esc(x.e.nome) + '</strong></button></td>' +
             '<td>' + esc(x.e.empreiteira || '–') + '</td>' +
             '<td class="n">' + x.wosQtd + '</td>' +
             '<td class="n">' + x.concl + ' / ' + x.insuc + '</td>' +
@@ -6356,10 +6505,9 @@
         '</tbody></table></div></div>';
 
     if ($('#prod-emp-sel')) $('#prod-emp-sel').addEventListener('change', e => { S.prodEmp = e.target.value; renderProducaoEquipas(); });
-    if ($('#prod-eq-sel')) $('#prod-eq-sel').addEventListener('change', e => { S.prodEq = e.target.value; renderProducaoEquipas(); });
+    if ($('#prod-eq-sel')) $('#prod-eq-sel').addEventListener('change', e => { S.prodEq = e.target.value; S.prodSelNif = e.target.value || ''; renderProducaoEquipas(); });
     if ($('#prod-dia-in')) $('#prod-dia-in').addEventListener('change', e => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) { S.prodDia = e.target.value; renderProducaoEquipas(); } });
-  }
-ipas(); });
+    if ($('#prod-donut-modo-sel')) $('#prod-donut-modo-sel').addEventListener('change', e => { S.prodDonutModo = e.target.value || 'producao'; renderProducaoEquipas(); });
   }
 
   function renderAll() {
@@ -6472,21 +6620,27 @@ ipas(); });
   async function fazerLogin(ev) {
     ev.preventDefault();
     const nif = $('#l-nif').value.replace(/\D/g, ''), senha = $('#l-senha').value, out = $('#l-msg'), btn = $('#btn-entrar');
+    if (location.protocol === 'file:') {
+      return msgTxt(out, 'bad', 'Está a abrir o ficheiro localmente (file://). Abra o endereço publicado na Vercel (https://...) para autenticar.');
+    }
     if (!nifValido(nif) || !senha.trim()) return msgTxt(out, 'bad', 'Indique um NIF válido e a palavra-passe.');
     btn.disabled = true; msgTxt(out, 'info', 'A autenticar no servidor…');
     try {
       const res = await apiCall('login', { nif, senha: senha.trim() });
       setAuthToken(res.token); $('#l-senha').value = ''; out.innerHTML = '';
       entrar(res.user);
-      try { await sincronizarNotion(true); } catch (e) {}
+      try { await sincronizarNotion(true); } catch (syncErr) {
+        setSyncMsg('Sessão iniciada, mas falhou ao sincronizar dados: ' + (syncErr && syncErr.message ? syncErr.message : ''), 'warn');
+      }
     } catch (err) {
       const msgStr = String(err && err.message || 'Falha ao iniciar sessão.');
       const dica = msgStr.includes('Variáveis de ambiente')
         ? ' · Verifique NOTION_TOKEN, DB_USERS_ID, DB_WOS_ID e DB_EQUIP_ID na Vercel.'
-        : (msgStr.includes('404') || msgStr.includes('Unexpected token') || msgStr.includes('JSON')
+        : (msgStr.includes('404') || msgStr.includes('Unexpected token') || msgStr.includes('JSON') || msgStr.includes('Failed to fetch')
           ? ' · Verifique se o ficheiro /api/notion.js existe e fez deploy na Vercel.'
           : '');
-      msgTxt(out, err.code === 'NEEDS_PASSWORD' ? 'warn' : 'bad', msgStr + dica + ' (NIF: ' + nif + ')');
+      const extraInfo = (err && err.status) ? (' · Código HTTP ' + err.status) : '';
+      msgTxt(out, err.code === 'NEEDS_PASSWORD' ? 'warn' : 'bad', msgStr + extraInfo + dica + ' (NIF: ' + nif + ')');
     } finally { btn.disabled = false; }
   }
 
@@ -6559,6 +6713,13 @@ ipas(); });
     if (act === 'close-chart-drill') { S.chartDrill = null; return renderPainel(); }
     if (act === 'pen-per') { S.penPeriodo = el.dataset.per || 'mes'; return renderPenalizacoes(); }
     if (act === 'prod-per') { S.prodPeriodo = el.dataset.per || 'diario'; return renderProducaoEquipas(); }
+    if (act === 'prod-donut-modo') { S.prodDonutModo = el.dataset.modo || 'producao'; return renderProducaoEquipas(); }
+    if (act === 'prod-toggle-eq') {
+      const n = el.dataset.nif || '';
+      S.prodSelNif = (S.prodSelNif === n) ? '' : n;
+      return renderProducaoEquipas();
+    }
+    if (act === 'prod-clear-eq') { S.prodSelNif = ''; return renderProducaoEquipas(); }
     if (act === 'prod-sel-dia') { if (/^\d{4}-\d{2}-\d{2}$/.test(el.dataset.dia || '')) { S.prodDia = el.dataset.dia; renderProducaoEquipas(); } return; }
     if (act === 'add-cfg-pct') {
       const nif = el.dataset.nif;
@@ -7003,6 +7164,7 @@ ipas(); });
           inst_1p: parseFloat($('#te-v1-' + nif).value) || 0,
           sup_add: parseFloat($('#te-vs-' + nif).value) || 0
         },
+        acrescimoHorario: $('#te-acrescimo-hora-' + nif) ? Boolean($('#te-acrescimo-hora-' + nif).checked) : false,
         bonusValor: false,
         metaCustom,
         metaDia: metaCustom ? (parseFloat($('#te-mdia-' + nif).value) || 0) : 0,
