@@ -27,24 +27,17 @@ const DEFAULT_GLOBAL_CFG = {
     dupPontosMes: 550,
     dupValorDia: 225,
     dupValorMes: 4950
-  },
-  custosMensais: {},
-  despesasEquipas: {}
+  }
 };
-
-function round2(n) {
-  return Math.round(Number(n || 0) * 100) / 100;
-}
-
-function numOr(v, def) {
-  const n = Number(v);
-  return Number.isFinite(n) && n >= 0 ? round2(n) : def;
-}
 
 function normalizeGlobalCfg(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const vp = r.valoresPadrao && typeof r.valoresPadrao === 'object' ? r.valoresPadrao : {};
   const m = r.metas && typeof r.metas === 'object' ? r.metas : {};
+  const numOr = (v, def) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : def;
+  };
   return {
     valoresPadrao: {
       inst_padrao: numOr(vp.inst_padrao, DEFAULT_GLOBAL_CFG.valoresPadrao.inst_padrao),
@@ -65,9 +58,7 @@ function normalizeGlobalCfg(raw) {
       dupPontosMes: numOr(m.dupPontosMes, DEFAULT_GLOBAL_CFG.metas.dupPontosMes),
       dupValorDia: numOr(m.dupValorDia, DEFAULT_GLOBAL_CFG.metas.dupValorDia),
       dupValorMes: numOr(m.dupValorMes, DEFAULT_GLOBAL_CFG.metas.dupValorMes)
-    },
-    custosMensais: r.custosMensais && typeof r.custosMensais === 'object' ? r.custosMensais : {},
-    despesasEquipas: r.despesasEquipas && typeof r.despesasEquipas === 'object' ? r.despesasEquipas : {}
+    }
   };
 }
 
@@ -76,31 +67,32 @@ function normalizeTeamCfg(raw, globalCfg) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const v = r.valores && typeof r.valores === 'object' ? r.valores : {};
   const ap = r.autoParams && typeof r.autoParams === 'object' ? r.autoParams : {};
-
+  const numOr = (val, def) => {
+    const n = Number(val);
+    return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : def;
+  };
   const aliases = Array.isArray(r.aliases)
     ? Array.from(new Set(r.aliases.map(x => String(x || '').trim()).filter(Boolean))).slice(0, 20)
     : [];
-
   const codigosRegras = {};
   if (r.codigosRegras && typeof r.codigosRegras === 'object') {
-    Object.keys(r.codigosRegras).slice(0, 60).forEach(k => {
+    Object.keys(r.codigosRegras).slice(0, 45).forEach(k => {
       const val = r.codigosRegras[k];
       if (Array.isArray(val) && val.length >= 2) {
-        const mode = ['F', 'E', 'I'].includes(val[0]) ? val[0] : 'F';
-        codigosRegras[k] = [mode, Number.isFinite(Number(val[1])) ? round2(val[1]) : 0];
+        const mode = val[0] === 'F' || val[0] === 'E' || val[0] === 'I' ? val[0] : 'F';
+        const amt = Number(val[1]);
+        codigosRegras[k] = [mode, Number.isFinite(amt) ? Math.round(amt * 100) / 100 : 0];
       }
     });
   }
-
   const despesasPct = Array.isArray(r.despesasPct)
     ? r.despesasPct.slice(0, 15).map(x => ({
         desc: String((x && x.desc) || 'Encargo %').trim().slice(0, 50),
         pct: Math.min(100, numOr(x && x.pct, 0)),
-        base: x && x.base === 'empreiteira' ? 'empreiteira' : 'equipa',
-        impact: x && x.impact === 'equipa' ? 'equipa' : 'empresa'
+        base: (x && x.base === 'empreiteira') ? 'empreiteira' : 'equipa',
+        impact: (x && x.impact === 'equipa') ? 'equipa' : 'empresa'
       })).filter(x => x.pct > 0)
     : [];
-
   return {
     contrato: r.contrato === 'valor' ? 'valor' : r.contrato === 'fixo' ? 'fixo' : 'pontos',
     salarioFixo: numOr(r.salarioFixo, 0),
@@ -113,8 +105,10 @@ function normalizeTeamCfg(raw, globalCfg) {
       inst_1p: numOr(v.inst_1p, g.valoresPadrao.inst_1p),
       sup_add: numOr(v.sup_add, g.valoresPadrao.sup_add)
     },
-    acrescimoHorario: Boolean(r.acrescimoHorario),
-    bonusValor: false,
+    acrescimoHorario: Boolean(r.acrescimoHorario !== undefined ? r.acrescimoHorario : false),
+    pctAtivo: r.pctAtivo !== undefined ? Boolean(r.pctAtivo) : true,
+    pontosAtivo: r.pontosAtivo !== undefined ? Boolean(r.pontosAtivo) : true,
+    bonusValor: r.bonusValor !== undefined ? Boolean(r.bonusValor) : Boolean(g.bonusHorarioEmValor),
     metaCustom: Boolean(r.metaCustom),
     metaDia: numOr(r.metaDia, 0),
     metaMes: numOr(r.metaMes, 0),
@@ -323,22 +317,17 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  async function notionJson(url, opts, fallbackErr) {
-    const r = await notionFetch(url, opts);
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.message || fallbackErr || 'Erro na API do Notion.');
-    return j;
-  }
-
   async function queryAll(dbId, filter) {
     let results = [], cursor = undefined;
     do {
       const body = { page_size: 100 };
       if (filter) body.filter = filter;
       if (cursor) body.start_cursor = cursor;
-      const j = await notionJson(`https://api.notion.com/v1/databases/${dbId}/query`, {
+      const r = await notionFetch(`https://api.notion.com/v1/databases/${dbId}/query`, {
         method: 'POST', headers, body: JSON.stringify(body)
-      }, 'Erro ao consultar Notion');
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.message || 'Erro ao consultar Notion');
       results = results.concat(j.results || []);
       cursor = j.has_more ? j.next_cursor : undefined;
     } while (cursor);
@@ -359,6 +348,7 @@ module.exports = async function handler(req, res) {
     };
   }
 
+  /* ---------- Gestão de Autos Fechados (DB_FECHOS_ID ou fallback DB_USERS) ---------- */
   async function getClosedAutosMap() {
     if (DB_FECHOS) {
       const pages = await queryAll(DB_FECHOS, { property: 'Fechado', checkbox: { equals: true } });
@@ -384,8 +374,24 @@ module.exports = async function handler(req, res) {
 
   async function isAutoClosed(ym, empreiteira) {
     if (!ym || !empreiteira) return false;
-    const closedMap = await getClosedAutosMap();
-    return Boolean(closedMap[`${ym}|${empreiteira}`]);
+    const key = `${ym}|${empreiteira}`;
+    if (DB_FECHOS) {
+      const pages = await queryAll(DB_FECHOS, {
+        and: [
+          { property: 'ID', title: { equals: key } },
+          { property: 'Fechado', checkbox: { equals: true } }
+        ]
+      });
+      return pages.length > 0;
+    }
+    const pages = await queryAll(DB_USERS, {
+      and: [
+        { property: 'Perfil', select: { equals: 'config_auto' } },
+        { property: 'NIF', rich_text: { equals: key } },
+        { property: 'Ativo', checkbox: { equals: true } }
+      ]
+    });
+    return pages.length > 0;
   }
 
   async function getUserByNif(nif) {
@@ -426,6 +432,7 @@ module.exports = async function handler(req, res) {
 
     if (action === 'ping') return res.status(200).json({ ok: true });
 
+    /* ---------- 1. AÇÕES PÚBLICAS DE AUTENTICAÇÃO ---------- */
     if (action === 'login') {
       const nif = String(body.nif || '').replace(/\D/g, '');
       const senha = String(body.senha || '').trim();
@@ -436,10 +443,12 @@ module.exports = async function handler(req, res) {
       if (waitSec > 0) {
         return res.status(429).json({ error: `Demasiadas tentativas. Aguarde ${waitSec} segundos.` });
       }
+
       if (!/^\d{9}$/.test(nif) || !senha) {
         recordFailedAttempt(rlKey);
         return res.status(401).json({ error: 'NIF ou palavra-passe inválidos.' });
       }
+
       const u = await getUserByNif(nif);
       if (!u) {
         recordFailedAttempt(rlKey);
@@ -449,16 +458,19 @@ module.exports = async function handler(req, res) {
         recordFailedAttempt(rlKey);
         return res.status(403).json({ error: 'Utilizador desativado no Notion (campo Ativo desmarcado).' });
       }
+
       if (!u.hash || !u.hash.startsWith('scrypt:')) {
         return res.status(403).json({
           code: 'NEEDS_PASSWORD',
           error: 'Acesso ainda não ativado ou palavra-passe expirada. Utilize "Primeiro acesso? Criar palavra-passe".'
         });
       }
+
       if (!verifyPassword(senha, u.salt, u.hash)) {
         recordFailedAttempt(rlKey);
         return res.status(401).json({ error: 'NIF ou palavra-passe inválidos.' });
       }
+
       clearAttempts(rlKey);
       const token = signToken(
         { nif: u.nif, papel: u.papel, exp: Date.now() + 30 * 24 * 60 * 60 * 1000 },
@@ -477,15 +489,18 @@ module.exports = async function handler(req, res) {
       if (waitSec > 0) {
         return res.status(429).json({ error: `Demasiadas tentativas. Aguarde ${waitSec} segundos.` });
       }
+
       if (!/^\d{9}$/.test(nif) || senha.length < 8 || !/[A-Za-z]/.test(senha) || !/\d/.test(senha)) {
         recordFailedAttempt(rlKey);
         return res.status(400).json({ error: 'NIF inválido ou palavra-passe fraca (mínimo 8 caracteres com letras e números).' });
       }
+
       const u = await getUserByNif(nif);
       if (!u || !u.ativo) {
         recordFailedAttempt(rlKey);
         return res.status(403).json({ error: 'Não foi possível ativar o acesso. Confirme o NIF com o administrador.' });
       }
+
       if (u.hash && u.hash.startsWith('scrypt:')) {
         return res.status(409).json({ error: 'Este NIF já tem palavra-passe ativa. Utilize "Entrar".' });
       }
@@ -494,11 +509,13 @@ module.exports = async function handler(req, res) {
       const hash = hashPassword(senha, saltHex);
       const packedSalt = packSaltAndCfg(saltHex, u.teamCfg);
 
-      await notionJson(`https://api.notion.com/v1/pages/${u.pageId}`, {
+      const r = await notionFetch(`https://api.notion.com/v1/pages/${u.pageId}`, {
         method: 'PATCH',
         headers,
         body: JSON.stringify({ properties: { Salt: txt(packedSalt), Hash: txt(hash) } })
       });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.message);
 
       clearAttempts(rlKey);
       u.hash = hash;
@@ -510,6 +527,7 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ ok: true, token, user: sanitizeUser(u, DEFAULT_GLOBAL_CFG) });
     }
 
+    /* ---------- 2. VERIFICAÇÃO OBRIGATÓRIA DE SESSÃO (BEARER TOKEN) ---------- */
     const authHeader = req.headers.authorization || '';
     const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const session = verifyToken(bearer, AUTH_SECRET);
@@ -524,6 +542,7 @@ module.exports = async function handler(req, res) {
 
     const isAdmin = currentUser.papel === 'escritorio';
 
+    /* ---------- 3. AÇÕES AUTENTICADAS ---------- */
     if (action === 'bootstrap') {
       const [uPages, wPages, ePages, fechados] = await Promise.all([
         queryAll(DB_USERS),
@@ -534,29 +553,16 @@ module.exports = async function handler(req, res) {
 
       let globalCfg = normalizeGlobalCfg(null);
       const realUserPages = [];
-      const autoAjustes = {};
-      const finEmpresa = {};
-
       uPages.forEach(p => {
         const pr = p.properties;
         const nifVal = getTxt(pr.NIF);
-        const perfilVal = (getSel(pr.Perfil) || '').toLowerCase();
+        const perfilVal = getSel(pr.Perfil);
         if (nifVal === 'CFG-GLOBAL') {
           const parsedG = parseSaltAndCfg(getTxt(pr.Salt));
           if (parsedG.cfg) globalCfg = normalizeGlobalCfg(parsedG.cfg);
           return;
         }
-        if (perfilVal === 'config_auto') {
-          const z = getTxt(pr.Zona);
-          if (z.startsWith('AUTO_META_JSON:')) {
-            try {
-              const m = JSON.parse(z.slice('AUTO_META_JSON:'.length));
-              if (m && m.kind === 'auto_ajuste' && m.ym && m.nif) autoAjustes[`${m.ym}|${m.nif}`] = m.data || {};
-              else if (m && m.kind === 'fin_empresa' && m.ym) finEmpresa[m.ym] = Array.isArray(m.items) ? m.items : [];
-            } catch {}
-          }
-          return;
-        }
+        if (perfilVal === 'config_auto') return;
         if (!/^\d{9}$/.test(nifVal)) return;
         realUserPages.push(p);
       });
@@ -569,7 +575,7 @@ module.exports = async function handler(req, res) {
               pageId: p.id,
               nome: getTitle(pr.Nome),
               nif: getTxt(pr.NIF),
-              papel: (getSel(pr.Perfil) || 'tecnico').toLowerCase(),
+              papel: getSel(pr.Perfil) || 'tecnico',
               empreiteira: getSel(pr.Empreiteira),
               zona: getTxt(pr.Zona),
               ativo: getChk(pr.Ativo),
@@ -630,25 +636,33 @@ module.exports = async function handler(req, res) {
         users,
         wos,
         fechados,
-        globalCfg,
-        autoAjustes,
-        finEmpresa
+        globalCfg
       });
     }
 
     if (action === 'saveGlobalConfig') {
       if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem alterar parâmetros globais.' });
-      const cleanGlobal = normalizeGlobalCfg(body.globalCfg);
-      const packed = packSaltAndCfg('', cleanGlobal);
       const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: 'CFG-GLOBAL' } });
+      let prevAutoMap = null;
       if (existing.length) {
-        await notionJson(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+        const parsedPrev = parseSaltAndCfg(getTxt(existing[0].properties.Salt));
+        if (parsedPrev.cfg && parsedPrev.cfg._autoAjustes && typeof parsedPrev.cfg._autoAjustes === 'object') {
+          prevAutoMap = parsedPrev.cfg._autoAjustes;
+        }
+      }
+      const cleanGlobal = normalizeGlobalCfg(body.globalCfg);
+      const toPack = prevAutoMap ? Object.assign({}, cleanGlobal, { _autoAjustes: prevAutoMap }) : cleanGlobal;
+      const packed = packSaltAndCfg('', toPack);
+      if (existing.length) {
+        const r = await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
           method: 'PATCH',
           headers,
           body: JSON.stringify({ properties: { Salt: txt(packed), Ativo: chk(false) } })
         });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message);
       } else {
-        await notionJson('https://api.notion.com/v1/pages', {
+        const r = await notionFetch('https://api.notion.com/v1/pages', {
           method: 'POST',
           headers,
           body: JSON.stringify({
@@ -663,6 +677,8 @@ module.exports = async function handler(req, res) {
             }
           })
         });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message);
       }
       return res.status(200).json({ ok: true, globalCfg: cleanGlobal });
     }
@@ -688,181 +704,20 @@ module.exports = async function handler(req, res) {
         props.Zona = txt(body.zona);
       }
 
-      await notionJson(`https://api.notion.com/v1/pages/${page.id}`, {
+      const r = await notionFetch(`https://api.notion.com/v1/pages/${page.id}`, {
         method: 'PATCH',
         headers,
         body: JSON.stringify({ properties: props })
       });
-      return res.status(200).json({ ok: true, teamCfg: cleanTeam });
-    }
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.message);
 
-    if (action === 'saveAutoAjustes') {
-      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem guardar ajustes de auto.' });
-      const ym = String(body.ym || '').trim();
-      const items = Array.isArray(body.items) ? body.items : [];
-      if (!/^\d{4}-\d{2}$/.test(ym)) return res.status(400).json({ error: 'Mês inválido.' });
-
-      const existingPages = await queryAll(DB_USERS, { property: 'Perfil', select: { equals: 'config_auto' } });
-      const byKey = new Map();
-      existingPages.forEach(p => {
-        const z = getTxt(p.properties.Zona);
-        if (z.startsWith('AUTO_META_JSON:')) {
-          try {
-            const m = JSON.parse(z.slice('AUTO_META_JSON:'.length));
-            if (m && m.kind === 'auto_ajuste' && m.ym && m.nif) byKey.set(`${m.ym}|${m.nif}`, p.id);
-          } catch {}
-        }
-      });
-
-      const savedMap = {};
-      for (const it of items) {
-        const nif = String(it.nif || '').replace(/\D/g, '');
-        if (!/^\d{9}$/.test(nif)) continue;
-        const chave = `${ym}|${nif}`;
-        const servicosDet = Array.isArray(it.servicosDet) ? it.servicosDet : [];
-        const bonificacoes = Array.isArray(it.bonificacoes) ? it.bonificacoes : [];
-        const penalizacoes = Array.isArray(it.penalizacoes) ? it.penalizacoes : [];
-        const totalServicos = round2(servicosDet.reduce((s, x) => s + Number(x.total || 0), 0));
-        const totalBonif = round2(bonificacoes.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0));
-        const totalPenal = round2(penalizacoes.reduce((s, x) => s + Math.abs(Number(x.valor || 0)), 0));
-        const totalEmp = it.totalEmp != null ? round2(Number(it.totalEmp)) : round2(servicosDet.reduce((s, x) => s + Number(x.empTotal || 0), 0));
-        const dataObj = {
-          wosUnicas: Number(it.wosUnicas || 0),
-          totalEmp,
-          salarioBaseMes: it.salarioBaseMes != null ? round2(Number(it.salarioBaseMes)) : null,
-          servicosDet,
-          bonificacoes,
-          penalizacoes,
-          totalServicos,
-          totalBonif,
-          totalPenal
-        };
-        savedMap[chave] = dataObj;
-        const encoded = 'AUTO_META_JSON:' + JSON.stringify({ kind: 'auto_ajuste', ym, nif, data: dataObj }).slice(0, 1880);
-        const pageProps = { Nome: title(`Auto Ajuste ${chave}`), NIF: txt(chave), Perfil: sel('config_auto'), Ativo: chk(false), Zona: txt(encoded) };
-        const pid = byKey.get(chave);
-        if (pid) {
-          await notionJson(`https://api.notion.com/v1/pages/${pid}`, { method: 'PATCH', headers, body: JSON.stringify({ properties: pageProps }) });
-        } else {
-          await notionJson('https://api.notion.com/v1/pages', { method: 'POST', headers, body: JSON.stringify({ parent: { database_id: DB_USERS }, properties: pageProps }) });
-        }
-      }
-      return res.status(200).json({ ok: true, savedMap });
-    }
-
-    if (action === 'saveFinEmpresa') {
-      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem gerir encargos da empresa.' });
-      const ym = String(body.ym || '').trim();
-      const items = Array.isArray(body.items) ? body.items : [];
-      if (!/^\d{4}-\d{2}$/.test(ym)) return res.status(400).json({ error: 'Mês inválido.' });
-
-      const cleanItems = items.slice(0, 60).map(x => ({
-        data: /^\d{4}-\d{2}-\d{2}$/.test(String(x.data || '')) ? String(x.data) : `${ym}-01`,
-        categoria: String(x.categoria || 'Despesas Aleatórias').slice(0, 50),
-        desc: String(x.desc || '').slice(0, 120),
-        valor: round2(Math.max(0, Number(x.valor || 0))),
-        recorrente: Boolean(x.recorrente)
-      })).filter(x => x.valor > 0);
-
-      const existingPages = await queryAll(DB_USERS, { property: 'Perfil', select: { equals: 'config_auto' } });
-      let targetPageId = '';
-      existingPages.forEach(p => {
-        const z = getTxt(p.properties.Zona);
-        if (z.startsWith('AUTO_META_JSON:')) {
-          try {
-            const m = JSON.parse(z.slice('AUTO_META_JSON:'.length));
-            if (m && m.kind === 'fin_empresa' && m.ym === ym) targetPageId = p.id;
-          } catch {}
-        }
-      });
-
-      const encoded = 'AUTO_META_JSON:' + JSON.stringify({ kind: 'fin_empresa', ym, items: cleanItems }).slice(0, 1880);
-      const pageProps = { Nome: title(`Fin Empresa ${ym}`), NIF: txt(`FIN|${ym}`), Perfil: sel('config_auto'), Ativo: chk(false), Zona: txt(encoded) };
-      if (targetPageId) {
-        await notionJson(`https://api.notion.com/v1/pages/${targetPageId}`, { method: 'PATCH', headers, body: JSON.stringify({ properties: pageProps }) });
-      } else {
-        await notionJson('https://api.notion.com/v1/pages', { method: 'POST', headers, body: JSON.stringify({ parent: { database_id: DB_USERS }, properties: pageProps }) });
-      }
-      return res.status(200).json({ ok: true, ym, items: cleanItems });
-    }
-
-    if (action === 'dedupeWos') {
-      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem limpar WOs duplicadas.' });
-      const ym = String(body.ym || '').trim();
-      const pages = await queryAll(DB_WOS);
-      const seen = new Map();
-      const toArchive = [];
-      pages.forEach(p => {
-        const wid = getTitle(p.properties.ID).trim().toUpperCase();
-        const dStr = getTxt(p.properties.Data).trim();
-        if (!wid || (ym && !dStr.startsWith(ym))) return;
-        const k = `${wid}|${dStr.slice(0, 7)}`;
-        if (!seen.has(k)) seen.set(k, p.id);
-        else toArchive.push(p.id);
-      });
-      for (let i = 0; i < toArchive.length; i += 3) {
-        await Promise.all(toArchive.slice(i, i + 3).map(pid =>
-          notionJson(`https://api.notion.com/v1/pages/${pid}`, { method: 'PATCH', headers, body: JSON.stringify({ archived: true }) })
-        ));
-      }
-      return res.status(200).json({ ok: true, archivedCount: toArchive.length, archivedPageIds: toArchive });
-    }
-
-    if (action === 'purgeOldWos') {
-      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem arquivar WOs antigas.' });
-      const months = Math.max(1, Number(body.months || 5));
-      const now = new Date();
-      const cutoffDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, 1));
-      const cutoffYm = `${cutoffDate.getUTCFullYear()}-${String(cutoffDate.getUTCMonth() + 1).padStart(2, '0')}`;
-      const pages = await queryAll(DB_WOS);
-      const oldIds = pages.filter(p => {
-        const d = getTxt(p.properties.Data).trim();
-        return d && d.slice(0, 7) < cutoffYm;
-      }).map(p => p.id);
-      for (let i = 0; i < oldIds.length; i += 3) {
-        await Promise.all(oldIds.slice(i, i + 3).map(pid =>
-          notionJson(`https://api.notion.com/v1/pages/${pid}`, { method: 'PATCH', headers, body: JSON.stringify({ archived: true }) })
-        ));
-      }
-      return res.status(200).json({ ok: true, cutoffYm, archivedCount: oldIds.length, archivedPageIds: oldIds });
-    }
-
-    if (action === 'clearTeamMonth') {
-      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem limpar dados mensais de equipa.' });
-      const ym = String(body.ym || '').trim();
-      const nif = String(body.nif || '').replace(/\D/g, '');
-      const clearAjuste = Boolean(body.clearAjuste);
-      if (!/^\d{4}-\d{2}$/.test(ym) || !/^\d{9}$/.test(nif)) {
-        return res.status(400).json({ error: 'Mês ou NIF inválidos.' });
-      }
-      const wPages = await queryAll(DB_WOS, { property: 'EquipaNIF', rich_text: { equals: nif } });
-      const toArch = wPages.filter(p => getTxt(p.properties.Data).startsWith(ym)).map(p => p.id);
-      for (let i = 0; i < toArch.length; i += 3) {
-        await Promise.all(toArch.slice(i, i + 3).map(pid =>
-          notionJson(`https://api.notion.com/v1/pages/${pid}`, { method: 'PATCH', headers, body: JSON.stringify({ archived: true }) })
-        ));
-      }
-      let clearedAjuste = false;
-      if (clearAjuste) {
-        const cfgPages = await queryAll(DB_USERS, { property: 'Perfil', select: { equals: 'config_auto' } });
-        for (const p of cfgPages) {
-          const z = getTxt(p.properties.Zona);
-          if (z.startsWith('AUTO_META_JSON:')) {
-            try {
-              const m = JSON.parse(z.slice('AUTO_META_JSON:'.length));
-              if (m && m.kind === 'auto_ajuste' && m.ym === ym && m.nif === nif) {
-                await notionJson(`https://api.notion.com/v1/pages/${p.id}`, { method: 'PATCH', headers, body: JSON.stringify({ archived: true }) });
-                clearedAjuste = true;
-              }
-            } catch {}
-          }
-        }
-      }
-      return res.status(200).json({ ok: true, archivedWos: toArch.length, archivedPageIds: toArch, clearedAjuste });
+      return res.status(200).json({ ok: true, teamCfg: cleanTeam, empreiteira: body.empreiteira !== undefined ? String(body.empreiteira || '') : undefined, zona: body.zona !== undefined ? String(body.zona || '') : undefined });
     }
 
     if (action === 'toggleAutoClose') {
       if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem fechar ou reabrir autos.' });
+
       const ym = String(body.ym || '').trim();
       const emp = String(body.empreiteira || '').trim();
       const close = Boolean(body.close);
@@ -874,27 +729,60 @@ module.exports = async function handler(req, res) {
       if (DB_FECHOS) {
         const existing = await queryAll(DB_FECHOS, { property: 'ID', title: { equals: key } });
         if (existing.length) {
-          await notionJson(`https://api.notion.com/v1/pages/${existing[0].id}`, {
-            method: 'PATCH', headers, body: JSON.stringify({ properties: { 'Mês': txt(ym), Empreiteira: sel(emp), Fechado: chk(close) } })
+          const r = await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({
+              properties: {
+                'Mês': txt(ym),
+                Empreiteira: sel(emp),
+                Fechado: chk(close)
+              }
+            })
           });
+          const j = await r.json();
+          if (!r.ok) throw new Error(j.message);
         } else if (close) {
-          await notionJson('https://api.notion.com/v1/pages', {
-            method: 'POST', headers, body: JSON.stringify({ parent: { database_id: DB_FECHOS }, properties: { ID: title(key), 'Mês': txt(ym), Empreiteira: sel(emp), Fechado: chk(true) } })
+          const r = await notionFetch('https://api.notion.com/v1/pages', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              parent: { database_id: DB_FECHOS },
+              properties: {
+                ID: title(key),
+                'Mês': txt(ym),
+                Empreiteira: sel(emp),
+                Fechado: chk(true)
+              }
+            })
           });
+          const j = await r.json();
+          if (!r.ok) throw new Error(j.message);
         }
         return res.status(200).json({ ok: true, closed: close });
       }
 
       const existing = await queryAll(DB_USERS, {
-        and: [{ property: 'Perfil', select: { equals: 'config_auto' } }, { property: 'NIF', rich_text: { equals: key } }]
+        and: [
+          { property: 'Perfil', select: { equals: 'config_auto' } },
+          { property: 'NIF', rich_text: { equals: key } }
+        ]
       });
       if (existing.length) {
-        await notionJson(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+        await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
           method: 'PATCH', headers, body: JSON.stringify({ properties: { Ativo: chk(close) } })
         });
       } else if (close) {
-        await notionJson('https://api.notion.com/v1/pages', {
-          method: 'POST', headers, body: JSON.stringify({ parent: { database_id: DB_USERS }, properties: { Nome: title(`Auto Fechado ${key}`), NIF: txt(key), Perfil: sel('config_auto'), Ativo: chk(true) } })
+        await notionFetch('https://api.notion.com/v1/pages', {
+          method: 'POST', headers, body: JSON.stringify({
+            parent: { database_id: DB_USERS },
+            properties: {
+              Nome: title(`Auto Fechado ${key}`),
+              NIF: txt(key),
+              Perfil: sel('config_auto'),
+              Ativo: chk(true)
+            }
+          })
         });
       }
       return res.status(200).json({ ok: true, closed: close });
@@ -927,17 +815,21 @@ module.exports = async function handler(req, res) {
         } else if (u.teamCfg) {
           props.Salt = txt(packSaltAndCfg(parsed.saltHex, finalCfg));
         }
-        const j = await notionJson(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+        const r = await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
           method: 'PATCH', headers, body: JSON.stringify({ properties: props })
         });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message);
         return res.status(200).json({ ok: true, pageId: j.id, teamCfg: normalizeTeamCfg(finalCfg, DEFAULT_GLOBAL_CFG) });
       } else {
         const initCfg = u.papel === 'tecnico' ? normalizeTeamCfg(u.teamCfg || null, DEFAULT_GLOBAL_CFG) : null;
         props.Salt = txt(packSaltAndCfg('', initCfg));
         props.Hash = txt('');
-        const j = await notionJson('https://api.notion.com/v1/pages', {
+        const r = await notionFetch('https://api.notion.com/v1/pages', {
           method: 'POST', headers, body: JSON.stringify({ parent: { database_id: DB_USERS }, properties: props })
         });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message);
         return res.status(200).json({ ok: true, pageId: j.id, teamCfg: normalizeTeamCfg(initCfg, DEFAULT_GLOBAL_CFG) });
       }
     }
@@ -950,9 +842,11 @@ module.exports = async function handler(req, res) {
       }
       const existing = await queryAll(DB_USERS, { property: 'NIF', rich_text: { equals: nif } });
       for (const page of existing) {
-        await notionJson(`https://api.notion.com/v1/pages/${page.id}`, {
+        const r = await notionFetch(`https://api.notion.com/v1/pages/${page.id}`, {
           method: 'PATCH', headers, body: JSON.stringify({ archived: true })
         });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message);
       }
       return res.status(200).json({ ok: true });
     }
@@ -964,10 +858,7 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'Número de WO inválido (use 3 a 32 letras/números).' });
       }
 
-      const [existing, closedMap] = await Promise.all([
-        queryAll(DB_WOS, { property: 'ID', title: { equals: woId } }),
-        getClosedAutosMap()
-      ]);
+      const existing = await queryAll(DB_WOS, { property: 'ID', title: { equals: woId } });
       const serverTime = getLisbonTimestamp();
       let props;
       let tsEquip = serverTime.ts;
@@ -980,7 +871,10 @@ module.exports = async function handler(req, res) {
             return res.status(400).json({ error: `Número de série inválido: ${serial}` });
           }
           const dupPages = await queryAll(DB_EQUIP, {
-            and: [{ property: 'Serial', title: { equals: serial } }, { property: 'Movimento', select: { equals: mov } }]
+            and: [
+              { property: 'Serial', title: { equals: serial } },
+              { property: 'Movimento', select: { equals: mov } }
+            ]
           });
           const dupOtherWo = dupPages.find(p => getTxt(p.properties.WO) !== woId);
           if (dupOtherWo) {
@@ -998,7 +892,7 @@ module.exports = async function handler(req, res) {
         const fonteHora = isOfflineQueued ? 'Telemóvel' : 'Servidor';
         const ymCheck = effectiveTs.slice(0, 7);
 
-        if (closedMap[`${ymCheck}|${empTec}`]) {
+        if (await isAutoClosed(ymCheck, empTec)) {
           return res.status(403).json({ error: `O auto de ${ymCheck} (${empTec}) já está fechado no servidor.` });
         }
 
@@ -1030,13 +924,16 @@ module.exports = async function handler(req, res) {
               Empreiteira: sel(empTec),
               Tipo: sel(tipo),
               Estado: sel(estado),
-              Motivo: txt(isOfflineQueued ? ((estado === 'insucesso' ? w.motivo + ' · ' : '') + 'Enviada em modo offline (rever hora do telemóvel)') : (estado === 'insucesso' ? w.motivo : '')),
+              Motivo: txt(estado === 'insucesso' ? w.motivo : ''),
               Pontos: num(pontosCalc),
               Validados: num(0),
               Validada: chk(false),
               UsouEquip: chk(Boolean(w.usouEquip)),
               Pendencia: chk(isOfflineQueued)
             };
+            if (isOfflineQueued) {
+              props.Motivo = txt((estado === 'insucesso' ? w.motivo + ' · ' : '') + 'Enviada em modo offline (rever hora do telemóvel)');
+            }
           } else {
             return res.status(403).json({ error: 'Esta WO já foi submetida e não pode ser alterada pelo técnico.' });
           }
@@ -1063,7 +960,7 @@ module.exports = async function handler(req, res) {
             Pendencia: chk(isOfflineQueued),
             Justificativa: txt(''),
             AnexoNome: txt(Array.isArray(w.evidencias) && w.evidencias.length
-              ? w.evidencias.map(x => String((x && x.name) || 'Evidencia.jpg').trim()).filter(Boolean).join(', ')
+              ? w.evidencias.map(x => String(x && x.name || 'Evidencia.jpg').trim()).filter(Boolean).join(', ')
               : '')
           };
         }
@@ -1071,7 +968,7 @@ module.exports = async function handler(req, res) {
         const tipo = TIPOS_SERVER[w.tipo] ? w.tipo : 'inst_padrao';
         const enviadoEm = w.enviadoEm || `${w.data || serverTime.ts.slice(0, 10)}T10:00`;
         const ymAdmin = (w.data || enviadoEm.slice(0, 10)).slice(0, 7);
-        if (closedMap[`${ymAdmin}|${w.empreiteira}`]) {
+        if (await isAutoClosed(ymAdmin, w.empreiteira)) {
           return res.status(403).json({ error: `O auto de ${ymAdmin} (${w.empreiteira}) está fechado. Reabra o auto antes de alterar.` });
         }
         const pontosCalc = w.estado === 'insucesso' ? 0 : calcularPontosServidor(tipo, enviadoEm);
@@ -1099,14 +996,18 @@ module.exports = async function handler(req, res) {
 
       let pageId;
       if (existing.length) {
-        const j = await notionJson(`https://api.notion.com/v1/pages/${existing[0].id}`, {
+        const r = await notionFetch(`https://api.notion.com/v1/pages/${existing[0].id}`, {
           method: 'PATCH', headers, body: JSON.stringify({ properties: props })
         });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message);
         pageId = j.id;
       } else {
-        const j = await notionJson('https://api.notion.com/v1/pages', {
+        const r = await notionFetch('https://api.notion.com/v1/pages', {
           method: 'POST', headers, body: JSON.stringify({ parent: { database_id: DB_WOS }, properties: props })
         });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message);
         pageId = j.id;
       }
 
@@ -1119,13 +1020,17 @@ module.exports = async function handler(req, res) {
           if (!/^[A-Z0-9-]{6,24}$/.test(serial)) continue;
           const key = serial + '|' + mov;
           if (!existingSerials.has(key)) {
-            await notionJson('https://api.notion.com/v1/pages', {
+            await notionFetch('https://api.notion.com/v1/pages', {
               method: 'POST', headers, body: JSON.stringify({
                 parent: { database_id: DB_EQUIP },
                 properties: {
-                  Serial: title(serial), WO: txt(woId), Movimento: sel(mov),
-                  Tipo: sel(eq.tipo || 'ONT'), Leitura: sel(eq.leitura || 'manual'),
-                  Timestamp: txt(tsEquip), FotoOk: chk(Boolean(eq.fotoOk))
+                  Serial: title(serial),
+                  WO: txt(woId),
+                  Movimento: sel(mov),
+                  Tipo: sel(eq.tipo || 'ONT'),
+                  Leitura: sel(eq.leitura || 'manual'),
+                  Timestamp: txt(tsEquip),
+                  FotoOk: chk(Boolean(eq.fotoOk))
                 }
               })
             });
@@ -1134,19 +1039,33 @@ module.exports = async function handler(req, res) {
       }
 
       if (pageId && Array.isArray(w.evidencias) && w.evidencias.length) {
-        const nomesEvid = w.evidencias.map(x => String((x && x.name) || 'Evidencia.jpg').trim()).filter(Boolean).slice(0, 12);
+        const nomesEvid = w.evidencias
+          .map(x => String((x && x.name) || 'Evidencia.jpg').trim())
+          .filter(Boolean)
+          .slice(0, 12);
         if (nomesEvid.length) {
           try {
             await notionFetch(`https://api.notion.com/v1/blocks/${pageId}/children`, {
-              method: 'PATCH', headers,
+              method: 'PATCH',
+              headers,
               body: JSON.stringify({
-                children: [{
-                  object: 'block', type: 'callout',
-                  callout: {
-                    rich_text: [{ type: 'text', text: { content: `Evidências registadas (${nomesEvid.length}) em ${tsEquip}: ${nomesEvid.join(', ')}` } }],
-                    icon: { type: 'emoji', emoji: '📷' }
+                children: [
+                  {
+                    object: 'block',
+                    type: 'callout',
+                    callout: {
+                      rich_text: [
+                        {
+                          type: 'text',
+                          text: {
+                            content: `Evidências registadas (${nomesEvid.length}) em ${tsEquip}: ${nomesEvid.join(', ')}`
+                          }
+                        }
+                      ],
+                      icon: { type: 'emoji', emoji: '📷' }
+                    }
                   }
-                }]
+                ]
               })
             });
           } catch {}
@@ -1163,7 +1082,9 @@ module.exports = async function handler(req, res) {
     }
 
     if (action === 'batchImportWos') {
-      if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem lançar autos anteriores em Excel.' });
+      if (!isAdmin) {
+        return res.status(403).json({ error: 'Apenas administradores podem lançar autos anteriores em Excel.' });
+      }
       const list = Array.isArray(body.wos) ? body.wos : [];
       if (!list.length) return res.status(400).json({ error: 'Nenhuma WO enviada no lote.' });
       if (list.length > 40) return res.status(400).json({ error: 'Envie no máximo 40 WOs por lote.' });
@@ -1181,6 +1102,7 @@ module.exports = async function handler(req, res) {
         }
       }
 
+      // Carregar páginas existentes da DB_WOS numa única consulta para poupar pedidos à API do Notion
       const allWosPages = await queryAll(DB_WOS);
       const existingIdToPageId = new Map();
       allWosPages.forEach(p => {
@@ -1188,6 +1110,7 @@ module.exports = async function handler(req, res) {
         if (wid && !existingIdToPageId.has(wid)) existingIdToPageId.set(wid, p.id);
       });
 
+      // Processar de 2 em 2 com pequena pausa para respeitar o limite de pedidos/seg do Notion
       const CONC = 2;
       for (let i = 0; i < list.length; i += CONC) {
         if (i > 0) await sleep(280);
@@ -1201,7 +1124,8 @@ module.exports = async function handler(req, res) {
           const dataStr = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.data || '')) ? String(raw.data) : serverTime.ts.slice(0, 10);
           const horaPart = /^\d{2}:\d{2}$/.test(String(raw.hora || '')) ? String(raw.hora) : '10:00';
           const enviadoEm = (raw.enviadoEm && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(raw.enviadoEm)))
-            ? String(raw.enviadoEm).slice(0, 16) : `${dataStr}T${horaPart}`;
+            ? String(raw.enviadoEm).slice(0, 16)
+            : `${dataStr}T${horaPart}`;
           const estado = raw.estado === 'insucesso' ? 'insucesso' : 'concluida';
           const pontosCalc = estado === 'insucesso' ? 0 : calcularPontosServidor(tipo, enviadoEm);
           const isVal = estado === 'concluida' ? Boolean(raw.validada) : true;
@@ -1213,33 +1137,65 @@ module.exports = async function handler(req, res) {
           const motivoStr = String(raw.motivo || '');
 
           const props = {
-            ID: title(woId), Data: txt(dataStr), EnviadoEm: txt(enviadoEm), FonteHora: sel(fonteHora),
-            Empreiteira: sel(empStr), EquipaNIF: txt(eqNif), Local: txt(localStr), Tipo: sel(tipo),
-            Estado: sel(estado), Motivo: txt(motivoStr), Pontos: num(pontosCalc), Validados: num(validadosCalc),
-            Validada: chk(isVal), UsouEquip: chk(false), Pendencia: chk(false)
+            ID: title(woId),
+            Data: txt(dataStr),
+            EnviadoEm: txt(enviadoEm),
+            FonteHora: sel(fonteHora),
+            Empreiteira: sel(empStr),
+            EquipaNIF: txt(eqNif),
+            Local: txt(localStr),
+            Tipo: sel(tipo),
+            Estado: sel(estado),
+            Motivo: txt(motivoStr),
+            Pontos: num(pontosCalc),
+            Validados: num(validadosCalc),
+            Validada: chk(isVal),
+            UsouEquip: chk(false),
+            Pendencia: chk(false)
           };
 
           let targetPageId = raw.pageId || existingIdToPageId.get(woId) || '';
+
           if (targetPageId) {
-            const j = await notionJson(`https://api.notion.com/v1/pages/${targetPageId}`, {
+            const r = await notionFetch(`https://api.notion.com/v1/pages/${targetPageId}`, {
               method: 'PATCH', headers, body: JSON.stringify({ properties: props })
             });
+            const j = await r.json();
+            if (!r.ok) throw new Error(j.message || `Erro ao atualizar WO ${woId}`);
             targetPageId = j.id;
           } else {
             props.Justificativa = txt('');
             props.AnexoNome = txt('');
-            const j = await notionJson('https://api.notion.com/v1/pages', {
+            const r = await notionFetch('https://api.notion.com/v1/pages', {
               method: 'POST', headers, body: JSON.stringify({ parent: { database_id: DB_WOS }, properties: props })
             });
+            const j = await r.json();
+            if (!r.ok) throw new Error(j.message || `Erro ao criar WO ${woId}`);
             targetPageId = j.id;
             existingIdToPageId.set(woId, targetPageId);
           }
 
           return {
-            pageId: targetPageId, id: woId, data: dataStr, enviadoEm, fonteHora, empreiteira: empStr,
-            equipa: eqNif, registadoPor: eqNif, local: localStr, tipo, estado, motivo: motivoStr,
-            pontos: pontosCalc, validados: validadosCalc, validada: isVal, usouEquip: false,
-            pendencia: false, justificativa: '', anexoNome: '', equip: []
+            pageId: targetPageId,
+            id: woId,
+            data: dataStr,
+            enviadoEm,
+            fonteHora,
+            empreiteira: empStr,
+            equipa: eqNif,
+            registadoPor: eqNif,
+            local: localStr,
+            tipo,
+            estado,
+            motivo: motivoStr,
+            pontos: pontosCalc,
+            validados: validadosCalc,
+            validada: isVal,
+            usouEquip: false,
+            pendencia: false,
+            justificativa: '',
+            anexoNome: '',
+            equip: []
           };
         }));
         saved.push(...chunkRes);
@@ -1252,6 +1208,7 @@ module.exports = async function handler(req, res) {
       if (!isAdmin) return res.status(403).json({ error: 'Apenas administradores podem validar WOs.' });
       const closedMap = await getClosedAutosMap();
 
+      // Suporta formato rico body.items = [{ id, pageId, validate, pontos, data, empreiteira, motivo, forceConcluida }] ou formato simples body.ids
       let workItems = [];
       if (Array.isArray(body.items) && body.items.length) {
         workItems = body.items;
@@ -1285,8 +1242,15 @@ module.exports = async function handler(req, res) {
 
           const shouldValidate = it.validate !== false;
           const patchProps = shouldValidate
-            ? { Validada: chk(true), Validados: num(pts), Pendencia: chk(false) }
-            : { Validada: chk(false), Validados: num(0) };
+            ? {
+                Validada: chk(true),
+                Validados: num(pts),
+                Pendencia: chk(false)
+              }
+            : {
+                Validada: chk(false),
+                Validados: num(0)
+              };
 
           if (shouldValidate && it.forceConcluida) {
             patchProps.Estado = sel('concluida');
@@ -1296,10 +1260,10 @@ module.exports = async function handler(req, res) {
             patchProps.Motivo = txt(it.motivo);
           }
 
-          await notionJson(`https://api.notion.com/v1/pages/${pageId}`, {
+          const r = await notionFetch(`https://api.notion.com/v1/pages/${pageId}`, {
             method: 'PATCH', headers, body: JSON.stringify({ properties: patchProps })
           });
-          updatedCount++;
+          if (r.ok) updatedCount++;
         }));
       }
 
