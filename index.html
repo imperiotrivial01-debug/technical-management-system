@@ -2048,8 +2048,10 @@
           S.user = res.me;
           renderAll();
         }
-      } else {
+      } else if (res.me && res.me.ativo === false) {
         sair();
+      } else if (S.user) {
+        renderAll();
       }
     } catch (err) {
       if (st) st.hidden = true;
