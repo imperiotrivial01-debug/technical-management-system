@@ -280,7 +280,15 @@ module.exports = async function handler(req, res) {
     'Content-Type': 'application/json'
   };
 
-  const txt = s => ({ rich_text: [{ text: { content: String(s || '').slice(0, 1900) } }] });
+  const txt = s => {
+    const str = String(s || '');
+    if (!str) return { rich_text: [] };
+    const chunks = [];
+    for (let i = 0; i < str.length; i += 1800) {
+      chunks.push({ text: { content: str.slice(i, i + 1800) } });
+    }
+    return { rich_text: chunks.slice(0, 50) };
+  };
   const title = s => ({ title: [{ text: { content: String(s || '') } }] });
   const sel = s => (s ? { select: { name: String(s) } } : { select: null });
   const num = n => ({ number: Number(n || 0) });
@@ -548,7 +556,7 @@ module.exports = async function handler(req, res) {
         queryAll(DB_USERS),
         isAdmin ? queryAll(DB_WOS) : queryAll(DB_WOS, { property: 'EquipaNIF', rich_text: { equals: currentUser.nif } }),
         queryAll(DB_EQUIP),
-        getClosedAutosMap()
+        getClosedAutosMap().catch(() => ({}))
       ]);
 
       let globalCfg = normalizeGlobalCfg(null);
