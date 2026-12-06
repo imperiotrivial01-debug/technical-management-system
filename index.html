@@ -3260,6 +3260,26 @@
     // Priorizar "Descrição código" como descrição detalhada do serviço (não apenas "Tipo Intervenção"!)
     const colDescFinal = colDescCod !== -1 ? colDescCod : colTipo;
 
+    if (colValor === -1 && maxCols > 0) {
+      let bestValCol = -1, bestValSum = 0;
+      for (let c = 0; c < maxCols; c++) {
+        if (c === colWo || c === colData || c === colEq || c === colQtd || c === colUnit || c === colCod) continue;
+        let colSum = 0, numHits = 0;
+        dataRows.forEach(r => {
+          const n = parseNumeroFlex(r[c]);
+          if (!isNaN(n) && Math.abs(n) > 0) {
+            colSum += Math.abs(n);
+            numHits++;
+          }
+        });
+        if (numHits >= 2 && colSum > bestValSum) {
+          bestValSum = colSum;
+          bestValCol = c;
+        }
+      }
+      if (bestValCol !== -1) colValor = bestValCol;
+    }
+
     if (colWo === -1 && maxCols > 0) {
       let bestWoCol = -1, bestWoHits = 0;
       for (let c = 0; c < maxCols; c++) {
