@@ -1572,7 +1572,12 @@
   const fmtPts = n => Number(n || 0).toLocaleString('pt-PT', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
   const fmtPct = v => (v == null ? '—' : (v * 100).toLocaleString('pt-PT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' %');
   const fmtData = d => d.slice(8, 10) + '/' + d.slice(5, 7);
-  const mesLabel = ym => MESES[Number(ym.slice(5, 7)) - 1] + ' ' + ym.slice(0, 4);
+  const mesLabel = ym => {
+    const s = String(ym || '');
+    const mIdx = Number(s.slice(5, 7)) - 1;
+    const mNome = MESES[mIdx] || s.slice(0, 7) || 'Mês';
+    return s.length >= 4 ? (mNome + ' ' + s.slice(0, 4)) : mNome;
+  };
 
   const equipasAtivas = () => S.users.filter(u => u.papel === 'tecnico');
   const getEquipaByNif = nif => S.users.find(u => u.nif === nif);
@@ -6708,6 +6713,10 @@
     if ($('#tb-cta-btn')) $('#tb-cta-btn').textContent = u.papel === 'escritorio' ? '+ Carregar Auto' : '+ Nova WO';
     if ($('#tb-search-wrap')) $('#tb-search-wrap').hidden = u.papel !== 'escritorio';
     $('#mes-wrap').hidden = u.papel !== 'escritorio';
+    if ($('#login-shell')) $('#login-shell').hidden = true;
+    if ($('#login')) $('#login').hidden = true;
+    if ($('#app')) $('#app').hidden = false;
+    if ($('#ctl-user')) $('#ctl-user').hidden = false;
     popularSelects(); renderAll(); vista(); window.scrollTo({ top: 0 });
   }
   function sair() {
